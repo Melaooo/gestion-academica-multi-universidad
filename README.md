@@ -17,4 +17,4 @@ Lee [CONTRIBUTING.md](CONTRIBUTING.md) antes de crear tu primera rama.
 
 ## Equipo
 
-Nader Abuawad · Rodolfo Bertens · Francisco Castilla · Antonia Grandón · Maximiliano Huerta · Domingo Huidobro · Tomás Melin · Enzo Palavicino
+Nader Abuawad · Rodolfo Bertens · Francisco Castillo · Antonia Grandón · Maximiliano Huerta · Domingo Huidobro · Tomás Melin · Enzo Palavicino
