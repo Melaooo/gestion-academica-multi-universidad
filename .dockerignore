@@ -1,0 +1,10 @@
+# La imagen del backend se construye desde la raíz: solo entra lo que necesita.
+*
+!requirements.txt
+!backend
+
+**/__pycache__
+**/*.py[cod]
+**/*.sqlite3
+**/.env
+backend/staticfiles

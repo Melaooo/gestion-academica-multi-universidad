@@ -1,0 +1,37 @@
+# Entorno de desarrollo: PostgreSQL + backend. El frontend se levanta con npm (ver README).
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: berline
+      POSTGRES_USER: berline
+      POSTGRES_PASSWORD: berline
+    # Cambiar POSTGRES_PORT si ya hay un PostgreSQL local usando el 5432.
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U berline -d berline"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DJANGO_DEBUG: "1"
+      DATABASE_URL: postgres://berline:berline@db:5432/berline
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
