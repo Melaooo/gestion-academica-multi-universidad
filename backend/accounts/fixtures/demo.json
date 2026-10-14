@@ -1,0 +1,18 @@
+[
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "superadmin@example.com",
+      "username": "superadmin",
+      "password": "pbkdf2_sha256$1500000$APLd3ALUpfu6gF94ls17AY$pnmssmgsYY8y4YTAVyLl9itAgghf9pkn234wdPKCiqI=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": ["superadmin@example.com"],
+      "role": "superadmin"
+    }
+  }
+]
