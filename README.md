@@ -48,7 +48,19 @@ docker compose up --build
 
 La API queda en http://localhost:8000 (`/api/health/` responde `{"status": "ok"}`) y aplica las migraciones al iniciar. Si ya tienes PostgreSQL usando el puerto 5432, usa otro: `POSTGRES_PORT=55432 docker compose up --build`.
 
-Para crear un usuario de administración:
+Para cargar los datos de prueba (por ahora, el SuperAdmin `superadmin@example.com` con contraseña `superadmin`; no se cargan en producción):
+
+```
+docker compose exec backend python manage.py loaddata demo
+```
+
+Para crear el SuperAdmin de la plataforma, con la contraseña en la variable `DJANGO_SUPERADMIN_PASSWORD`:
+
+```
+python manage.py crear_superadmin <correo>
+```
+
+Para entrar al admin de Django (`/admin/`) se crea un superusuario, que pide correo y contraseña:
 
 ```
 docker compose exec backend python manage.py createsuperuser

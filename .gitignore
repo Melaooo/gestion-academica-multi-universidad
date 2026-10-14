@@ -25,3 +25,6 @@ coverage/
 
 # Material del curso (solo local)
 material/
+
+# Instrucciones para Claude Code (solo local)
+CLAUDE.md

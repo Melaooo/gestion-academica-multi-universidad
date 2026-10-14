@@ -1,6 +1,29 @@
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import User
+from .models import RoleAssignment, User
 
-admin.site.register(User, UserAdmin)
+
+class RoleAssignmentInline(admin.TabularInline):
+    model = RoleAssignment
+    extra = 0
+
+
+@admin.register(User)
+class UserAdmin(DjangoUserAdmin):
+    # Igual al de Django, pero con el correo en lugar de username, que se
+    # calcula a partir del correo y solo se muestra.
+    fieldsets = (
+        (None, {'fields': ('email', 'username', 'password')}),
+        ('Información personal', {'fields': ('first_name', 'last_name')}),
+        ('Permisos de Django', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
+        ('Fechas', {'fields': ('last_login', 'date_joined')}),
+    )
+    add_fieldsets = (
+        (None, {'classes': ('wide',), 'fields': ('email', 'usable_password', 'password1', 'password2')}),
+    )
+    readonly_fields = ('username',)
+    list_display = ('email', 'username', 'first_name', 'last_name', 'is_active')
+    search_fields = ('email', 'username', 'first_name', 'last_name')
+    ordering = ('email',)
+    inlines = [RoleAssignmentInline]
