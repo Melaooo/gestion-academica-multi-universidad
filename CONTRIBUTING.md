@@ -18,6 +18,7 @@ Para levantar el proyecto en tu máquina, ver el [README](README.md#cómo-levant
 - Nunca se hace force push sobre `main` ni `develop`.
 - `<descripcion>` es un resumen breve, en minúsculas y con guiones. Ejemplos: `feat/crear-curso`, `fix/fecha-cierre-acta`, `docs/flujo-de-trabajo`.
 - Refactor, pruebas y configuración usan `feat/`; el tipo exacto se indica en el título del PR.
+- Para trabajar en paralelo sobre una misma funcionalidad, se puede sacar una rama desde otra rama de trabajo, con el mismo formato de nombre. Su pull request va hacia la rama de la que salió y lo revisa y aprueba la persona responsable de esa rama. Solo la rama de origen abre el PR hacia `develop`.
 
 ## Commits
 
@@ -96,13 +97,14 @@ Al crear una app o feature nueva, por ejemplo para la Épica 4, se agrega a esta
 
 ## Revisión
 
-- Cada PR necesita la aprobación de al menos una persona distinta del autor, del subequipo correspondiente (frontend o backend).
+- Cada PR necesita la aprobación de al menos una persona distinta de sus autores.
 - El autor responde o corrige cada comentario. Quien escribió el comentario marca la conversación como resuelta.
 - No se hace merge mientras quede alguna conversación sin resolver, aunque el PR ya esté aprobado.
 
 ## Merge
 
 - Hacia `develop` se usa **Squash and merge**: el PR queda como un solo commit con el título del PR.
+- Hacia otra rama de trabajo se usa **Create a merge commit**.
 - El merge lo hace el autor, una vez aprobado y sin conversaciones pendientes.
 - La rama se borra automáticamente después del merge.
 - La tarjeta pasa a **Terminado** y conserva el link al PR.

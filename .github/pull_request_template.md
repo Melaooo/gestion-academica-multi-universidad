@@ -1,5 +1,5 @@
 **Tarjeta:** <!-- link a la tarjeta de Trello -->
-**Subequipo:** Frontend / Backend <!-- deja solo el que corresponde -->
+**Épica:** E1 / E2 / E3 <!-- deja solo la que corresponde -->
 **Tipo:** feat / fix / docs / refactor / test / style / chore <!-- deja solo el que corresponde -->
 
 ### Descripción
