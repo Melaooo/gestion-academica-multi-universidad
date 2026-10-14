@@ -2,7 +2,7 @@
 Configuración de Django del proyecto Berliné.
 
 Lo que cambia entre desarrollo y producción se lee de variables de entorno.
-Ver backend/.env.example.
+Ver .env.example en la raíz del repositorio.
 """
 
 import os
@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-load_dotenv(BASE_DIR / '.env')
+load_dotenv(BASE_DIR.parent / '.env')
 
 
 def env_list(name, default=''):
