@@ -2,6 +2,8 @@
 
 Cómo trabajamos en este repositorio. Estas reglas son acuerdos del equipo: GitHub no las bloquea, así que cada integrante es responsable de cumplirlas.
 
+Para levantar el proyecto en tu máquina, ver el [README](README.md#cómo-levantar-el-proyecto).
+
 ## Ramas
 
 | Rama | Propósito | Sale de | Se integra a |
@@ -25,8 +27,8 @@ Usamos [Conventional Commits 1.0.0](https://www.conventionalcommits.org/es/v1.0.
 tipo(ámbito): descripción
 ```
 
-- La descripción va en español, con verbo en infinitivo, en minúsculas y sin punto final: `feat(notas): registrar calificación por evaluación`.
-- Un `!` antes de los dos puntos marca un cambio incompatible: `feat(api)!: cambiar formato de respuesta de notas`.
+- La descripción va en español, con verbo en infinitivo, en minúsculas y sin punto final: `feat(academics): crear sección de un curso`.
+- Un `!` antes de los dos puntos marca un cambio incompatible: `feat(syllabus)!: cambiar formato de respuesta de propuestas`.
 - El ámbito es opcional cuando el cambio no pertenece a un módulo: `chore: actualizar dependencias`.
 
 ### Tipos
@@ -43,21 +45,33 @@ tipo(ámbito): descripción
 
 ### Ámbitos
 
-Corresponden a los módulos del sistema definidos en la arquitectura C4 (Entrega 3).
+El ámbito es el nombre de la carpeta que cambia: una app de `backend/` o una feature de `frontend/src/features/`.
 
-| Ámbito | Módulo |
-|---|---|
-| `academico` | Gestión académica: universidades, facultades, carreras, cursos, secciones y asignaciones |
-| `syllabus` | Syllabus y cronograma |
-| `materiales` | Gestión de materiales |
-| `notas` | Notas, actas y excepciones |
-| `asistencia` | Asistencia |
-| `anuncios` | Comunicación con el curso |
-| `reportes` | Reportes |
-| `auth` | Autenticación |
-| `permisos` | Autorización por rol y universidad |
-| `auditoria` | Bitácora de auditoría |
-| `ui`, `api`, `db`, `docker`, `deploy` | Cambios transversales |
+| Ámbito | Carpeta | Contenido |
+|---|---|---|
+| `accounts` | `backend/accounts/` | Autenticación y sesiones |
+| `institutions` | `backend/institutions/` | Universidades |
+| `organization` | `backend/organization/`, `frontend/src/features/organization/` | Facultades y carreras |
+| `user_management` | `backend/user_management/` | Administradores y usuarios |
+| `academics` | `backend/academics/`, `frontend/src/features/academics/` | Períodos, cursos, secciones e inscripciones |
+| `syllabus` | `backend/syllabus/`, `frontend/src/features/syllabus/` | Syllabus, propuestas y aprobación |
+| `platform` | `frontend/src/features/platform/` | Área SuperAdmin: universidades y sus administradores |
+| `users` | `frontend/src/features/users/` | Administradores y usuarios |
+| `assignments` | `frontend/src/features/assignments/` | Asignaciones de profesores, ayudantes y correctores |
+| `config` | `backend/config/` | Configuración de Django y URLs generales |
+| `ui`, `api`, `db`, `docker`, `deploy` | — | Cambios transversales |
+
+Al crear una app o feature nueva, por ejemplo para la Épica 4, se agrega a esta tabla con el nombre de su carpeta.
+
+## Migraciones y dependencias
+
+- Cada app tiene sus propias migraciones. Se generan solo para la app modificada y se suben en el mismo PR que el cambio de modelos:
+  ```
+  docker compose exec backend python manage.py makemigrations <app>
+  ```
+- No se edita una migración que ya está en `develop`: cualquier cambio va en una migración nueva.
+- Si al incorporar `develop` quedan dos migraciones en conflicto dentro de una app, se resuelven con `python manage.py makemigrations --merge` antes de abrir el PR.
+- Las dependencias se agregan con versión fija: en `requirements.txt` (raíz del repositorio) como `paquete==x.y.z`, o con `npm install` en `frontend/`, subiendo también `package-lock.json`.
 
 ## Pull requests
 
@@ -72,8 +86,13 @@ Corresponden a los módulos del sistema definidos en la arquitectura C4 (Entrega
    ```
    git pull origin develop
    ```
-4. Abrir el PR hacia `develop` y completar la plantilla, incluyendo el link a la tarjeta de Trello. El título también sigue Conventional Commits, porque se convierte en el commit que queda en `develop`.
-5. Adjuntar el PR a la tarjeta en Trello.
+4. Comprobar que todo funciona después de incorporar `develop`:
+   ```
+   docker compose exec backend python manage.py test   # backend
+   npm run build                                        # frontend, desde frontend/
+   ```
+5. Abrir el PR hacia `develop` y completar la plantilla, incluyendo el link a la tarjeta de Trello. El título también sigue Conventional Commits, porque se convierte en el commit que queda en `develop`.
+6. Adjuntar el PR a la tarjeta en Trello y moverla a **En revisión**.
 
 ## Revisión
 
@@ -86,6 +105,7 @@ Corresponden a los módulos del sistema definidos en la arquitectura C4 (Entrega
 - Hacia `develop` se usa **Squash and merge**: el PR queda como un solo commit con el título del PR.
 - El merge lo hace el autor, una vez aprobado y sin conversaciones pendientes.
 - La rama se borra automáticamente después del merge.
+- La tarjeta pasa a **Terminado** y conserva el link al PR.
 
 ## Paso a producción
 

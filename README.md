@@ -6,10 +6,69 @@ Plataforma web que centraliza la gestión académica de dos universidades: curso
 
 ## Stack
 
-- Frontend: React
-- Backend: Django + Django REST Framework
-- Base de datos: PostgreSQL
+- Frontend: React 19 + Vite 8
+- Backend: Django 6.1 + Django REST Framework (Python 3.14)
+- Base de datos: PostgreSQL 18
 - Despliegue: Docker + Render
+
+## Estructura
+
+```
+backend/
+  config/            Configuración de Django y URLs de la API
+  accounts/          Autenticación y sesiones
+  institutions/      Universidades
+  organization/      Facultades y carreras
+  user_management/   Administradores y usuarios
+  academics/         Períodos, cursos y secciones
+  syllabus/          Syllabus y planificación
+
+frontend/src/
+  api/               Cliente para llamar a la API
+  features/
+    platform/        Área SuperAdmin: universidades y sus administradores
+    organization/    Facultades y carreras
+    users/           Administradores y usuarios
+    academics/       Períodos, cursos, secciones e inscripciones
+    assignments/     Asignaciones de profesores, ayudantes y correctores
+    syllabus/        Syllabus, propuestas y aprobación
+```
+
+Cada app del backend expone sus endpoints bajo `/api/<app>/` desde su propio `urls.py`, y cada feature del frontend declara sus pantallas en su `routes.jsx`. Así se agregan funcionalidades sin editar archivos compartidos.
+
+## Cómo levantar el proyecto
+
+Requisitos: Docker y Node.js 22.12 o superior.
+
+**Backend y base de datos**
+
+```
+docker compose up --build
+```
+
+La API queda en http://localhost:8000 (`/api/health/` responde `{"status": "ok"}`) y aplica las migraciones al iniciar. Si ya tienes PostgreSQL usando el puerto 5432, usa otro: `POSTGRES_PORT=55432 docker compose up --build`.
+
+Para crear un usuario de administración:
+
+```
+docker compose exec backend python manage.py createsuperuser
+```
+
+**Frontend**
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+La aplicación queda en http://localhost:5173. Vite redirige `/api` al backend, así que ambos comparten origen y la sesión funciona sin configurar CORS.
+
+**Pruebas del backend**
+
+```
+docker compose exec backend python manage.py test
+```
 
 ## Cómo contribuir
 
