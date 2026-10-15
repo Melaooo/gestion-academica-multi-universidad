@@ -90,6 +90,7 @@ Al crear una app o feature nueva, por ejemplo para la Épica 4, se agrega a esta
 4. Comprobar que todo funciona después de incorporar `develop`:
    ```
    docker compose exec backend python manage.py test   # backend
+   npm test                                             # frontend, desde frontend/
    npm run build                                        # frontend, desde frontend/
    ```
 5. Abrir el PR hacia `develop` y completar la plantilla, incluyendo el link a la tarjeta de Trello. El título también sigue Conventional Commits, porque se convierte en el commit que queda en `develop`.
@@ -100,6 +101,7 @@ Al crear una app o feature nueva, por ejemplo para la Épica 4, se agrega a esta
 - Cada PR necesita la aprobación de al menos una persona distinta de sus autores.
 - El autor responde o corrige cada comentario. Quien escribió el comentario marca la conversación como resuelta.
 - No se hace merge mientras quede alguna conversación sin resolver, aunque el PR ya esté aprobado.
+- No se hace merge con el CI en rojo. El CI (GitHub Actions) corre en cada PR hacia `develop` o `main`: revisa que no falten migraciones, ejecuta las pruebas del backend y del frontend y compila el frontend.
 
 ## Merge
 

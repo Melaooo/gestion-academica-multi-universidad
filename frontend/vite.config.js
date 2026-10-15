@@ -12,4 +12,9 @@ export default defineConfig({
       "/api": { target: "http://localhost:8000", changeOrigin: false },
     },
   },
+  // Pruebas con Vitest (archivos *.test.js o *.test.jsx). jsdom simula el
+  // navegador para probar componentes de React.
+  test: {
+    environment: "jsdom",
+  },
 });

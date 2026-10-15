@@ -76,10 +76,11 @@ npm run dev
 
 La aplicación queda en http://localhost:5173. Vite redirige `/api` al backend, así que ambos comparten origen y la sesión funciona sin configurar CORS.
 
-**Pruebas del backend**
+**Pruebas**
 
 ```
-docker compose exec backend python manage.py test
+docker compose exec backend python manage.py test   # backend
+cd frontend && npm test                              # frontend
 ```
 
 ## Cómo contribuir
