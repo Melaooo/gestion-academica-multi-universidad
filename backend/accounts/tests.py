@@ -23,6 +23,7 @@ from .authentication import ActiveUniversitySessionAuthentication
 from .models import Role, RoleAssignment, User
 from .permissions import HasRole, IsSuperAdmin
 from .scoping import filter_by_university
+from .services import create_account
 from .views import LOGIN_ERROR
 
 # Los usuarios de prueba de accounts pertenecen a la universidad de prueba de institutions.
@@ -168,6 +169,53 @@ class RoleAssignmentTests(TestCase):
 
         with self.assertRaises(ValidationError):
             RoleAssignment.objects.create(user=self.user, role=Role.SUPERADMIN)
+
+
+class CreateAccountTests(TestCase):
+    def setUp(self):
+        self.university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+
+    def create(self, email='Admin@Prueba.cl', password=PASSWORD, role=Role.UNIVERSITY_ADMIN):
+        return create_account(email, self.university, role, password)
+
+    def assert_errors(self, fields, **kwargs):
+        with self.assertRaises(ValidationError) as context:
+            self.create(**kwargs)
+        self.assertEqual(set(context.exception.message_dict), fields)
+        return context.exception.message_dict
+
+    def test_crea_la_cuenta_con_su_universidad_rol_y_contrasena(self):
+        user = self.create()
+
+        self.assertEqual(user.email, 'admin@prueba.cl')
+        self.assertEqual(user.university, self.university)
+        self.assertTrue(user.has_role(Role.UNIVERSITY_ADMIN))
+        self.assertEqual(authenticate(email='admin@prueba.cl', password=PASSWORD), user)
+
+    def test_el_correo_debe_ser_del_dominio_de_la_universidad(self):
+        self.assert_errors({'email'}, email='admin@otra.cl')
+
+        self.assertFalse(User.objects.exists())
+
+    def test_no_permite_un_correo_que_ya_tiene_cuenta(self):
+        self.create()
+
+        errors = self.assert_errors({'email'}, email='ADMIN@prueba.cl')
+
+        self.assertEqual(errors['email'], ['Ya existe una cuenta con este correo.'])
+
+    def test_rechaza_una_contrasena_debil(self):
+        self.assert_errors({'password'}, password='1234')
+
+        self.assertFalse(User.objects.exists())
+
+    def test_informa_todos_los_errores_juntos(self):
+        self.assert_errors({'email', 'password'}, email='admin@otra.cl', password='1234')
+
+    def test_si_el_rol_no_corresponde_no_crea_la_cuenta(self):
+        self.assert_errors({'role'}, role=Role.SUPERADMIN)
+
+        self.assertFalse(User.objects.exists())
 
 
 @mock.patch.dict(os.environ, {'DJANGO_SUPERADMIN_PASSWORD': 'clave-segura-123'})

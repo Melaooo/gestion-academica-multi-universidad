@@ -1,0 +1,43 @@
+from django.contrib.auth import password_validation
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from .models import RoleAssignment, User
+
+EMAIL_TAKEN = 'Ya existe una cuenta con este correo.'
+
+
+def create_account(email, university, role, password):
+    """
+    Crea una cuenta con su universidad, su rol y su contraseña inicial.
+
+    La usan los registros de cuentas (E1-07, E1-20, E1-21 y E1-25). Si algo no
+    es válido lanza ValidationError, con un error por campo ('email',
+    'password' o 'role'), y no crea nada.
+    """
+    email = email.lower()
+    user = User(email=email, university=university)
+    errors = {}
+
+    if User.objects.filter(email=email).exists():
+        errors['email'] = [EMAIL_TAKEN]
+    else:
+        try:
+            # username se calcula a partir del correo y su choque se revisa en User.clean().
+            user.full_clean(exclude=['username', 'password'])
+        except ValidationError as error:
+            errors.update(error.message_dict)
+
+    try:
+        password_validation.validate_password(password, user)
+    except ValidationError as error:
+        errors['password'] = error.messages
+
+    if errors:
+        raise ValidationError(errors)
+
+    user.set_password(password)
+    with transaction.atomic():
+        user.save()
+        RoleAssignment.objects.create(user=user, role=role)
+    return user

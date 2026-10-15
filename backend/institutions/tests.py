@@ -1,4 +1,7 @@
+from unittest import mock
+
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -7,10 +10,20 @@ from accounts.models import Role, RoleAssignment, User
 from .models import University
 
 UNIVERSITIES_URL = '/api/institutions/universities/'
+SESSION_URL = '/api/accounts/session/'
+PASSWORD = 'clave-segura-123'
 
 
 def university_url(university, action=''):
     return f'{UNIVERSITIES_URL}{university.pk}/{action}'
+
+
+def admin_url(university, admin, action=''):
+    return university_url(university, f'admins/{admin.pk}/{action}')
+
+
+def deactivate_admin_url(university, admin):
+    return admin_url(university, admin, 'deactivate/')
 
 
 class UniversityModelTests(TestCase):
@@ -45,22 +58,32 @@ class UniversityApiTestCase(TestCase):
         self.client.force_login(self.superadmin)
         self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
 
-    def add_user(self, university):
-        user = User.objects.create_user(f'admin@{university.domain}', university=university)
-        RoleAssignment.objects.create(user=user, role=Role.UNIVERSITY_ADMIN)
+    def add_user(self, university, name='admin', role=Role.UNIVERSITY_ADMIN):
+        user = User.objects.create_user(f'{name}@{university.domain}', PASSWORD, university=university)
+        RoleAssignment.objects.create(user=user, role=role)
         return user
 
 
 class PermissionTests(UniversityApiTestCase):
-    """Solo el SuperAdmin administra universidades."""
+    """Solo el SuperAdmin administra universidades y a sus administradores."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.add_user(self.prueba)
 
     def requests(self):
         return [
             ('get', UNIVERSITIES_URL),
             ('post', UNIVERSITIES_URL),
+            ('get', university_url(self.prueba)),
             ('delete', university_url(self.prueba)),
             ('post', university_url(self.prueba, 'deactivate/')),
             ('post', university_url(self.prueba, 'activate/')),
+            ('get', university_url(self.prueba, 'admins/')),
+            ('post', university_url(self.prueba, 'admins/')),
+            ('post', deactivate_admin_url(self.prueba, self.admin)),
+            ('post', admin_url(self.prueba, self.admin, 'activate/')),
+            ('delete', admin_url(self.prueba, self.admin)),
         ]
 
     def test_rechaza_sin_sesion(self):
@@ -70,12 +93,14 @@ class PermissionTests(UniversityApiTestCase):
                 self.assertEqual(getattr(self.client, method)(url).status_code, 403)
 
     def test_rechaza_a_un_admin_de_universidad(self):
-        self.client.force_login(self.add_user(self.prueba))
+        self.client.force_login(self.admin)
         for method, url in self.requests():
             with self.subTest(method=method, url=url):
                 self.assertEqual(getattr(self.client, method)(url).status_code, 403)
 
         self.assertTrue(University.objects.get(pk=self.prueba.pk).is_active)
+        self.assertTrue(User.objects.get(pk=self.admin.pk).is_active)
+        self.assertEqual(User.objects.filter(university=self.prueba).count(), 1)
 
 
 class RegisterUniversityTests(UniversityApiTestCase):
@@ -208,13 +233,27 @@ class ActivateUniversityTests(UniversityApiTestCase):
 
 
 class DeleteUniversityTests(UniversityApiTestCase):
-    """E1-06 · Eliminar universidad: eliminar solo lo que no tiene nada asociado."""
+    """E1-06 · Eliminar universidad: solo una ya desactivada y sin nada asociado."""
 
-    def test_elimina_una_universidad_sin_datos_asociados(self):
+    def setUp(self):
+        super().setUp()
+        self.prueba.is_active = False
+        self.prueba.save()
+
+    def test_elimina_una_universidad_desactivada_sin_datos_asociados(self):
         response = self.client.delete(university_url(self.prueba))
 
         self.assertEqual(response.status_code, 204)
         self.assertFalse(University.objects.filter(pk=self.prueba.pk).exists())
+
+    def test_no_elimina_una_universidad_activa(self):
+        activa = University.objects.create(name='Universidad Activa', domain='activa.cl')
+
+        response = self.client.delete(university_url(activa))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Primero hay que desactivar la universidad.'})
+        self.assertTrue(University.objects.filter(pk=activa.pk).exists())
 
     def test_no_elimina_una_universidad_con_usuarios(self):
         self.add_user(self.prueba)
@@ -222,11 +261,11 @@ class DeleteUniversityTests(UniversityApiTestCase):
         response = self.client.delete(university_url(self.prueba))
 
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json(), {'detail': 'La universidad tiene datos asociados; solo se puede desactivar.'})
+        self.assertEqual(response.json(), {'detail': 'La universidad tiene datos asociados; no se puede eliminar.'})
         self.assertTrue(University.objects.filter(pk=self.prueba.pk).exists())
 
     def test_no_modifica_otras_universidades(self):
-        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl', is_active=False)
         self.add_user(otra)
 
         self.client.delete(university_url(self.prueba))
@@ -244,11 +283,11 @@ class DeactivatedUniversityAccessTests(UniversityApiTestCase):
     def test_un_usuario_con_sesion_abierta_pierde_el_acceso(self):
         user_client = APIClient()
         user_client.force_login(self.add_user(self.prueba))
-        self.assertTrue(user_client.get('/api/accounts/session/').json()['authenticated'])
+        self.assertTrue(user_client.get(SESSION_URL).json()['authenticated'])
 
         self.client.post(university_url(self.prueba, 'deactivate/'))
 
-        self.assertFalse(user_client.get('/api/accounts/session/').json()['authenticated'])
+        self.assertFalse(user_client.get(SESSION_URL).json()['authenticated'])
 
     def test_recupera_el_acceso_al_reactivar_la_universidad(self):
         user_client = APIClient()
@@ -257,4 +296,349 @@ class DeactivatedUniversityAccessTests(UniversityApiTestCase):
 
         self.client.post(university_url(self.prueba, 'activate/'))
 
-        self.assertTrue(user_client.get('/api/accounts/session/').json()['authenticated'])
+        self.assertTrue(user_client.get(SESSION_URL).json()['authenticated'])
+
+
+class UniversityDetailTests(UniversityApiTestCase):
+    def test_muestra_los_datos_de_la_universidad(self):
+        response = self.client.get(university_url(self.prueba))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {'id': self.prueba.pk, 'name': 'Universidad de Prueba', 'domain': 'prueba.cl', 'is_active': True},
+        )
+
+    def test_responde_404_si_no_existe(self):
+        self.assertEqual(self.client.get(f'{UNIVERSITIES_URL}999/').status_code, 404)
+
+
+class RegisterUniversityAdminTests(UniversityApiTestCase):
+    """E1-07 · Registrar Admin de Universidad."""
+
+    def register(self, email='Admin@Prueba.cl', password=PASSWORD):
+        return self.client.post(
+            university_url(self.prueba, 'admins/'), {'email': email, 'password': password}, format='json'
+        )
+
+    def test_registra_un_admin_para_una_universidad_existente(self):
+        response = self.register()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(set(response.json()), {'id', 'email', 'is_active'})
+        self.assertEqual(response.json()['email'], 'admin@prueba.cl')
+        self.assertTrue(response.json()['is_active'])
+        self.assertTrue(User.objects.get(email='admin@prueba.cl').has_role(Role.UNIVERSITY_ADMIN))
+
+    def test_la_cuenta_queda_asociada_solo_a_la_universidad_seleccionada(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        self.register()
+
+        user = User.objects.get(email='admin@prueba.cl')
+        self.assertEqual(user.university, self.prueba)
+        self.assertFalse(User.objects.filter(university=otra).exists())
+
+    def test_el_correo_debe_ser_del_dominio_de_la_universidad(self):
+        University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        response = self.register(email='admin@otra.cl')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'email': ['El correo debe ser del dominio prueba.cl.']})
+        self.assertFalse(User.objects.filter(email='admin@otra.cl').exists())
+
+    def test_el_admin_registrado_puede_autenticarse_con_su_rol(self):
+        self.register()
+
+        admin_client = APIClient()
+        self.assertTrue(admin_client.login(email='admin@prueba.cl', password=PASSWORD))
+        session = admin_client.get(SESSION_URL).json()
+        self.assertEqual(session['user']['roles'], [Role.UNIVERSITY_ADMIN])
+
+    def test_permite_varios_admins_por_universidad(self):
+        self.register()
+
+        self.assertEqual(self.register(email='otro.admin@prueba.cl').status_code, 201)
+
+    def test_no_permite_un_correo_que_ya_tiene_cuenta(self):
+        self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)
+
+        response = self.register(email='profesor@prueba.cl')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'email': ['Ya existe una cuenta con este correo.']})
+        self.assertFalse(User.objects.get(email='profesor@prueba.cl').has_role(Role.UNIVERSITY_ADMIN))
+
+    def test_rechaza_una_contrasena_debil(self):
+        response = self.register(password='1234')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'password'})
+        self.assertFalse(User.objects.filter(email='admin@prueba.cl').exists())
+
+    def test_informa_los_datos_que_faltan(self):
+        response = self.client.post(university_url(self.prueba, 'admins/'), {}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'email', 'password'})
+
+    def test_no_registra_en_una_universidad_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+
+        response = self.register()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+        self.assertFalse(User.objects.filter(university=self.prueba).exists())
+
+    def test_responde_404_si_la_universidad_no_existe(self):
+        response = self.client.post(f'{UNIVERSITIES_URL}999/admins/', {'email': 'a@b.cl', 'password': PASSWORD})
+
+        self.assertEqual(response.status_code, 404)
+
+
+class ListUniversityAdminsTests(UniversityApiTestCase):
+    """E1-08 · La administración de la universidad muestra el estado de cada cuenta."""
+
+    def test_muestra_los_admins_de_la_universidad_con_su_estado(self):
+        self.add_user(self.prueba)
+        inactive = self.add_user(self.prueba, name='antiguo')
+        inactive.is_active = False
+        inactive.save()
+
+        response = self.client.get(university_url(self.prueba, 'admins/'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(admin['email'], admin['is_active']) for admin in response.json()],
+            [('admin@prueba.cl', True), ('antiguo@prueba.cl', False)],
+        )
+
+    def test_no_incluye_admins_de_otra_universidad_ni_otros_roles(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.add_user(otra)
+        self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)
+
+        response = self.client.get(university_url(self.prueba, 'admins/'))
+
+        self.assertEqual(response.json(), [])
+
+    def test_responde_404_si_la_universidad_no_existe(self):
+        self.assertEqual(self.client.get(f'{UNIVERSITIES_URL}999/admins/').status_code, 404)
+
+
+class DeactivateUniversityAdminTests(UniversityApiTestCase):
+    """E1-08 · Desactivar Admin de Universidad."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.add_user(self.prueba)
+
+    def deactivate(self, admin=None):
+        return self.client.post(deactivate_admin_url(self.prueba, admin or self.admin))
+
+    def test_desactiva_la_cuenta_del_admin(self):
+        response = self.deactivate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_active'])
+        self.assertFalse(User.objects.get(pk=self.admin.pk).is_active)
+
+    def test_la_cuenta_desactivada_no_puede_iniciar_sesion(self):
+        self.deactivate()
+
+        self.assertFalse(APIClient().login(email='admin@prueba.cl', password=PASSWORD))
+
+    def test_una_sesion_abierta_pierde_el_acceso(self):
+        admin_client = APIClient()
+        admin_client.force_login(self.admin)
+
+        self.deactivate()
+
+        self.assertFalse(admin_client.get(SESSION_URL).json()['authenticated'])
+
+    def test_no_elimina_la_universidad_ni_sus_datos(self):
+        self.deactivate()
+
+        self.prueba.refresh_from_db()
+        self.assertTrue(self.prueba.is_active)
+        admin = User.objects.get(pk=self.admin.pk)
+        self.assertEqual(admin.university, self.prueba)
+        self.assertTrue(admin.has_role(Role.UNIVERSITY_ADMIN))
+
+    def test_la_consulta_muestra_el_estado_actualizado(self):
+        self.deactivate()
+
+        response = self.client.get(university_url(self.prueba, 'admins/'))
+
+        self.assertEqual(response.json(), [{'id': self.admin.pk, 'email': 'admin@prueba.cl', 'is_active': False}])
+
+    def test_no_modifica_a_los_demas_admins(self):
+        otro = self.add_user(self.prueba, name='otro')
+
+        self.deactivate()
+
+        self.assertTrue(User.objects.get(pk=otro.pk).is_active)
+
+    def test_responde_404_con_el_admin_de_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        admin_otra = self.add_user(otra)
+
+        response = self.deactivate(admin=admin_otra)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(User.objects.get(pk=admin_otra.pk).is_active)
+
+    def test_responde_404_con_una_cuenta_que_no_es_admin(self):
+        profesor = self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)
+
+        response = self.deactivate(admin=profesor)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(User.objects.get(pk=profesor.pk).is_active)
+
+
+class ActivateUniversityAdminTests(UniversityApiTestCase):
+    """Reactivar un Admin de Universidad desactivado."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.add_user(self.prueba)
+        self.admin.is_active = False
+        self.admin.save()
+
+    def activate(self, admin=None):
+        return self.client.post(admin_url(self.prueba, admin or self.admin, 'activate/'))
+
+    def test_reactiva_la_cuenta(self):
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['is_active'])
+        self.assertTrue(User.objects.get(pk=self.admin.pk).is_active)
+
+    def test_la_cuenta_reactivada_puede_volver_a_iniciar_sesion(self):
+        self.activate()
+
+        self.assertTrue(APIClient().login(email='admin@prueba.cl', password=PASSWORD))
+
+    def test_no_reactiva_en_una_universidad_desactivada(self):
+        self.client.post(university_url(self.prueba, 'deactivate/'))
+
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+        self.assertFalse(User.objects.get(pk=self.admin.pk).is_active)
+
+    def test_responde_404_con_el_admin_de_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        admin_otra = self.add_user(otra)
+        admin_otra.is_active = False
+        admin_otra.save()
+
+        response = self.activate(admin=admin_otra)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(User.objects.get(pk=admin_otra.pk).is_active)
+
+    def test_responde_404_con_una_cuenta_que_no_es_admin(self):
+        profesor = self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)
+        profesor.is_active = False
+        profesor.save()
+
+        response = self.activate(admin=profesor)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(User.objects.get(pk=profesor.pk).is_active)
+
+
+class DeleteUniversityAdminTests(UniversityApiTestCase):
+    """E1-08 · Eliminar un Admin de Universidad ya desactivado."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.add_user(self.prueba)
+        self.admin.is_active = False
+        self.admin.save()
+
+    def delete(self, admin=None):
+        return self.client.delete(admin_url(self.prueba, admin or self.admin))
+
+    def test_elimina_la_cuenta_con_sus_roles(self):
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(User.objects.filter(pk=self.admin.pk).exists())
+        self.assertFalse(RoleAssignment.objects.filter(user_id=self.admin.pk).exists())
+        self.assertEqual(self.client.get(university_url(self.prueba, 'admins/')).json(), [])
+
+    def test_libera_el_correo_para_registrarlo_de_nuevo(self):
+        self.delete()
+
+        response = self.client.post(
+            university_url(self.prueba, 'admins/'),
+            {'email': 'admin@prueba.cl', 'password': PASSWORD},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_no_elimina_la_universidad(self):
+        self.delete()
+
+        self.assertTrue(University.objects.filter(pk=self.prueba.pk, is_active=True).exists())
+
+    def test_vaciada_la_universidad_se_puede_eliminar(self):
+        self.client.post(university_url(self.prueba, 'deactivate/'))
+        self.delete()
+
+        self.assertEqual(self.client.delete(university_url(self.prueba)).status_code, 204)
+
+    def test_no_elimina_un_admin_activo(self):
+        activo = self.add_user(self.prueba, name='activo')
+
+        response = self.delete(admin=activo)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Primero hay que desactivar la cuenta.'})
+        self.assertTrue(User.objects.filter(pk=activo.pk).exists())
+
+    def test_no_elimina_una_cuenta_con_otros_roles(self):
+        RoleAssignment.objects.create(user=self.admin, role=Role.PROFESSOR)
+
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La cuenta tiene otros roles; no se puede eliminar.'})
+        self.assertTrue(User.objects.filter(pk=self.admin.pk).exists())
+
+    def test_no_elimina_una_cuenta_que_otra_app_protege(self):
+        with mock.patch.object(User, 'delete', side_effect=ProtectedError('protegida', set())):
+            response = self.delete()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La cuenta tiene datos asociados; no se puede eliminar.'})
+
+    def test_responde_404_con_el_admin_de_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        admin_otra = self.add_user(otra)
+        admin_otra.is_active = False
+        admin_otra.save()
+
+        response = self.delete(admin=admin_otra)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(User.objects.filter(pk=admin_otra.pk).exists())
+
+    def test_responde_404_con_una_cuenta_que_no_es_admin(self):
+        profesor = self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)
+        profesor.is_active = False
+        profesor.save()
+
+        response = self.delete(admin=profesor)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(User.objects.filter(pk=profesor.pk).exists())

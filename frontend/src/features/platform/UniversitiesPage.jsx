@@ -6,7 +6,9 @@ import { apiFetch } from "../../api/client";
 const UNIVERSITIES_URL = "/api/institutions/universities/";
 
 // Universidades de la plataforma con su estado (E1-04), y las acciones para
-// desactivar, reactivar o eliminar cada una (E1-06).
+// desactivar, reactivar o eliminar cada una (E1-06); solo se elimina una ya
+// desactivada. El nombre lleva a la página de la universidad, con sus
+// administradores (E1-07 y E1-08).
 export default function UniversitiesPage() {
   const [universities, setUniversities] = useState(null);
   const [error, setError] = useState(null);
@@ -76,7 +78,9 @@ export default function UniversitiesPage() {
           <tbody>
             {universities.map((university) => (
               <tr key={university.id}>
-                <td>{university.name}</td>
+                <td>
+                  <Link to={`/superadmin/universidades/${university.id}`}>{university.name}</Link>
+                </td>
                 <td>{university.domain}</td>
                 <td>{university.is_active ? "Activa" : "Desactivada"}</td>
                 <td>
@@ -85,13 +89,15 @@ export default function UniversitiesPage() {
                       Desactivar
                     </button>
                   ) : (
-                    <button type="button" onClick={() => activate(university)}>
-                      Reactivar
-                    </button>
-                  )}{" "}
-                  <button type="button" onClick={() => remove(university)}>
-                    Eliminar
-                  </button>
+                    <>
+                      <button type="button" onClick={() => activate(university)}>
+                        Reactivar
+                      </button>{" "}
+                      <button type="button" onClick={() => remove(university)}>
+                        Eliminar
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
