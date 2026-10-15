@@ -34,12 +34,15 @@ class TooManyFailedLogins(Throttled):
 def session_data(user):
     if not user.is_authenticated:
         return {'authenticated': False}
+    university = user.university
     return {
         'authenticated': True,
         'user': {
             'email': user.email,
             'username': user.username,
             'roles': sorted(user.role_assignments.values_list('role', flat=True)),
+            # El SuperAdmin no tiene universidad.
+            'university': university and {'id': university.pk, 'name': university.name},
         },
     }
 
@@ -58,28 +61,7 @@ def session(request):
 @permission_classes([AllowAny])
 def superadmin_login(request):
     """Inicia la sesión de un SuperAdmin (E1-01)."""
-    # DRF solo revisa CSRF cuando ya hay sesión; el inicio de sesión lo exige siempre.
-    SessionAuthentication().enforce_csrf(request)
-
-    serializer = LoginSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    email = serializer.validated_data['email'].lower()
-    password = serializer.validated_data['password']
-
-    attempts_key = f'accounts:login-fallidos:{email}:{_client_ip(request)}'
-    attempts = cache.get(attempts_key)
-    if attempts and attempts['failures'] >= MAX_FAILED_LOGINS:
-        raise TooManyFailedLogins(wait=_seconds_until(attempts['expires']))
-
-    user = authenticate(request, email=email, password=password)
-    # Una cuenta sin el rol recibe el mismo mensaje, para no revelar que existe.
-    if user is None or not user.has_role(Role.SUPERADMIN):
-        _register_failed_login(attempts_key, attempts)
-        return Response({'detail': LOGIN_ERROR}, status=status.HTTP_400_BAD_REQUEST)
-
-    cache.delete(attempts_key)
-    login(request, user)
-    return Response(session_data(user))
+    return _login(request, can_enter=lambda user: user.has_role(Role.SUPERADMIN))
 
 
 @api_view(['POST'])
@@ -88,6 +70,59 @@ def superadmin_logout(request):
     """Cierra la sesión (E1-02). Responde 204 aunque no hubiera una sesión iniciada."""
     logout(request)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def institutional_login(request):
+    """
+    Inicia la sesión de un usuario institucional con su correo (E1-10).
+
+    El correo determina la cuenta y, con ella, la universidad. El SuperAdmin entra
+    por su propio login, y nadie entra a una universidad desactivada.
+    """
+    return _login(request, can_enter=_belongs_to_active_university)
+
+
+def _belongs_to_active_university(user):
+    return user.university is not None and user.university.is_active
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def institutional_logout(request):
+    """Cierra la sesión (E1-11). Responde 204 aunque no hubiera una sesión iniciada."""
+    logout(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _login(request, can_enter):
+    """Inicia la sesión si las credenciales son válidas y can_enter(usuario) lo permite."""
+    # DRF solo revisa CSRF cuando ya hay sesión; el inicio de sesión lo exige siempre.
+    SessionAuthentication().enforce_csrf(request)
+
+    serializer = LoginSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    email = serializer.validated_data['email'].lower()
+    password = serializer.validated_data['password']
+
+    # El contador es el mismo para los dos inicios de sesión.
+    attempts_key = f'accounts:login-fallidos:{email}:{_client_ip(request)}'
+    attempts = cache.get(attempts_key)
+    if attempts and attempts['failures'] >= MAX_FAILED_LOGINS:
+        raise TooManyFailedLogins(wait=_seconds_until(attempts['expires']))
+
+    user = authenticate(request, email=email, password=password)
+    # Una cuenta que no puede entrar por aquí recibe el mismo mensaje, para no revelar
+    # que existe. Django ya rechaza las cuentas desactivadas.
+    if user is None or not can_enter(user):
+        _register_failed_login(attempts_key, attempts)
+        return Response({'detail': LOGIN_ERROR}, status=status.HTTP_400_BAD_REQUEST)
+
+    cache.delete(attempts_key)
+    login(request, user)
+    return Response(session_data(user))
 
 
 def _client_ip(request):

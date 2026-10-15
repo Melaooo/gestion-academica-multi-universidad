@@ -1,13 +1,24 @@
+import HomePage from "./HomePage";
+import InstitutionalArea from "./InstitutionalArea";
+import LoginPage from "./LoginPage";
 import NewUniversityAdminPage from "./NewUniversityAdminPage";
 import NewUniversityPage from "./NewUniversityPage";
+import RootRedirect from "./RootRedirect";
 import SuperadminArea from "./SuperadminArea";
 import SuperadminLoginPage from "./SuperadminLoginPage";
 import SuperadminPage from "./SuperadminPage";
 import UniversitiesPage from "./UniversitiesPage";
 import UniversityPage from "./UniversityPage";
 
-// Rutas de la plataforma: área SuperAdmin, universidades y sus administradores. Se agregan al router en src/router.jsx.
+// Rutas de la plataforma: inicio de sesión institucional, área SuperAdmin, universidades
+// y sus administradores. Se agregan al router en src/router.jsx.
 export const platformRoutes = [
+  { index: true, element: <RootRedirect /> },
+  { path: "login", element: <LoginPage /> },
+  {
+    element: <InstitutionalArea />,
+    children: [{ path: "inicio", element: <HomePage /> }],
+  },
   { path: "superadmin/login", element: <SuperadminLoginPage /> },
   {
     path: "superadmin",

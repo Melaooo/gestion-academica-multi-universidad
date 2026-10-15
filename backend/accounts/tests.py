@@ -36,6 +36,8 @@ DEMO_FIXTURES = [
 SESSION_URL = '/api/accounts/session/'
 LOGIN_URL = '/api/accounts/superadmin/login/'
 LOGOUT_URL = '/api/accounts/superadmin/logout/'
+INSTITUTIONAL_LOGIN_URL = '/api/accounts/login/'
+INSTITUTIONAL_LOGOUT_URL = '/api/accounts/logout/'
 PASSWORD = 'clave-segura-123'
 
 
@@ -338,6 +340,9 @@ class UserAdminTests(TestCase):
 class SessionApiTestCase(TestCase):
     """Base de las pruebas de sesión: el cliente revisa CSRF, como el navegador."""
 
+    login_url = LOGIN_URL
+    logout_url = LOGOUT_URL
+
     def setUp(self):
         cache.clear()
         self.client = APIClient(enforce_csrf_checks=True)
@@ -351,10 +356,10 @@ class SessionApiTestCase(TestCase):
 
     def login(self, email='superadmin@example.com', password=PASSWORD, **extra):
         data = {'email': email, 'password': password}
-        return self.client.post(LOGIN_URL, data, format='json', **self.csrf_header(), **extra)
+        return self.client.post(self.login_url, data, format='json', **self.csrf_header(), **extra)
 
     def logout(self):
-        return self.client.post(LOGOUT_URL, **self.csrf_header())
+        return self.client.post(self.logout_url, **self.csrf_header())
 
     def session(self):
         return self.client.get(SESSION_URL).json()
@@ -377,8 +382,19 @@ class SessionTests(SessionApiTestCase):
 
         self.assertEqual(self.session(), {
             'authenticated': True,
-            'user': {'email': 'superadmin@example.com', 'username': 'superadmin', 'roles': ['superadmin']},
+            'user': {
+                'email': 'superadmin@example.com',
+                'username': 'superadmin',
+                'roles': ['superadmin'],
+                'university': None,
+            },
         })
+
+    def test_incluye_la_universidad_del_usuario(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.client.force_login(User.objects.create_user('profesor@prueba.cl', university=university))
+
+        self.assertEqual(self.session()['user']['university'], {'id': university.pk, 'name': 'Universidad de Prueba'})
 
 
 class SuperadminLoginTests(SessionApiTestCase):
@@ -522,6 +538,138 @@ class SuperadminLogoutTests(SessionApiTestCase):
         self.login()
 
         response = self.client.post(LOGOUT_URL)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(self.session()['authenticated'])
+
+
+class InstitutionalSessionTestCase(SessionApiTestCase):
+    """Un profesor de la Universidad de Prueba, que inicia sesión por el login institucional."""
+
+    login_url = INSTITUTIONAL_LOGIN_URL
+    logout_url = INSTITUTIONAL_LOGOUT_URL
+
+    def setUp(self):
+        super().setUp()
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.profesor = self.add_user('profesor@prueba.cl', self.prueba)
+
+    def add_user(self, email, university):
+        user = User.objects.create_user(email, PASSWORD, university=university)
+        RoleAssignment.objects.create(user=user, role=Role.PROFESSOR)
+        return user
+
+    def login(self, email='profesor@prueba.cl', **kwargs):
+        return super().login(email=email, **kwargs)
+
+
+class InstitutionalLoginTests(InstitutionalSessionTestCase):
+    """E1-10 · Iniciar sesión institucional."""
+
+    def assert_rejected(self, response):
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_inicia_sesion_con_una_cuenta_de_su_universidad(self):
+        response = self.login()
+
+        self.assertEqual(response.status_code, 200)
+        user = response.json()['user']
+        self.assertEqual(user['email'], 'profesor@prueba.cl')
+        self.assertEqual(user['roles'], [Role.PROFESSOR])
+        self.assertEqual(user['university'], {'id': self.prueba.pk, 'name': 'Universidad de Prueba'})
+        self.assertTrue(self.session()['authenticated'])
+
+    def test_el_correo_no_distingue_mayusculas(self):
+        self.assertEqual(self.login(email='Profesor@Prueba.CL').status_code, 200)
+
+    def test_el_correo_determina_la_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.add_user('profesor@otra.cl', otra)
+
+        self.login(email='profesor@otra.cl')
+
+        self.assertEqual(self.session()['user']['university']['name'], 'Otra Universidad')
+
+    def test_no_entra_con_un_correo_de_otro_dominio(self):
+        University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        self.assert_rejected(self.login(email='profesor@otra.cl'))
+
+    def test_rechaza_una_contrasena_incorrecta(self):
+        self.assert_rejected(self.login(password='otra-clave'))
+
+    def test_rechaza_una_cuenta_desactivada(self):
+        self.profesor.is_active = False
+        self.profesor.save()
+
+        self.assert_rejected(self.login())
+
+    def test_rechaza_una_cuenta_de_una_universidad_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+
+        self.assert_rejected(self.login())
+
+    def test_rechaza_al_superadmin_con_el_mismo_mensaje(self):
+        self.assert_rejected(self.login(email='superadmin@example.com'))
+
+    def test_exige_el_token_csrf(self):
+        response = self.client.post(self.login_url, {'email': 'profesor@prueba.cl', 'password': PASSWORD}, format='json')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_bloquea_despues_de_cinco_intentos_fallidos(self):
+        for _ in range(5):
+            self.login(password='otra-clave')
+
+        self.assertEqual(self.login().status_code, 429)
+
+    def test_los_intentos_fallidos_cuentan_en_los_dos_logins(self):
+        for _ in range(5):
+            self.client.post(
+                LOGIN_URL, {'email': 'profesor@prueba.cl', 'password': 'otra-clave'}, format='json', **self.csrf_header()
+            )
+
+        self.assertEqual(self.login().status_code, 429)
+
+    def test_solo_accede_a_lo_que_permiten_su_universidad_y_sus_roles(self):
+        self.login()
+
+        # Las universidades son del SuperAdmin: el profesor no las ve.
+        self.assertEqual(self.client.get('/api/institutions/universities/').status_code, 403)
+
+
+class InstitutionalLogoutTests(InstitutionalSessionTestCase):
+    """E1-11 · Cerrar sesión institucional."""
+
+    def test_cierra_la_sesion(self):
+        self.login()
+
+        response = self.logout()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_la_sesion_anterior_queda_invalidada(self):
+        self.login()
+        old_session = self.client.cookies['sessionid'].value
+
+        self.logout()
+
+        other_client = APIClient()
+        other_client.cookies['sessionid'] = old_session
+        self.assertFalse(other_client.get(SESSION_URL).json()['authenticated'])
+
+    def test_responde_204_sin_sesion_iniciada(self):
+        self.assertEqual(self.logout().status_code, 204)
+
+    def test_con_sesion_exige_el_token_csrf(self):
+        self.login()
+
+        response = self.client.post(self.logout_url)
 
         self.assertEqual(response.status_code, 403)
         self.assertTrue(self.session()['authenticated'])

@@ -6,4 +6,6 @@ urlpatterns = [
     path('session/', views.session),
     path('superadmin/login/', views.superadmin_login),
     path('superadmin/logout/', views.superadmin_logout),
+    path('login/', views.institutional_login),
+    path('logout/', views.institutional_logout),
 ]
