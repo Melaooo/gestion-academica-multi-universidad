@@ -1,1 +1,9 @@
-urlpatterns = []
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path('session/', views.session),
+    path('superadmin/login/', views.superadmin_login),
+    path('superadmin/logout/', views.superadmin_logout),
+]

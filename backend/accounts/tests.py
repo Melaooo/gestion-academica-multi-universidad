@@ -1,18 +1,30 @@
 import os
+import time
 from io import StringIO
 from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth import authenticate
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from rest_framework.response import Response
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
+from rest_framework.views import APIView
 
 from .models import Role, RoleAssignment, User
+from .permissions import IsSuperAdmin
+from .views import LOGIN_ERROR
 
 DEMO_FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'demo.json'
+
+SESSION_URL = '/api/accounts/session/'
+LOGIN_URL = '/api/accounts/superadmin/login/'
+LOGOUT_URL = '/api/accounts/superadmin/logout/'
+PASSWORD = 'clave-segura-123'
 
 
 class UserTests(TestCase):
@@ -190,3 +202,222 @@ class UserAdminTests(TestCase):
 
         user = User.objects.get(email='nuevo@example.com')
         self.assertEqual(user.username, 'nuevo')
+
+
+class SessionApiTestCase(TestCase):
+    """Base de las pruebas de sesión: el cliente revisa CSRF, como el navegador."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=self.superadmin, role=Role.SUPERADMIN)
+
+    def csrf_header(self):
+        if 'csrftoken' not in self.client.cookies:
+            self.client.get(SESSION_URL)
+        return {'HTTP_X_CSRFTOKEN': self.client.cookies['csrftoken'].value}
+
+    def login(self, email='superadmin@example.com', password=PASSWORD, **extra):
+        data = {'email': email, 'password': password}
+        return self.client.post(LOGIN_URL, data, format='json', **self.csrf_header(), **extra)
+
+    def logout(self):
+        return self.client.post(LOGOUT_URL, **self.csrf_header())
+
+    def session(self):
+        return self.client.get(SESSION_URL).json()
+
+
+class SessionTests(SessionApiTestCase):
+    def test_sin_sesion_responde_que_no_hay_sesion(self):
+        response = self.client.get(SESSION_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'authenticated': False})
+
+    def test_entrega_la_cookie_csrf(self):
+        response = self.client.get(SESSION_URL)
+
+        self.assertIn('csrftoken', response.cookies)
+
+    def test_con_sesion_responde_el_usuario_y_sus_roles(self):
+        self.client.force_login(self.superadmin)
+
+        self.assertEqual(self.session(), {
+            'authenticated': True,
+            'user': {'email': 'superadmin@example.com', 'username': 'superadmin', 'roles': ['superadmin']},
+        })
+
+
+class SuperadminLoginTests(SessionApiTestCase):
+    def fail(self, times, **extra):
+        for _ in range(times):
+            self.login(password='otra-clave', **extra)
+
+    def test_inicia_sesion_con_credenciales_validas(self):
+        response = self.login()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['user']['email'], 'superadmin@example.com')
+        self.assertTrue(self.session()['authenticated'])
+
+    def test_el_correo_no_distingue_mayusculas(self):
+        self.assertEqual(self.login(email='SuperAdmin@Example.com').status_code, 200)
+
+    def test_rechaza_una_contrasena_incorrecta_sin_iniciar_sesion(self):
+        response = self.login(password='otra-clave')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_rechaza_un_correo_que_no_existe_con_el_mismo_mensaje(self):
+        response = self.login(email='nadie@example.com')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+
+    def test_rechaza_una_cuenta_sin_el_rol_superadmin_con_el_mismo_mensaje(self):
+        User.objects.create_user('profesor@uandes.cl', PASSWORD)
+
+        response = self.login(email='profesor@uandes.cl')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_rechaza_una_cuenta_desactivada(self):
+        self.superadmin.is_active = False
+        self.superadmin.save()
+
+        self.assertEqual(self.login().status_code, 400)
+
+    def test_informa_los_datos_que_faltan(self):
+        response = self.client.post(LOGIN_URL, {}, format='json', **self.csrf_header())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'email', 'password'})
+
+    def test_exige_el_token_csrf(self):
+        response = self.client.post(LOGIN_URL, {'email': 'superadmin@example.com', 'password': PASSWORD}, format='json')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_bloquea_despues_de_cinco_intentos_fallidos(self):
+        self.fail(5)
+
+        response = self.login()
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.json(), {'detail': 'Demasiados intentos fallidos. Intenta de nuevo en 10 minutos.'})
+        self.assertIn('Retry-After', response.headers)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_con_menos_de_un_minuto_de_espera_lo_dice_en_singular(self):
+        self.fail(5)
+
+        with mock.patch('time.time', return_value=time.time() + 9 * 60 + 30):
+            response = self.login()
+
+        self.assertEqual(response.json(), {'detail': 'Demasiados intentos fallidos. Intenta de nuevo en 1 minuto.'})
+        self.assertLessEqual(int(response.headers['Retry-After']), 30)
+
+    def test_un_inicio_correcto_reinicia_el_contador(self):
+        self.fail(4)
+        self.login()
+        self.logout()
+        self.fail(4)
+
+        self.assertEqual(self.login().status_code, 200)
+
+    def test_el_bloqueo_es_por_correo(self):
+        otro = User.objects.create_user('otro@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=otro, role=Role.SUPERADMIN)
+        self.fail(5)
+
+        self.assertEqual(self.login(email='otro@example.com').status_code, 200)
+
+    def test_el_bloqueo_es_por_ip(self):
+        self.fail(5, REMOTE_ADDR='10.0.0.1')
+
+        self.assertEqual(self.login(REMOTE_ADDR='10.0.0.2').status_code, 200)
+
+    def test_detras_de_un_proxy_usa_la_ip_que_agrega_el_proxy(self):
+        self.fail(5, HTTP_X_FORWARDED_FOR='1.1.1.1, 10.0.0.1')
+
+        # El cliente cambia la IP que inventa, pero el proxy agrega la misma.
+        response = self.login(HTTP_X_FORWARDED_FOR='2.2.2.2, 10.0.0.1')
+
+        self.assertEqual(response.status_code, 429)
+
+    def test_el_bloqueo_dura_diez_minutos(self):
+        self.fail(5)
+
+        with mock.patch('time.time', return_value=time.time() + 10 * 60 + 1):
+            self.assertEqual(self.login().status_code, 200)
+
+
+class SuperadminLogoutTests(SessionApiTestCase):
+    def test_cierra_la_sesion(self):
+        self.login()
+
+        response = self.logout()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_la_sesion_anterior_queda_invalidada(self):
+        self.login()
+        old_session = self.client.cookies['sessionid'].value
+
+        self.logout()
+
+        other_client = APIClient()
+        other_client.cookies['sessionid'] = old_session
+        self.assertFalse(other_client.get(SESSION_URL).json()['authenticated'])
+
+    def test_responde_204_sin_sesion_iniciada(self):
+        self.assertEqual(self.logout().status_code, 204)
+
+    def test_cierra_tambien_una_sesion_institucional(self):
+        self.client.force_login(User.objects.create_user('profesor@uandes.cl'))
+
+        self.assertEqual(self.logout().status_code, 204)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_con_sesion_exige_el_token_csrf(self):
+        self.login()
+
+        response = self.client.post(LOGOUT_URL)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(self.session()['authenticated'])
+
+
+class SoloSuperAdminView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request):
+        return Response({'ok': True})
+
+
+class IsSuperAdminTests(TestCase):
+    def get(self, user=None):
+        request = APIRequestFactory().get('/')
+        if user is not None:
+            force_authenticate(request, user=user)
+        return SoloSuperAdminView.as_view()(request)
+
+    def test_permite_al_superadmin(self):
+        superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+
+        self.assertEqual(self.get(superadmin).status_code, 200)
+
+    def test_rechaza_a_un_usuario_sin_el_rol(self):
+        self.assertEqual(self.get(User.objects.create_user('profesor@uandes.cl')).status_code, 403)
+
+    def test_rechaza_sin_sesion(self):
+        self.assertEqual(self.get().status_code, 403)

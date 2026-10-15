@@ -26,7 +26,11 @@ export async function apiFetch(path, { method = "GET", body } = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`${method} ${path} respondió ${response.status}`);
+    // El error lleva el código y el cuerpo de la respuesta, para mostrar el detail de la API.
+    const error = new Error(`${method} ${path} respondió ${response.status}`);
+    error.status = response.status;
+    error.data = await response.json().catch(() => null);
+    throw error;
   }
   return response.status === 204 ? null : response.json();
 }
