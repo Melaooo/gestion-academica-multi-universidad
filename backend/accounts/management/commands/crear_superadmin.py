@@ -35,9 +35,13 @@ class Command(BaseCommand):
         except ValidationError as error:
             raise CommandError(' '.join(error.messages)) from error
 
-        with transaction.atomic():
-            user.save()
-            RoleAssignment.objects.get_or_create(user=user, role=Role.SUPERADMIN)
+        try:
+            with transaction.atomic():
+                user.save()
+                RoleAssignment.objects.get_or_create(user=user, role=Role.SUPERADMIN)
+        except ValidationError as error:
+            # Por ejemplo, si el correo es de un usuario que pertenece a una universidad.
+            raise CommandError(' '.join(error.messages)) from error
 
         action = 'creado' if created else 'actualizado'
         self.stdout.write(self.style.SUCCESS(f'SuperAdmin {action}: {user.email}'))

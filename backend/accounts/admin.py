@@ -14,16 +14,17 @@ class UserAdmin(DjangoUserAdmin):
     # Igual al de Django, pero con el correo en lugar de username, que se
     # calcula a partir del correo y solo se muestra.
     fieldsets = (
-        (None, {'fields': ('email', 'username', 'password')}),
+        (None, {'fields': ('university', 'email', 'username', 'password')}),
         ('Información personal', {'fields': ('first_name', 'last_name')}),
         ('Permisos de Django', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Fechas', {'fields': ('last_login', 'date_joined')}),
     )
     add_fieldsets = (
-        (None, {'classes': ('wide',), 'fields': ('email', 'usable_password', 'password1', 'password2')}),
+        (None, {'classes': ('wide',), 'fields': ('university', 'email', 'usable_password', 'password1', 'password2')}),
     )
     readonly_fields = ('username',)
-    list_display = ('email', 'username', 'first_name', 'last_name', 'is_active')
+    list_display = ('email', 'username', 'university', 'first_name', 'last_name', 'is_active')
+    list_filter = ('university', 'is_active', 'is_staff', 'is_superuser')
     search_fields = ('email', 'username', 'first_name', 'last_name')
     ordering = ('email',)
     inlines = [RoleAssignmentInline]

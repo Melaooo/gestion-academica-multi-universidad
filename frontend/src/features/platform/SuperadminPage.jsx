@@ -1,16 +1,10 @@
-import { Navigate, useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import { isSuperadmin } from "./session";
 
-// Área de administración de la plataforma. Por ahora solo permite cerrar sesión (E1-02);
-// las funciones de universidades llegan con E1-03 y E1-04.
+// Inicio del área de administración de la plataforma (E1-01 y E1-02).
 export default function SuperadminPage() {
   const { session, setSession } = useOutletContext();
-
-  if (!isSuperadmin(session)) {
-    return <Navigate to="/superadmin/login" replace />;
-  }
 
   async function handleLogout() {
     await apiFetch("/api/accounts/superadmin/logout/", { method: "POST" });
@@ -20,9 +14,14 @@ export default function SuperadminPage() {
   return (
     <section>
       <p>Sesión iniciada como {session.user.email}</p>
-      <button type="button" onClick={handleLogout}>
-        Cerrar sesión
-      </button>
+      <nav>
+        <Link to="/superadmin/universidades">Universidades</Link>
+      </nav>
+      <p>
+        <button type="button" onClick={handleLogout}>
+          Cerrar sesión
+        </button>
+      </p>
     </section>
   );
 }

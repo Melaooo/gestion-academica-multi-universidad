@@ -57,25 +57,59 @@ class User(AbstractUser):
     Usuario del sistema. Inicia sesión con su correo.
 
     El correo se guarda en minúsculas y `username` se calcula a partir de él,
-    con la parte antes del arroba, así que nunca se edita a mano.
+    con la parte antes del arroba, así que nunca se edita a mano. Cada cuenta
+    pertenece a una sola universidad, y su correo debe ser del dominio de esa
+    universidad; el SuperAdmin no pertenece a ninguna. `username` no se repite
+    dentro de una misma universidad.
     """
 
     email = models.EmailField('correo', unique=True)
-    username = models.CharField('nombre de usuario', max_length=150, unique=True, editable=False)
+    username = models.CharField('nombre de usuario', max_length=150, editable=False)
+    university = models.ForeignKey(
+        'institutions.University',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='users',
+        verbose_name='universidad',
+    )
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = []
 
     objects = UserManager()
 
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'university'
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            models.UniqueConstraint(
+                fields=['university', 'username'],
+                name='accounts_user_username_unico_por_universidad',
+            ),
+            models.UniqueConstraint(
+                fields=['username'],
+                condition=models.Q(university__isnull=True),
+                name='accounts_user_username_unico_sin_universidad',
+            ),
+        ]
+
     def clean(self):
         super().clean()
         self._sync_username()
         # username no está en los formularios, así que su choque se informa en el correo.
-        if User.objects.exclude(pk=self.pk).filter(username=self.username).exists():
+        same_username = User.objects.exclude(pk=self.pk).filter(
+            username=self.username, university_id=self.university_id
+        )
+        if same_username.exists():
             raise ValidationError(
                 {'email': 'Ya existe un usuario con la misma parte del correo antes del arroba.'}
             )
+        if self.university_id is not None:
+            domain = self.university.domain
+            if self.email.rpartition('@')[2] != domain:
+                raise ValidationError({'email': f'El correo debe ser del dominio {domain}.'})
 
     def save(self, **kwargs):
         self._sync_username()
@@ -98,12 +132,23 @@ class RoleAssignmentManager(models.Manager):
         return self.get(user__email=email, role=role)
 
 
+UNIVERSITY_ROLES = {
+    Role.UNIVERSITY_ADMIN,
+    Role.PROFESSOR,
+    Role.STUDENT,
+    Role.TEACHING_ASSISTANT,
+    Role.GRADER,
+}
+
+
 class RoleAssignment(models.Model):
     """
     Rol asignado a un usuario. Un usuario puede tener varios roles.
 
-    Por ahora solo se asigna SuperAdmin: los demás roles necesitan saber de qué
-    universidad, facultad o carrera son, y esos modelos se agregan por etapas.
+    El SuperAdmin no tiene universidad y los roles de universidad exigen una; la
+    universidad del rol es la del usuario. Admin de Facultad y Admin de Carrera
+    se habilitan cuando existan Faculty y Program. Las reglas están en clean(),
+    y save() siempre las revisa.
     """
 
     user = models.ForeignKey(
@@ -121,18 +166,28 @@ class RoleAssignment(models.Model):
         verbose_name_plural = 'roles asignados'
         constraints = [
             models.UniqueConstraint(fields=['user', 'role'], name='accounts_roleassignment_unico_por_usuario'),
-            models.CheckConstraint(
-                condition=models.Q(role=Role.SUPERADMIN),
-                name='accounts_roleassignment_solo_superadmin',
-                violation_error_message=(
-                    'Por ahora solo se puede asignar el rol SuperAdmin: '
-                    'los demás roles necesitan una universidad.'
-                ),
-            ),
         ]
 
     def __str__(self):
         return f'{self.user} · {self.get_role_display()}'
+
+    def clean(self):
+        super().clean()
+        # En el admin, el usuario puede no estar guardado todavía; igual trae su universidad.
+        user = getattr(self, 'user', None)
+        if user is None:
+            return
+        has_university = user.university_id is not None
+        if self.role == Role.SUPERADMIN and has_university:
+            raise ValidationError({'role': 'El SuperAdmin no pertenece a ninguna universidad.'})
+        if self.role in UNIVERSITY_ROLES and not has_university:
+            raise ValidationError({'role': 'Este rol exige que el usuario pertenezca a una universidad.'})
+        if self.role in (Role.FACULTY_ADMIN, Role.PROGRAM_ADMIN):
+            raise ValidationError({'role': 'Todavía no se puede asignar: necesita una facultad o una carrera.'})
+
+    def save(self, **kwargs):
+        self.full_clean()
+        super().save(**kwargs)
 
     # Permite que los fixtures, como demo.json, se carguen más de una vez.
     def natural_key(self):

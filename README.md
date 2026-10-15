@@ -48,7 +48,7 @@ docker compose up --build
 
 La API queda en http://localhost:8000 (`/api/health/` responde `{"status": "ok"}`) y aplica las migraciones al iniciar. Si ya tienes PostgreSQL usando el puerto 5432, usa otro: `POSTGRES_PORT=55432 docker compose up --build`.
 
-Para cargar los datos de prueba (por ahora, el SuperAdmin `superadmin@example.com` con contraseña `superadmin`; no se cargan en producción):
+Para cargar los datos de prueba (el SuperAdmin `superadmin@example.com` con contraseña `superadmin`, y la Universidad de Prueba con su Admin de Universidad `admin@prueba.cl` y contraseña `admin-prueba`; no se cargan en producción):
 
 ```
 docker compose exec backend python manage.py loaddata demo

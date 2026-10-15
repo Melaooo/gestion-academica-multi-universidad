@@ -5,21 +5,32 @@ from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
+from institutions.models import University
+
+from .authentication import ActiveUniversitySessionAuthentication
 from .models import Role, RoleAssignment, User
-from .permissions import IsSuperAdmin
+from .permissions import HasRole, IsSuperAdmin
+from .scoping import filter_by_university
 from .views import LOGIN_ERROR
 
-DEMO_FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'demo.json'
+# Los usuarios de prueba de accounts pertenecen a la universidad de prueba de institutions.
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+DEMO_FIXTURES = [
+    BACKEND_DIR / 'institutions' / 'fixtures' / 'demo.json',
+    BACKEND_DIR / 'accounts' / 'fixtures' / 'demo.json',
+]
 
 SESSION_URL = '/api/accounts/session/'
 LOGIN_URL = '/api/accounts/superadmin/login/'
@@ -80,9 +91,42 @@ class UserTests(TestCase):
         self.assertIn('email', context.exception.message_dict)
 
 
+class UserUniversityTests(TestCase):
+    def setUp(self):
+        self.uandes = University.objects.create(name='Universidad de los Andes', domain='uandes.cl')
+        self.uchile = University.objects.create(name='Universidad de Chile', domain='uchile.cl')
+
+    def build(self, email, university):
+        user = User(email=email, university=university)
+        user.set_unusable_password()
+        return user
+
+    def test_el_mismo_username_puede_estar_en_dos_universidades(self):
+        User.objects.create_user('rbertens@uandes.cl', university=self.uandes)
+
+        self.build('rbertens@uchile.cl', self.uchile).full_clean(exclude=['username'])
+
+    def test_el_username_no_se_repite_dentro_de_una_universidad(self):
+        User.objects.create_user('rbertens@uandes.cl', university=self.uandes)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.create_user('rbertens@otro.cl', university=self.uandes)
+
+    def test_el_correo_debe_ser_del_dominio_de_su_universidad(self):
+        with self.assertRaises(ValidationError) as context:
+            self.build('rbertens@uchile.cl', self.uandes).full_clean(exclude=['username'])
+
+        self.assertIn('email', context.exception.message_dict)
+
+    def test_acepta_el_correo_del_dominio_de_su_universidad(self):
+        self.build('rbertens@UAndes.cl', self.uandes).full_clean(exclude=['username'])
+
+
 class RoleAssignmentTests(TestCase):
     def setUp(self):
+        self.university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
         self.user = User.objects.create_user('superadmin@example.com')
+        self.university_user = User.objects.create_user('profesor@prueba.cl', university=self.university)
 
     def test_has_role_indica_si_el_usuario_tiene_el_rol(self):
         self.assertFalse(self.user.has_role(Role.SUPERADMIN))
@@ -91,20 +135,38 @@ class RoleAssignmentTests(TestCase):
 
         self.assertTrue(self.user.has_role(Role.SUPERADMIN))
 
-    def test_por_ahora_solo_se_puede_asignar_superadmin(self):
-        with self.assertRaises(IntegrityError), transaction.atomic():
+    def test_asigna_roles_de_universidad_a_un_usuario_con_universidad(self):
+        for role in [Role.UNIVERSITY_ADMIN, Role.PROFESSOR, Role.STUDENT, Role.TEACHING_ASSISTANT, Role.GRADER]:
+            with self.subTest(role=role):
+                RoleAssignment.objects.create(user=self.university_user, role=role)
+
+    def test_un_rol_de_universidad_exige_universidad(self):
+        with self.assertRaises(ValidationError):
             RoleAssignment.objects.create(user=self.user, role=Role.PROFESSOR)
 
-    def test_informa_el_rol_no_permitido_al_validar(self):
+        self.assertFalse(RoleAssignment.objects.exists())
+
+    def test_el_superadmin_no_tiene_universidad(self):
+        with self.assertRaises(ValidationError):
+            RoleAssignment.objects.create(user=self.university_user, role=Role.SUPERADMIN)
+
+    def test_admin_de_facultad_y_de_carrera_todavia_no_se_asignan(self):
+        for role in [Role.FACULTY_ADMIN, Role.PROGRAM_ADMIN]:
+            with self.subTest(role=role), self.assertRaises(ValidationError):
+                RoleAssignment.objects.create(user=self.university_user, role=role)
+
+    def test_informa_el_error_al_validar(self):
         assignment = RoleAssignment(user=self.user, role=Role.PROFESSOR)
 
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(ValidationError) as context:
             assignment.full_clean()
+
+        self.assertIn('role', context.exception.message_dict)
 
     def test_no_asigna_dos_veces_el_mismo_rol(self):
         RoleAssignment.objects.create(user=self.user, role=Role.SUPERADMIN)
 
-        with self.assertRaises(IntegrityError), transaction.atomic():
+        with self.assertRaises(ValidationError):
             RoleAssignment.objects.create(user=self.user, role=Role.SUPERADMIN)
 
 
@@ -163,21 +225,42 @@ class CrearSuperadminTests(TestCase):
 
         self.assertFalse(User.objects.exists())
 
+    def test_falla_si_el_correo_es_de_un_usuario_con_universidad(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        User.objects.create_user('profesor@prueba.cl', university=university)
+
+        with self.assertRaises(CommandError):
+            self.crear('profesor@prueba.cl')
+
+        self.assertFalse(RoleAssignment.objects.exists())
+
 
 class DemoFixtureTests(TestCase):
+    def load(self):
+        call_command('loaddata', *DEMO_FIXTURES, verbosity=0)
+
     def test_carga_un_superadmin_para_desarrollo(self):
-        call_command('loaddata', DEMO_FIXTURE, verbosity=0)
+        self.load()
 
         user = authenticate(email='superadmin@example.com', password='superadmin')
         self.assertIsNotNone(user)
         self.assertTrue(user.has_role(Role.SUPERADMIN))
 
-    def test_se_puede_cargar_mas_de_una_vez(self):
-        call_command('loaddata', DEMO_FIXTURE, verbosity=0)
-        call_command('loaddata', DEMO_FIXTURE, verbosity=0)
+    def test_carga_un_admin_de_la_universidad_de_prueba(self):
+        self.load()
 
-        self.assertEqual(User.objects.filter(email='superadmin@example.com').count(), 1)
-        self.assertEqual(RoleAssignment.objects.count(), 1)
+        user = authenticate(email='admin@prueba.cl', password='admin-prueba')
+        self.assertIsNotNone(user)
+        self.assertEqual(user.university.domain, 'prueba.cl')
+        self.assertTrue(user.has_role(Role.UNIVERSITY_ADMIN))
+
+    def test_se_puede_cargar_mas_de_una_vez(self):
+        self.load()
+        self.load()
+
+        self.assertEqual(User.objects.filter(email__in=['superadmin@example.com', 'admin@prueba.cl']).count(), 2)
+        self.assertEqual(RoleAssignment.objects.count(), 2)
+        self.assertEqual(University.objects.filter(domain='prueba.cl').count(), 1)
 
 
 class UserAdminTests(TestCase):
@@ -421,3 +504,105 @@ class IsSuperAdminTests(TestCase):
 
     def test_rechaza_sin_sesion(self):
         self.assertEqual(self.get().status_code, 403)
+
+
+class UniversityDataTestCase(TestCase):
+    """Dos universidades con un usuario cada una, más un SuperAdmin sin universidad."""
+
+    def setUp(self):
+        self.uandes = University.objects.create(name='Universidad de los Andes', domain='uandes.cl')
+        self.uchile = University.objects.create(name='Universidad de Chile', domain='uchile.cl')
+        self.profesor_uandes = User.objects.create_user('profesor@uandes.cl', university=self.uandes)
+        self.profesor_uchile = User.objects.create_user('profesor@uchile.cl', university=self.uchile)
+        RoleAssignment.objects.create(user=self.profesor_uandes, role=Role.PROFESSOR)
+        RoleAssignment.objects.create(user=self.profesor_uchile, role=Role.PROFESSOR)
+        self.superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=self.superadmin, role=Role.SUPERADMIN)
+
+
+class FilterByUniversityTests(UniversityDataTestCase):
+    def emails(self, user):
+        return set(filter_by_university(User.objects.all(), user).values_list('email', flat=True))
+
+    def test_un_usuario_solo_ve_su_universidad(self):
+        self.assertEqual(self.emails(self.profesor_uandes), {'profesor@uandes.cl'})
+
+    def test_el_superadmin_ve_todas_las_universidades(self):
+        self.assertEqual(
+            self.emails(self.superadmin),
+            {'profesor@uandes.cl', 'profesor@uchile.cl', 'superadmin@example.com'},
+        )
+
+    def test_un_usuario_sin_universidad_que_no_es_superadmin_no_ve_nada(self):
+        self.assertEqual(self.emails(User.objects.create_user('sinrol@example.com')), set())
+
+    def test_sin_sesion_no_ve_nada(self):
+        self.assertEqual(self.emails(AnonymousUser()), set())
+
+    def test_filtra_universidades_por_su_propio_id(self):
+        universities = filter_by_university(University.objects.all(), self.profesor_uandes)
+
+        self.assertEqual(list(universities), [self.uandes])
+
+
+class HasRoleTests(UniversityDataTestCase):
+    class SoloProfesores(APIView):
+        permission_classes = [HasRole(Role.PROFESSOR)]
+
+        def get(self, request):
+            return Response({'ok': True})
+
+    def get(self, user=None):
+        request = APIRequestFactory().get('/')
+        if user is not None:
+            force_authenticate(request, user=user)
+        return self.SoloProfesores.as_view()(request)
+
+    def test_permite_a_quien_tiene_el_rol(self):
+        self.assertEqual(self.get(self.profesor_uandes).status_code, 200)
+
+    def test_el_superadmin_siempre_pasa(self):
+        self.assertEqual(self.get(self.superadmin).status_code, 200)
+
+    def test_rechaza_a_quien_no_tiene_el_rol(self):
+        alumno = User.objects.create_user('alumno@uandes.cl', university=self.uandes)
+        RoleAssignment.objects.create(user=alumno, role=Role.STUDENT)
+
+        self.assertEqual(self.get(alumno).status_code, 403)
+
+    def test_rechaza_sin_sesion(self):
+        self.assertEqual(self.get().status_code, 403)
+
+
+class ActiveUniversitySessionAuthenticationTests(UniversityDataTestCase):
+    class Protegida(APIView):
+        authentication_classes = [ActiveUniversitySessionAuthentication]
+        permission_classes = [IsAuthenticated]
+
+        def get(self, request):
+            return Response({'email': request.user.email})
+
+    def get(self, user):
+        # Simula la sesión de Django que deja el middleware de autenticación.
+        request = APIRequestFactory().get('/')
+        request.user = user
+        return self.Protegida.as_view()(request)
+
+    def test_permite_a_un_usuario_de_una_universidad_activa(self):
+        self.assertEqual(self.get(self.profesor_uandes).status_code, 200)
+
+    def test_rechaza_a_un_usuario_de_una_universidad_desactivada(self):
+        self.uandes.is_active = False
+        self.uandes.save()
+        self.profesor_uandes.refresh_from_db()
+
+        self.assertEqual(self.get(self.profesor_uandes).status_code, 403)
+
+    def test_no_afecta_a_otras_universidades(self):
+        self.uandes.is_active = False
+        self.uandes.save()
+
+        self.assertEqual(self.get(self.profesor_uchile).status_code, 200)
+
+    def test_el_superadmin_no_depende_de_ninguna_universidad(self):
+        self.assertEqual(self.get(self.superadmin).status_code, 200)

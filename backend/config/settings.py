@@ -120,7 +120,8 @@ STORAGES = {
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication',
+        # Sesión de Django que además exige que la universidad del usuario esté activa (E1-06).
+        'accounts.authentication.ActiveUniversitySessionAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
