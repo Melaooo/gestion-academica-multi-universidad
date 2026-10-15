@@ -65,7 +65,10 @@ class UniversityApiTestCase(TestCase):
 
 
 class PermissionTests(UniversityApiTestCase):
-    """Solo el SuperAdmin administra universidades y a sus administradores."""
+    """
+    Solo el SuperAdmin administra universidades y a sus administradores. Ver y
+    editar una universidad también lo puede su Admin (EditUniversityTests).
+    """
 
     def setUp(self):
         super().setUp()
@@ -75,7 +78,6 @@ class PermissionTests(UniversityApiTestCase):
         return [
             ('get', UNIVERSITIES_URL),
             ('post', UNIVERSITIES_URL),
-            ('get', university_url(self.prueba)),
             ('delete', university_url(self.prueba)),
             ('post', university_url(self.prueba, 'deactivate/')),
             ('post', university_url(self.prueba, 'activate/')),
@@ -177,7 +179,7 @@ class ListUniversitiesTests(UniversityApiTestCase):
 
         response = self.client.get(UNIVERSITIES_URL)
 
-        self.assertEqual(set(response.json()[0]), {'id', 'name', 'domain', 'is_active'})
+        self.assertEqual(set(response.json()[0]), {'id', 'name', 'domain', 'is_active', 'uses_support_roles'})
 
 
 class DeactivateUniversityTests(UniversityApiTestCase):
@@ -306,11 +308,177 @@ class UniversityDetailTests(UniversityApiTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.json(),
-            {'id': self.prueba.pk, 'name': 'Universidad de Prueba', 'domain': 'prueba.cl', 'is_active': True},
+            {
+                'id': self.prueba.pk,
+                'name': 'Universidad de Prueba',
+                'domain': 'prueba.cl',
+                'is_active': True,
+                'uses_support_roles': True,
+            },
         )
 
     def test_responde_404_si_no_existe(self):
-        self.assertEqual(self.client.get(f'{UNIVERSITIES_URL}999/').status_code, 404)
+        response = self.client.get(f'{UNIVERSITIES_URL}999/')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La universidad no existe.'})
+
+
+class EditUniversityTests(UniversityApiTestCase):
+    """E1-05 · Editar mi universidad."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.add_user(self.prueba)
+        self.admin_client = APIClient()
+        self.admin_client.force_login(self.admin)
+
+    def edit(self, data, university=None, client=None):
+        return (client or self.admin_client).patch(university_url(university or self.prueba), data, format='json')
+
+    def test_el_admin_edita_los_datos_de_su_universidad(self):
+        response = self.edit({'name': 'Universidad de Prueba Renovada'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).name, 'Universidad de Prueba Renovada')
+
+    def test_al_volver_a_consultar_muestra_los_datos_actualizados(self):
+        self.edit({'name': 'Universidad de Prueba Renovada', 'domain': 'renovada.cl'})
+
+        response = self.admin_client.get(university_url(self.prueba))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['name'], 'Universidad de Prueba Renovada')
+        self.assertEqual(response.json()['domain'], 'renovada.cl')
+
+    def test_el_admin_no_ve_ni_edita_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        response = self.admin_client.get(university_url(otra))
+        # La misma respuesta que una universidad que no existe, para no revelar cuáles hay.
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La universidad no existe.'})
+        self.assertEqual(self.edit({'name': 'Cambiada'}, university=otra).status_code, 404)
+        self.assertEqual(University.objects.get(pk=otra.pk).name, 'Otra Universidad')
+
+    def test_otros_roles_no_ven_ni_editan_su_universidad(self):
+        profesor_client = APIClient()
+        profesor_client.force_login(self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR))
+
+        self.assertEqual(profesor_client.get(university_url(self.prueba)).status_code, 403)
+        self.assertEqual(self.edit({'name': 'Cambiada'}, client=profesor_client).status_code, 403)
+
+    def test_el_nuevo_dominio_no_puede_ser_el_de_otra_universidad(self):
+        University.objects.create(name='Otra Universidad', domain='otra.cl', is_active=False)
+
+        response = self.edit({'domain': 'OTRA.cl'})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'domain': ['Ya existe una universidad con este dominio.']})
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).domain, 'prueba.cl')
+
+    def test_el_nombre_no_puede_ser_el_de_otra_universidad_activa(self):
+        University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        self.assertEqual(self.edit({'name': 'otra universidad'}).status_code, 400)
+
+    def test_puede_guardar_sin_cambiar_su_propio_nombre_ni_dominio(self):
+        response = self.edit({'name': 'Universidad de Prueba', 'domain': 'prueba.cl'})
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_al_cambiar_el_dominio_cambia_el_correo_de_sus_usuarios(self):
+        profesor = self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        admin_otra = self.add_user(otra)
+
+        self.edit({'domain': 'nueva.cl'})
+
+        self.assertEqual(User.objects.get(pk=self.admin.pk).email, 'admin@nueva.cl')
+        self.assertEqual(User.objects.get(pk=profesor.pk).email, 'profesor@nueva.cl')
+        self.assertEqual(User.objects.get(pk=admin_otra.pk).email, 'admin@otra.cl')
+
+    def test_despues_de_cambiar_el_dominio_se_entra_con_el_correo_nuevo(self):
+        self.edit({'domain': 'nueva.cl'})
+
+        self.assertEqual(self.admin_client.get(SESSION_URL).json()['user']['email'], 'admin@nueva.cl')
+        self.assertTrue(APIClient().login(email='admin@nueva.cl', password=PASSWORD))
+        self.assertFalse(APIClient().login(email='admin@prueba.cl', password=PASSWORD))
+
+    def test_no_usa_un_dominio_de_correos_de_otras_cuentas(self):
+        # El SuperAdmin no tiene universidad, pero su correo es de example.com.
+        response = self.edit({'domain': 'example.com'})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'domain': ['Otras cuentas ya usan correos de este dominio.']})
+        self.assertEqual(User.objects.get(pk=self.admin.pk).email, 'admin@prueba.cl')
+
+    def test_no_cambia_el_estado(self):
+        response = self.edit({'is_active': False})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(University.objects.get(pk=self.prueba.pk).is_active)
+
+    def test_el_superadmin_edita_cualquier_universidad(self):
+        response = self.edit({'name': 'Editada por el SuperAdmin'}, client=self.client)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).name, 'Editada por el SuperAdmin')
+
+    def test_no_edita_una_universidad_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+
+        response = self.edit({'name': 'Cambiada'}, client=self.client)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).name, 'Universidad de Prueba')
+
+
+class SupportRolesTests(UniversityApiTestCase):
+    """E1-09 · Configurar roles de apoyo."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin_client = APIClient()
+        self.admin_client.force_login(self.add_user(self.prueba))
+
+    def configure(self, value, university=None):
+        return self.admin_client.patch(
+            university_url(university or self.prueba), {'uses_support_roles': value}, format='json'
+        )
+
+    def test_una_universidad_nueva_usa_roles_de_apoyo(self):
+        response = self.client.post(UNIVERSITIES_URL, {'name': 'Nueva', 'domain': 'nueva.cl'}, format='json')
+
+        self.assertTrue(response.json()['uses_support_roles'])
+
+    def test_el_admin_activa_y_desactiva_los_roles_de_apoyo(self):
+        self.assertFalse(self.configure(False).json()['uses_support_roles'])
+        self.assertFalse(University.objects.get(pk=self.prueba.pk).uses_support_roles)
+
+        self.assertTrue(self.configure(True).json()['uses_support_roles'])
+        self.assertTrue(University.objects.get(pk=self.prueba.pk).uses_support_roles)
+
+    def test_se_aplica_a_toda_la_universidad(self):
+        profesor_client = APIClient()
+        profesor_client.force_login(self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR))
+
+        self.configure(False)
+
+        self.assertFalse(profesor_client.get(SESSION_URL).json()['user']['university']['uses_support_roles'])
+
+    def test_al_volver_a_consultar_muestra_la_configuracion_guardada(self):
+        self.configure(False)
+
+        self.assertFalse(self.admin_client.get(university_url(self.prueba)).json()['uses_support_roles'])
+
+    def test_no_configura_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        self.assertEqual(self.configure(False, university=otra).status_code, 404)
+        self.assertTrue(University.objects.get(pk=otra.pk).uses_support_roles)
 
 
 class RegisterUniversityAdminTests(UniversityApiTestCase):
@@ -489,6 +657,7 @@ class DeactivateUniversityAdminTests(UniversityApiTestCase):
         response = self.deactivate(admin=admin_otra)
 
         self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El administrador no existe en esta universidad.'})
         self.assertTrue(User.objects.get(pk=admin_otra.pk).is_active)
 
     def test_responde_404_con_una_cuenta_que_no_es_admin(self):

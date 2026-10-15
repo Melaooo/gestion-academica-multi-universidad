@@ -71,7 +71,8 @@ export default function UniversityPage() {
         <>
           <h2>{university.name}</h2>
           <p>
-            Dominio: {university.domain} · Estado: {university.is_active ? "Activa" : "Desactivada"}
+            Dominio: {university.domain} · Estado: {university.is_active ? "Activa" : "Desactivada"} · Ayudantes y
+            correctores: {university.uses_support_roles ? "sí" : "no"}
           </p>
           <h3>Administradores</h3>
           {university.is_active ? (

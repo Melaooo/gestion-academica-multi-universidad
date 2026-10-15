@@ -4,7 +4,8 @@
     "fields": {
       "name": "Universidad de Prueba",
       "domain": "prueba.cl",
-      "is_active": true
+      "is_active": true,
+      "uses_support_roles": true
     }
   }
 ]

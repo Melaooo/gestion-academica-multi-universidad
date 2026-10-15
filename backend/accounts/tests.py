@@ -394,7 +394,10 @@ class SessionTests(SessionApiTestCase):
         university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
         self.client.force_login(User.objects.create_user('profesor@prueba.cl', university=university))
 
-        self.assertEqual(self.session()['user']['university'], {'id': university.pk, 'name': 'Universidad de Prueba'})
+        self.assertEqual(
+            self.session()['user']['university'],
+            {'id': university.pk, 'name': 'Universidad de Prueba', 'uses_support_roles': True},
+        )
 
 
 class SuperadminLoginTests(SessionApiTestCase):
@@ -578,7 +581,7 @@ class InstitutionalLoginTests(InstitutionalSessionTestCase):
         user = response.json()['user']
         self.assertEqual(user['email'], 'profesor@prueba.cl')
         self.assertEqual(user['roles'], [Role.PROFESSOR])
-        self.assertEqual(user['university'], {'id': self.prueba.pk, 'name': 'Universidad de Prueba'})
+        self.assertEqual(user['university']['name'], 'Universidad de Prueba')
         self.assertTrue(self.session()['authenticated'])
 
     def test_el_correo_no_distingue_mayusculas(self):

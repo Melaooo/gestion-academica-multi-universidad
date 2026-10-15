@@ -41,8 +41,13 @@ def session_data(user):
             'email': user.email,
             'username': user.username,
             'roles': sorted(user.role_assignments.values_list('role', flat=True)),
-            # El SuperAdmin no tiene universidad.
-            'university': university and {'id': university.pk, 'name': university.name},
+            # El SuperAdmin no tiene universidad. uses_support_roles indica si se pueden
+            # asignar ayudantes y correctores (E1-09 y E2-18).
+            'university': university and {
+                'id': university.pk,
+                'name': university.name,
+                'uses_support_roles': university.uses_support_roles,
+            },
         },
     }
 

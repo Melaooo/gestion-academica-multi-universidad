@@ -28,6 +28,8 @@ class University(models.Model):
         help_text='Por ejemplo, uandes.cl.',
     )
     is_active = models.BooleanField('activa', default=True)
+    # E1-09: si se desactiva, no se asignan nuevos ayudantes ni correctores (E2-18).
+    uses_support_roles = models.BooleanField('usa ayudantes y correctores', default=True)
 
     objects = UniversityManager()
 

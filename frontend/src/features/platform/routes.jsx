@@ -1,6 +1,8 @@
+import EditUniversityPage from "./EditUniversityPage";
 import HomePage from "./HomePage";
 import InstitutionalArea from "./InstitutionalArea";
 import LoginPage from "./LoginPage";
+import MyUniversityPage from "./MyUniversityPage";
 import NewUniversityAdminPage from "./NewUniversityAdminPage";
 import NewUniversityPage from "./NewUniversityPage";
 import RootRedirect from "./RootRedirect";
@@ -17,7 +19,10 @@ export const platformRoutes = [
   { path: "login", element: <LoginPage /> },
   {
     element: <InstitutionalArea />,
-    children: [{ path: "inicio", element: <HomePage /> }],
+    children: [
+      { path: "inicio", element: <HomePage /> },
+      { path: "mi-universidad", element: <MyUniversityPage /> },
+    ],
   },
   { path: "superadmin/login", element: <SuperadminLoginPage /> },
   {
@@ -28,6 +33,7 @@ export const platformRoutes = [
       { path: "universidades", element: <UniversitiesPage /> },
       { path: "universidades/nueva", element: <NewUniversityPage /> },
       { path: "universidades/:id", element: <UniversityPage /> },
+      { path: "universidades/:id/editar", element: <EditUniversityPage /> },
       { path: "universidades/:id/administradores/nuevo", element: <NewUniversityAdminPage /> },
     ],
   },
