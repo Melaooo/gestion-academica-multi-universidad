@@ -1,52 +1,71 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-class AcademicPeriod(models.Model):
-    class Term(models.TextChoices):
-        FIRST = "10", "Primer Semestre"
-        SECOND = "20", "Segundo Semestre"
 
-    university_field = "university"
+class AcademicPeriod(models.Model):
+    """
+    Período académico de una universidad (E2-01).
+
+    Se identifica por año + semestre, de forma que queda 2026-10.
+    Una universidad no puede repetir el mismo año y semestre.
+    Las fechas deben cumplir: inicio < cierre de notas <= término.
+    """
+    
+    class Term(models.TextChoices):
+        FIRST = '10', 'Primer semestre'
+        SECOND = '20', 'Segundo semestre'
+
     university = models.ForeignKey(
         'institutions.University',
         on_delete=models.PROTECT,
         related_name='academic_periods',
         verbose_name='universidad',
     )
-    year = models.PositiveSmallIntegerField('año')
+    
+    year = models.PositiveSmallIntegerField(
+        'año',
+        validators=[MinValueValidator(2000), MaxValueValidator(2100)],
+    )
     term = models.CharField('semestre', max_length=2, choices=Term.choices)
     start_date = models.DateField('fecha de inicio')
     end_date = models.DateField('fecha de término')
     grades_deadline = models.DateField('fecha de cierre de notas')
     is_active = models.BooleanField('activo', default=True)
+    
+     # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'university'
 
     class Meta:
         verbose_name = 'período académico'
         verbose_name_plural = 'períodos académicos'
-        ordering = ["-year", "-term"]
+        ordering = ['-year', '-term']
         constraints = [
             models.UniqueConstraint(
-                fields= ["university", "year", "term"],
-                name= "unique_period_per_university",
-                violation_error_message="Esta universidad ya tiene un período con ese año y semestre.",
+                fields=['university', 'year', 'term'],
+                name='academics_academicperiod_semestre_unico_por_universidad',
+                violation_error_message='Esta universidad ya tiene un período con ese año y semestre.',
             ),
         ]
 
     @property
     def code(self):
-        return f"{self.year}-{self.term}"
+        return f'{self.year}-{self.term}'
 
     def __str__(self):
         return self.code
 
     def clean(self):
         super().clean()
-        #orden inicio->cierre de notas->termino de periodo
-        if self.start_date and self.grades_deadline and self.end_date:
-            if not (self.start_date < self.grades_deadline < self.end_date):
-                raise ValidationError({"grades_deadline": "La fecha de cierre de notas debe estar entre el inicio y el término del periodo"})
+        if not (self.start_date and self.end_date and self.grades_deadline):
+            return
+        if self.start_date >= self.end_date:
+            raise ValidationError({'end_date': 'La fecha de término debe ser posterior a la de inicio.'})
+        if not (self.start_date < self.grades_deadline <= self.end_date):
+            raise ValidationError(
+                {'grades_deadline': 'La fecha de cierre de notas debe estar entre el inicio y el término del período.'}
+            )
 
 
 class Course(models.Model):

@@ -39,6 +39,103 @@ class AcademicsTestCase(TestCase):
         self.course = Course.objects.create(code='ICC4204', name='Introducción a la Ingeniería de Software')
 
 
+class AcademicPeriodModelTests(TestCase):
+    """Nombre, fechas en orden y período único por universidad (E2-01)."""
+
+    def setUp(self):
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+
+    def period(self, **fields):
+        # Período válido sin guardar; cada test cambia solo lo que quiere probar.
+        values = {
+            'university': self.prueba,
+            'year': 2026,
+            'term': AcademicPeriod.Term.FIRST,
+            'start_date': date(2026, 3, 1),
+            'grades_deadline': date(2026, 7, 15),
+            'end_date': date(2026, 7, 31),
+        }
+        values.update(fields)
+        return AcademicPeriod(**values)
+
+    def assert_error_in(self, period, field):
+        with self.assertRaises(ValidationError) as error:
+            period.full_clean()
+        self.assertEqual(list(error.exception.message_dict), [field])
+
+    def test_un_periodo_valido_se_guarda_activo(self):
+        period = self.period()
+
+        period.full_clean()
+        period.save()
+
+        self.assertTrue(period.is_active)
+
+    def test_se_nombra_con_el_anio_y_el_semestre(self):
+        period = self.period(year=2026, term=AcademicPeriod.Term.SECOND)
+
+        self.assertEqual(period.code, '2026-20')
+        self.assertEqual(str(period), '2026-20')
+
+    def test_el_anio_debe_estar_entre_2000_y_2100(self):
+        self.assert_error_in(self.period(year=1999), 'year')
+        self.assert_error_in(self.period(year=2101), 'year')
+        # Los extremos son válidos; las fechas no dependen del año, así que el clean() no cambia.
+        self.period(year=2000).full_clean()
+        self.period(year=2100).full_clean()
+
+    def test_exige_la_fecha_de_cierre_de_notas(self):
+        self.assert_error_in(self.period(grades_deadline=None), 'grades_deadline')
+
+    def test_el_termino_debe_ser_posterior_al_inicio(self):
+        self.assert_error_in(self.period(start_date=date(2026, 8, 1)), 'end_date')
+
+    def test_el_termino_no_puede_ser_el_mismo_dia_del_inicio(self):
+        self.assert_error_in(
+            self.period(end_date=date(2026, 3, 1), grades_deadline=date(2026, 3, 1)), 'end_date'
+        )
+
+    def test_el_cierre_de_notas_no_puede_ser_antes_ni_el_dia_del_inicio(self):
+        self.assert_error_in(self.period(grades_deadline=date(2026, 2, 1)), 'grades_deadline')
+        self.assert_error_in(self.period(grades_deadline=date(2026, 3, 1)), 'grades_deadline')
+
+    def test_el_cierre_de_notas_puede_ser_el_dia_del_termino(self):
+        self.period(grades_deadline=date(2026, 7, 31)).full_clean()
+
+    def test_el_cierre_de_notas_no_puede_ser_despues_del_termino(self):
+        self.assert_error_in(self.period(grades_deadline=date(2026, 8, 1)), 'grades_deadline')
+
+    def test_rechaza_el_mismo_anio_y_semestre_en_la_misma_universidad(self):
+        self.period().save()
+
+        with self.assertRaises(ValidationError) as error:
+            self.period().full_clean()
+
+        self.assertIn('Esta universidad ya tiene un período con ese año y semestre.', error.exception.messages)
+
+    def test_la_base_de_datos_rechaza_el_mismo_anio_y_semestre_en_la_misma_universidad(self):
+        self.period().save()
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.period().save()
+
+    def test_acepta_el_mismo_anio_y_semestre_en_otra_universidad(self):
+        self.period().save()
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        period = self.period(university=otra)
+        period.full_clean()
+        period.save()
+
+    def test_cada_universidad_ve_solo_sus_periodos(self):
+        propio = create_period(self.prueba)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        create_period(otra)
+        admin = add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN)
+
+        self.assertEqual(list(filter_by_university(AcademicPeriod.objects.all(), admin)), [propio])
+
+
 class CourseModelTests(TestCase):
     def test_guarda_la_sigla_en_mayusculas(self):
         course = Course.objects.create(code='icc4204', name='Introducción a la Ingeniería de Software')

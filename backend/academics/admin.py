@@ -3,8 +3,8 @@ from .models import AcademicPeriod, Course, Section
 
 @admin.register(AcademicPeriod)
 class AcademicPeriodAdmin(admin.ModelAdmin):
-    list_display = ["code", "university","start_date", "end_date", "grades_deadline", "is_active"]
-    list_filter = ["university", "year", "term", "is_active"]
+    list_display = ['code', 'university', 'start_date', 'end_date', 'grades_deadline', 'is_active']
+    list_filter = ['university', 'year', 'term', 'is_active']
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
