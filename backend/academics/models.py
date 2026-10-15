@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 
 class AcademicPeriod(models.Model):
@@ -47,3 +49,104 @@ class AcademicPeriod(models.Model):
                 raise ValidationError({"grades_deadline": "La fecha de cierre de notas debe estar entre el inicio y el término del periodo"})
 
 
+class Course(models.Model):
+    """
+    Curso de una carrera (E2-05).
+
+    La sigla se guarda en mayúsculas. La relación con la carrera y la unicidad
+    de la sigla dentro de la facultad, que no se libera aunque el curso se
+    desactive, se agregan cuando exista la carrera en `organization`.
+    """
+    code = models.CharField('sigla', max_length=20)
+    name = models.CharField('nombre', max_length=200)
+    is_active = models.BooleanField('activo', default=True)
+
+    class Meta:
+        verbose_name = 'curso'
+        verbose_name_plural = 'cursos'
+        ordering = ['code']
+
+    def __str__(self):
+        return f'{self.code} · {self.name}'
+
+    def clean(self):
+        super().clean()
+        self.code = self.code.upper()
+
+    def save(self, **kwargs):
+        self.code = self.code.upper()
+        super().save(**kwargs)
+
+
+class Section(models.Model):
+    """
+    Sección de un curso en un período académico (E2-11).
+
+    El número de sección no se repite para un mismo curso y período. El
+    profesor es opcional: se asigna después, desde la planta docente de la
+    carrera (E2-15). No se puede borrar un curso, un período ni un usuario que
+    tenga secciones asociadas; en ese caso solo se pueden desactivar.
+    """
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.PROTECT,
+        related_name='sections',
+        verbose_name='curso',
+    )
+    academic_period = models.ForeignKey(
+        AcademicPeriod,
+        on_delete=models.PROTECT,
+        related_name='sections',
+        verbose_name='período académico',
+    )
+    number = models.PositiveSmallIntegerField(
+        'número de sección',
+        validators=[MinValueValidator(1)],
+    )
+    professor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='taught_sections',
+        verbose_name='profesor',
+    )
+    is_active = models.BooleanField('activo', default=True)
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'academic_period__university'
+
+    class Meta:
+        verbose_name = 'sección'
+        verbose_name_plural = 'secciones'
+        ordering = ['academic_period', 'course', 'number']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['course', 'academic_period', 'number'],
+                name='academics_section_numero_unico_por_curso_y_periodo',
+                violation_error_message='Ya existe una sección con ese curso, período académico y número.',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.course.code} · {self.academic_period.code} · sección {self.number}'
+
+    def clean(self):
+        super().clean()
+        previous_course_id = None
+        previous_period_id = None
+        if not self._state.adding:
+            previous_course_id, previous_period_id = (
+                Section.objects.values_list('course_id', 'academic_period_id').get(pk=self.pk)
+            )
+
+        errors = {}
+
+        if self.course_id and (self.course_id != previous_course_id):
+            if not self.course.is_active:
+                errors['course'] = ['El curso debe estar activo.']
+        if self.academic_period_id and (self.academic_period_id != previous_period_id):
+            if not self.academic_period.is_active:
+                errors['academic_period'] = ['El período académico debe estar activo.']
+        if errors:
+            raise ValidationError(errors)
