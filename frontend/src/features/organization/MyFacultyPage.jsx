@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import OrgTopbar from "./OrgTopbar";
+import ProgramsSection from "./ProgramsSection";
 import "./organization.css";
 
 // La facultad del Admin de Facultad (E1-20): la única a la que tiene acceso.
 export default function MyFacultyPage() {
+  const location = useLocation();
   const [faculty, setFaculty] = useState(null);
   const [error, setError] = useState(null);
 
@@ -23,12 +26,10 @@ export default function MyFacultyPage() {
       />
       <div className="org-content">
         {error && <p className="org-error">{error}</p>}
+        {location.state?.message && <p role="status">{location.state.message}</p>}
         {!faculty && !error && <p className="org-empty">Cargando…</p>}
         {faculty && (
-          <>
-            <h3 className="org-section-title">Carreras</h3>
-            <p className="org-empty">Todavía no hay carreras registradas en esta facultad.</p>
-          </>
+          <ProgramsSection facultyId={faculty.id} facultyName={faculty.name} facultyIsActive={faculty.is_active} />
         )}
       </div>
     </section>

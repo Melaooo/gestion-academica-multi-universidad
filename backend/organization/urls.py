@@ -9,4 +9,8 @@ urlpatterns = [
     path('faculties/<int:pk>/activate/', views.activate_faculty),
     path('faculties/<int:pk>/admins/', views.faculty_admins),
     path('my-faculty/', views.my_faculty),
+    path('programs/', views.programs),
+    path('programs/<int:pk>/', views.program_detail),
+    path('programs/<int:pk>/deactivate/', views.deactivate_program),
+    path('programs/<int:pk>/activate/', views.activate_program),
 ]

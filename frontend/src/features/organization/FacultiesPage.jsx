@@ -68,6 +68,15 @@ export default function FacultiesPage() {
     <section className="org-page">
       <OrgTopbar breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Facultad" }]} title="Facultades" />
       <div className="org-content">
+        {faculties && (
+          <div className="org-stats">
+            <div className="org-stat">
+              <p className="org-stat-label">FACULTADES</p>
+              <p className="org-stat-value">{faculties.length}</p>
+              <p className="org-stat-caption">registradas</p>
+            </div>
+          </div>
+        )}
         <div className="org-toolbar">
           <input
             className="org-search"

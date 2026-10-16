@@ -5,7 +5,7 @@ from accounts.models import Role
 from accounts.services import create_account
 from institutions.serializers import UniversityAdminSerializer
 
-from .models import ACTIVE_NAME_TAKEN, Faculty
+from .models import ACTIVE_NAME_TAKEN, PROGRAM_ACTIVE_NAME_TAKEN, Faculty, Program
 
 
 class FacultySerializer(serializers.ModelSerializer):
@@ -65,3 +65,39 @@ class FacultyAdminSerializer(UniversityAdminSerializer):
             )
         except DjangoValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
+
+
+class ProgramSerializer(serializers.ModelSerializer):
+    """
+    Carrera (E1-16, E1-17, E1-18).
+
+    La facultad es de solo lectura para quien manda los datos: nunca se asigna
+    desde el body, siempre viene del contexto (`context={'faculty': ...}`). Eso
+    incluye al Admin de Universidad y al SuperAdmin, que sí indican en cuál
+    facultad crear la carrera; la vista la resuelve antes y la pasa por el
+    contexto igual que al Admin de Facultad, que nunca puede elegir otra que
+    no sea la suya.
+    """
+
+    faculty = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Program
+        fields = ['id', 'name', 'is_active', 'faculty']
+        read_only_fields = ['is_active']
+
+    def get_faculty(self, program):
+        return {'id': program.faculty_id, 'name': program.faculty.name}
+
+    def validate_name(self, value):
+        faculty = self.context['faculty']
+        taken = Program.objects.filter(faculty=faculty, is_active=True, name__iexact=value)
+        if self.instance is not None:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError(PROGRAM_ACTIVE_NAME_TAKEN)
+        return value
+
+    def create(self, validated_data):
+        validated_data['faculty'] = self.context['faculty']
+        return super().create(validated_data)

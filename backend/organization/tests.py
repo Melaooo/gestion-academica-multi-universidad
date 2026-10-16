@@ -8,16 +8,21 @@ from rest_framework.test import APIClient
 from accounts.models import Role, RoleAssignment, User
 from institutions.models import University
 
-from .models import Faculty
+from .models import Faculty, Program
 
 FACULTIES_URL = '/api/organization/faculties/'
 MY_FACULTY_URL = '/api/organization/my-faculty/'
+PROGRAMS_URL = '/api/organization/programs/'
 SESSION_URL = '/api/accounts/session/'
 PASSWORD = 'clave-segura-123'
 
 
 def faculty_url(faculty, action=''):
     return f'{FACULTIES_URL}{faculty.pk}/{action}'
+
+
+def program_url(program, action=''):
+    return f'{PROGRAMS_URL}{program.pk}/{action}'
 
 
 class FacultyModelTests(TestCase):
@@ -867,3 +872,566 @@ class DeactivatedFacultyAccessTests(FacultyAdminApiTestCase):
         self.client.post(faculty_url(self.faculty, 'deactivate/'))
 
         self.assertEqual(otro_client.get(MY_FACULTY_URL).status_code, 200)
+
+
+class ProgramModelTests(TestCase):
+    def setUp(self):
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.prueba)
+
+    def test_el_nombre_no_se_repite_entre_activas_en_la_misma_facultad_sin_distinguir_mayusculas(self):
+        Program.objects.create(name='Ingeniería Civil', faculty=self.faculty)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Program.objects.create(name='INGENIERÍA CIVIL', faculty=self.faculty)
+
+    def test_el_nombre_de_una_carrera_desactivada_se_puede_reutilizar(self):
+        Program.objects.create(name='Ingeniería Civil', faculty=self.faculty, is_active=False)
+
+        Program.objects.create(name='Ingeniería Civil', faculty=self.faculty)
+
+    def test_el_nombre_se_puede_repetir_entre_facultades_distintas(self):
+        Program.objects.create(name='Ingeniería Civil', faculty=self.faculty)
+        otra = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+
+        Program.objects.create(name='Ingeniería Civil', faculty=otra)
+
+    def test_get_by_natural_key_busca_solo_entre_las_activas(self):
+        Program.objects.create(name='Ingeniería Civil', faculty=self.faculty, is_active=False)
+        activa = Program.objects.create(name='Ingeniería Civil', faculty=self.faculty)
+
+        encontrada = Program.objects.get_by_natural_key('Ingeniería Civil', 'Facultad de Ingeniería', 'prueba.cl')
+
+        self.assertEqual(encontrada.pk, activa.pk)
+
+    def test_get_by_natural_key_busca_la_facultad_solo_entre_las_activas(self):
+        # Una facultad desactivada libera su nombre: puede haber otra activa con el
+        # mismo nombre, cada una con su propia carrera activa del mismo nombre.
+        antigua = Faculty.objects.create(name='Facultad de Ingeniería', university=self.prueba, is_active=False)
+        Program.objects.create(name='Ingeniería Civil', faculty=antigua)
+        activa = Program.objects.create(name='Ingeniería Civil', faculty=self.faculty)
+
+        encontrada = Program.objects.get_by_natural_key('Ingeniería Civil', 'Facultad de Ingeniería', 'prueba.cl')
+
+        self.assertEqual(encontrada.pk, activa.pk)
+
+
+class ProgramApiTestCase(FacultyAdminApiTestCase):
+    """Base de E1-16 a E1-19: una facultad con su Admin de Facultad, logueado por defecto."""
+
+    def setUp(self):
+        super().setUp()
+        self.dean = self.add_faculty_admin(self.faculty)
+        self.client.force_login(self.dean)
+
+    def create(self, name='Ingeniería Civil', faculty=None):
+        body = {'name': name}
+        if faculty is not None:
+            body['faculty'] = faculty.pk
+        return self.client.post(PROGRAMS_URL, body, format='json')
+
+
+class ProgramPermissionTests(ProgramApiTestCase):
+    """El Admin de Facultad, el Admin de Universidad y el SuperAdmin administran carreras."""
+
+    def setUp(self):
+        super().setUp()
+        self.create()
+        self.program = Program.objects.get()
+
+    def requests(self):
+        return [
+            ('get', PROGRAMS_URL),
+            ('post', PROGRAMS_URL),
+            ('get', program_url(self.program)),
+            ('patch', program_url(self.program)),
+            ('delete', program_url(self.program)),
+            ('post', program_url(self.program, 'deactivate/')),
+            ('post', program_url(self.program, 'activate/')),
+        ]
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+
+    def test_rechaza_a_un_usuario_sin_el_rol(self):
+        self.client.force_login(self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR))
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+
+    def test_permite_al_admin_de_universidad(self):
+        self.client.force_login(self.admin)
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertNotEqual(getattr(self.client, method)(url).status_code, 403)
+
+    def test_permite_al_superadmin(self):
+        self.client.force_login(self.add_superadmin())
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertNotEqual(getattr(self.client, method)(url).status_code, 403)
+
+
+class DeactivatedFacultyProgramAccessTests(ProgramPermissionTests):
+    """
+    Con la facultad desactivada, el Admin de Facultad pierde las carreras por
+    completo (CanManagePrograms), igual que pierde my_faculty (E1-20): ya no
+    puede ni listarlas, verlas, desactivarlas o eliminarlas por la API, aunque
+    antes esas operaciones no revisaban la facultad. El Admin de Universidad y
+    el SuperAdmin conservan el acceso, lo prueban los tests heredados.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.faculty.is_active = False
+        self.faculty.save()
+
+    def test_el_admin_de_facultad_pierde_el_acceso_a_las_carreras(self):
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method)(url)
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json(), {'detail': 'Tu facultad está desactivada.'})
+
+
+class CreateProgramTests(ProgramApiTestCase):
+    """E1-16 · Crear carrera."""
+
+    def test_el_admin_de_facultad_crea_una_carrera_en_su_facultad(self):
+        response = self.create()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['name'], 'Ingeniería Civil')
+        self.assertTrue(response.json()['is_active'])
+        program = Program.objects.get()
+        self.assertEqual(program.faculty, self.faculty)
+
+    def test_el_admin_de_facultad_ignora_el_campo_faculty_del_body(self):
+        response = self.create(faculty=self.other_faculty)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Program.objects.get().faculty, self.faculty)
+
+    def test_no_permite_un_nombre_repetido_en_la_misma_facultad(self):
+        self.create()
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('name', response.json())
+        self.assertEqual(Program.objects.count(), 1)
+
+    def test_permite_el_mismo_nombre_en_otra_facultad(self):
+        self.create()
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+
+        self.assertEqual(self.create().status_code, 201)
+
+    def test_no_crea_en_una_facultad_desactivada(self):
+        # Con su propia facultad desactivada, el Admin de Facultad ya ni siquiera pasa el
+        # permiso (DeactivatedFacultyProgramAccessTests); este 409 es para quien la indica
+        # por el campo `faculty`, sin que sea la suya.
+        self.faculty.is_active = False
+        self.faculty.save()
+        self.client.force_login(self.admin)
+
+        response = self.create(faculty=self.faculty)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La facultad está desactivada.'})
+        self.assertFalse(Program.objects.exists())
+
+    def test_no_crea_en_una_facultad_de_universidad_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+        self.client.force_login(self.add_superadmin())
+
+        response = self.create(faculty=self.faculty)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+        self.assertFalse(Program.objects.exists())
+
+    def test_informa_el_nombre_si_falta(self):
+        response = self.client.post(PROGRAMS_URL, {}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'name'})
+
+    def test_el_admin_de_universidad_debe_indicar_la_facultad(self):
+        self.client.force_login(self.admin)
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('faculty', response.json())
+        self.assertFalse(Program.objects.exists())
+
+    def test_el_admin_de_universidad_crea_en_una_facultad_de_su_universidad(self):
+        otra_facultad = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+        self.client.force_login(self.admin)
+
+        response = self.create(faculty=otra_facultad)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Program.objects.get().faculty, otra_facultad)
+
+    def test_el_admin_de_universidad_no_crea_en_una_facultad_de_otra_universidad(self):
+        self.client.force_login(self.admin)
+
+        response = self.create(faculty=self.other_faculty)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Program.objects.exists())
+
+    def test_el_superadmin_crea_en_cualquier_facultad(self):
+        self.client.force_login(self.add_superadmin())
+
+        response = self.create(faculty=self.other_faculty)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Program.objects.get().faculty, self.other_faculty)
+
+    def test_el_superadmin_recibe_400_con_una_facultad_que_no_es_un_numero(self):
+        self.client.force_login(self.add_superadmin())
+
+        response = self.client.post(PROGRAMS_URL, {'name': 'Ingeniería Civil', 'faculty': 'abc'}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('faculty', response.json())
+
+    def test_recibe_404_con_una_facultad_inexistente(self):
+        self.client.force_login(self.add_superadmin())
+
+        response = self.client.post(PROGRAMS_URL, {'name': 'Ingeniería Civil', 'faculty': 999}, format='json')
+
+        self.assertEqual(response.status_code, 404)
+
+
+class ListProgramsTests(ProgramApiTestCase):
+    """E1-17 · Consultar carreras."""
+
+    def test_muestra_el_nombre_y_el_estado_de_cada_carrera(self):
+        self.create()
+
+        response = self.client.get(PROGRAMS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [{key: p[key] for key in ('name', 'is_active')} for p in response.json()],
+            [{'name': 'Ingeniería Civil', 'is_active': True}],
+        )
+
+    def test_el_admin_de_facultad_no_ve_carreras_de_otra_facultad(self):
+        self.create()
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+        self.create(name='Derecho')
+
+        response = self.client.get(PROGRAMS_URL)
+
+        self.assertEqual([p['name'] for p in response.json()], ['Derecho'])
+
+    def test_el_admin_de_universidad_ve_las_carreras_de_toda_su_universidad(self):
+        self.create()
+        otra_facultad = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+        self.client.force_login(self.admin)
+        self.create(name='Medicina', faculty=otra_facultad)
+
+        response = self.client.get(PROGRAMS_URL)
+
+        self.assertEqual({p['name'] for p in response.json()}, {'Ingeniería Civil', 'Medicina'})
+
+    def test_el_admin_de_universidad_no_ve_carreras_de_otra_universidad(self):
+        self.create()
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+        self.create(name='Derecho')
+        self.client.force_login(self.admin)
+
+        response = self.client.get(PROGRAMS_URL)
+
+        self.assertEqual([p['name'] for p in response.json()], ['Ingeniería Civil'])
+
+    def test_el_superadmin_ve_carreras_de_todas_las_universidades(self):
+        self.create()
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+        self.create(name='Derecho')
+        self.client.force_login(self.add_superadmin())
+
+        response = self.client.get(PROGRAMS_URL)
+
+        self.assertEqual({p['name'] for p in response.json()}, {'Ingeniería Civil', 'Derecho'})
+
+    def test_muestra_las_desactivadas_junto_a_las_activas(self):
+        self.create(name='Activa')
+        self.create(name='Desactivada')
+        Program.objects.filter(name='Desactivada').update(is_active=False)
+
+        response = self.client.get(PROGRAMS_URL)
+
+        self.assertEqual(
+            {(p['name'], p['is_active']) for p in response.json()},
+            {('Activa', True), ('Desactivada', False)},
+        )
+
+    def test_filtra_por_facultad(self):
+        self.create()
+        otra_facultad = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+        self.client.force_login(self.admin)
+        self.create(name='Medicina', faculty=otra_facultad)
+
+        response = self.client.get(PROGRAMS_URL, {'faculty': otra_facultad.pk})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([p['name'] for p in response.json()], ['Medicina'])
+
+    def test_el_filtro_de_facultad_no_amplia_el_alcance(self):
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+        self.create(name='Derecho')
+        self.client.force_login(self.dean)
+        self.create()
+
+        response = self.client.get(PROGRAMS_URL, {'faculty': self.other_faculty.pk})
+
+        self.assertEqual(response.json(), [])
+
+    def test_el_filtro_de_facultad_rechaza_un_valor_que_no_es_un_numero(self):
+        response = self.client.get(PROGRAMS_URL, {'faculty': 'abc'})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('faculty', response.json())
+
+
+class ProgramDetailTests(ProgramApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.create()
+        self.program = Program.objects.get()
+
+    def test_muestra_los_datos_de_la_carrera(self):
+        response = self.client.get(program_url(self.program))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                'id': self.program.pk,
+                'name': 'Ingeniería Civil',
+                'is_active': True,
+                'faculty': {'id': self.faculty.pk, 'name': 'Facultad de Ingeniería'},
+            },
+        )
+
+    def test_responde_404_si_no_existe(self):
+        self.assertEqual(self.client.get(f'{PROGRAMS_URL}999/').status_code, 404)
+
+    def test_responde_404_con_la_carrera_de_otra_facultad(self):
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+
+        self.assertEqual(self.client.get(program_url(self.program)).status_code, 404)
+
+    def test_el_admin_de_universidad_puede_ver_la_carrera(self):
+        self.client.force_login(self.admin)
+
+        self.assertEqual(self.client.get(program_url(self.program)).status_code, 200)
+
+
+class EditProgramTests(ProgramApiTestCase):
+    """E1-18 · Editar carrera."""
+
+    def setUp(self):
+        super().setUp()
+        self.create()
+        self.program = Program.objects.get()
+
+    def edit(self, name='Ingeniería Industrial', program=None):
+        return self.client.patch(program_url(program or self.program), {'name': name}, format='json')
+
+    def test_edita_el_nombre_de_la_carrera(self):
+        response = self.edit()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['name'], 'Ingeniería Industrial')
+        self.program.refresh_from_db()
+        self.assertEqual(self.program.name, 'Ingeniería Industrial')
+
+    def test_la_consulta_posterior_muestra_el_nombre_actualizado(self):
+        self.edit()
+
+        response = self.client.get(program_url(self.program))
+
+        self.assertEqual(response.json()['name'], 'Ingeniería Industrial')
+
+    def test_no_cambia_la_facultad_aunque_se_envie_otra(self):
+        self.client.patch(
+            program_url(self.program), {'name': 'Ingeniería Industrial', 'faculty': self.other_faculty.pk},
+            format='json',
+        )
+
+        self.program.refresh_from_db()
+        self.assertEqual(self.program.faculty, self.faculty)
+
+    def test_no_permite_un_nombre_ya_usado_por_otra_carrera_activa(self):
+        self.create(name='Ingeniería Industrial')
+
+        response = self.edit(name='Ingeniería Industrial')
+
+        self.assertEqual(response.status_code, 400)
+        self.program.refresh_from_db()
+        self.assertEqual(self.program.name, 'Ingeniería Civil')
+
+    def test_no_permite_editar_una_carrera_desactivada(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.edit()
+
+        self.assertEqual(response.status_code, 409)
+        self.program.refresh_from_db()
+        self.assertEqual(self.program.name, 'Ingeniería Civil')
+
+    def test_no_edita_una_carrera_de_una_facultad_desactivada(self):
+        self.faculty.is_active = False
+        self.faculty.save()
+        self.client.force_login(self.admin)
+
+        response = self.edit()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La facultad está desactivada.'})
+
+    def test_responde_404_con_la_carrera_de_otra_facultad(self):
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+
+        response = self.edit(program=self.program)
+
+        self.assertEqual(response.status_code, 404)
+        self.program.refresh_from_db()
+        self.assertEqual(self.program.name, 'Ingeniería Civil')
+
+
+class DeactivateProgramTests(ProgramApiTestCase):
+    """E1-19 · Desactivar carrera."""
+
+    def setUp(self):
+        super().setUp()
+        self.create()
+        self.program = Program.objects.get()
+
+    def deactivate(self, program=None):
+        return self.client.post(program_url(program or self.program, 'deactivate/'))
+
+    def test_desactiva_la_carrera(self):
+        response = self.deactivate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_active'])
+        self.assertFalse(Program.objects.get(pk=self.program.pk).is_active)
+
+    def test_no_modifica_otras_carreras(self):
+        self.create(name='Ingeniería Industrial')
+        otra = Program.objects.get(name='Ingeniería Industrial')
+
+        self.deactivate()
+
+        self.assertTrue(Program.objects.get(pk=otra.pk).is_active)
+
+    def test_responde_404_con_la_carrera_de_otra_facultad(self):
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+
+        response = self.deactivate()
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Program.objects.get(pk=self.program.pk).is_active)
+
+
+class ActivateProgramTests(ProgramApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.create()
+        self.program = Program.objects.get()
+        self.program.is_active = False
+        self.program.save()
+
+    def activate(self, program=None):
+        return self.client.post(program_url(program or self.program, 'activate/'))
+
+    def test_reactiva_la_carrera(self):
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['is_active'])
+        self.assertTrue(Program.objects.get(pk=self.program.pk).is_active)
+
+    def test_no_reactiva_si_ya_hay_otra_activa_con_el_mismo_nombre(self):
+        self.create(name='Ingeniería Civil')
+
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(Program.objects.get(pk=self.program.pk).is_active)
+
+    def test_responde_404_con_la_carrera_de_otra_facultad(self):
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Program.objects.get(pk=self.program.pk).is_active)
+
+
+class DeleteProgramTests(ProgramApiTestCase):
+    """E1-19 · Eliminar carrera."""
+
+    def setUp(self):
+        super().setUp()
+        self.create()
+        self.program = Program.objects.get()
+        self.program.is_active = False
+        self.program.save()
+
+    def delete(self, program=None):
+        return self.client.delete(program_url(program or self.program))
+
+    def test_elimina_una_carrera_desactivada(self):
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Program.objects.filter(pk=self.program.pk).exists())
+
+    def test_no_elimina_una_carrera_activa(self):
+        self.program.is_active = True
+        self.program.save()
+
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Primero hay que desactivar la carrera.'})
+        self.assertTrue(Program.objects.filter(pk=self.program.pk).exists())
+
+    def test_responde_404_con_la_carrera_de_otra_facultad(self):
+        otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        self.client.force_login(otro_decano)
+
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Program.objects.filter(pk=self.program.pk).exists())
+
+    def test_no_elimina_una_carrera_que_otra_app_protege(self):
+        with mock.patch.object(Program, 'delete', side_effect=ProtectedError('protegida', set())):
+            response = self.delete()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La carrera tiene datos asociados; no se puede eliminar.'})

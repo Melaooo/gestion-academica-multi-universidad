@@ -24,5 +24,13 @@
       "role": "faculty_admin",
       "faculty": ["Facultad de Ingeniería", "prueba.cl"]
     }
+  },
+  {
+    "model": "organization.program",
+    "fields": {
+      "name": "Ingeniería Civil",
+      "faculty": ["Facultad de Ingeniería", "prueba.cl"],
+      "is_active": true
+    }
   }
 ]

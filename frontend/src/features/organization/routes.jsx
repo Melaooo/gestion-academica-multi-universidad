@@ -1,10 +1,13 @@
 import EditFacultyPage from "./EditFacultyPage";
+import EditProgramPage from "./EditProgramPage";
 import FacultiesPage from "./FacultiesPage";
 import FacultyPage from "./FacultyPage";
 import MyFacultyPage from "./MyFacultyPage";
 import NewFacultyAdminPage from "./NewFacultyAdminPage";
 import NewFacultyPage from "./NewFacultyPage";
+import NewProgramPage from "./NewProgramPage";
 import OrgGuard from "./OrgGuard";
+import ProgramPage from "./ProgramPage";
 
 // Rutas de la organización institucional: facultades y carreras. Se agregan al router en src/router.jsx.
 export const organizationRoutes = [
@@ -21,5 +24,14 @@ export const organizationRoutes = [
   {
     element: <OrgGuard roles={["faculty_admin"]} allowSuperadmin={false} />,
     children: [{ path: "mi-facultad", element: <MyFacultyPage /> }],
+  },
+  {
+    // Las carreras las administra el Admin de Facultad además del de Universidad.
+    element: <OrgGuard roles={["faculty_admin", "university_admin"]} />,
+    children: [
+      { path: "facultades/:id/carreras/nueva", element: <NewProgramPage /> },
+      { path: "facultades/:id/carreras/:programId", element: <ProgramPage /> },
+      { path: "facultades/:id/carreras/:programId/editar", element: <EditProgramPage /> },
+    ],
   },
 ];

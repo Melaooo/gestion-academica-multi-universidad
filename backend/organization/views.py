@@ -10,16 +10,19 @@ from accounts.permissions import HasRole
 from accounts.scoping import filter_by_university
 from institutions.models import University
 
-from .models import ACTIVE_NAME_TAKEN, Faculty
-from .permissions import IsFacultyAdmin
-from .serializers import FacultyAdminSerializer, FacultySerializer
+from .models import ACTIVE_NAME_TAKEN, PROGRAM_ACTIVE_NAME_TAKEN, Faculty, Program
+from .permissions import CanManagePrograms, IsFacultyAdmin
+from .serializers import FacultyAdminSerializer, FacultySerializer, ProgramSerializer
 
 FACULTY_NOT_FOUND = 'La facultad no existe.'
+PROGRAM_NOT_FOUND = 'La carrera no existe.'
 UNIVERSITY_NOT_FOUND = 'La universidad no existe.'
 # Una universidad desactivada no admite nuevas operaciones (E1-06), tampoco sobre sus facultades.
 UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
-# Una facultad desactivada no admite nuevas operaciones (E1-15).
+# Una facultad desactivada no admite nuevas operaciones (E1-15), tampoco sobre sus carreras.
 FACULTY_INACTIVE = 'La facultad está desactivada.'
+# Una carrera desactivada no admite nuevas operaciones (E1-19).
+PROGRAM_INACTIVE = 'La carrera está desactivada.'
 
 
 def _get_or_404(queryset, message, **filters):
@@ -167,3 +170,142 @@ def my_faculty(request):
     """
     assignment = request.user.role_assignments.select_related('faculty__university').get(role=Role.FACULTY_ADMIN)
     return Response(FacultySerializer(assignment.faculty).data)
+
+
+def _visible_programs(request):
+    """
+    Las carreras que puede ver y administrar quien pide: el SuperAdmin todas, el
+    Admin de Universidad las de las facultades de su universidad, el Admin de
+    Facultad solo las de la suya (E1-17).
+    """
+    user = request.user
+    qs = filter_by_university(Program.objects.select_related('faculty__university'), user)
+    if user.has_role(Role.SUPERADMIN) or user.has_role(Role.UNIVERSITY_ADMIN):
+        return qs
+    assignment = user.role_assignments.filter(role=Role.FACULTY_ADMIN).select_related('faculty').first()
+    if assignment is None:
+        return qs.none()
+    return qs.filter(faculty=assignment.faculty)
+
+
+def _target_faculty(request):
+    user = request.user
+    # El Admin de Facultad siempre crea en la suya; se le ignora este campo si lo envía.
+    if not (user.has_role(Role.SUPERADMIN) or user.has_role(Role.UNIVERSITY_ADMIN)):
+        assignment = user.role_assignments.filter(role=Role.FACULTY_ADMIN).select_related('faculty').first()
+        return assignment.faculty
+
+    # El Admin de Universidad y el SuperAdmin indican en cuál facultad crear la carrera.
+    faculty_id = request.data.get('faculty')
+    if not faculty_id:
+        raise ValidationError({'faculty': ['Este campo es obligatorio.']})
+    try:
+        faculty_id = int(faculty_id)
+    except (TypeError, ValueError):
+        raise ValidationError({'faculty': ['Debe ser un número entero.']})
+    visible = filter_by_university(Faculty.objects.select_related('university'), user)
+    return _get_or_404(visible, FACULTY_NOT_FOUND, pk=faculty_id)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([CanManagePrograms])
+def programs(request):
+    """
+    Lista las carreras visibles (E1-17) o crea una nueva (E1-16).
+
+    Se puede filtrar por `?faculty=<id>`, por ejemplo para ver solo las de una
+    facultad puntual; el filtro se aplica sobre lo que ya es visible, así que no
+    amplía el alcance de quien consulta.
+    """
+    if request.method == 'GET':
+        programs_qs = _visible_programs(request)
+        faculty_id = request.query_params.get('faculty')
+        if faculty_id:
+            try:
+                programs_qs = programs_qs.filter(faculty_id=int(faculty_id))
+            except (TypeError, ValueError):
+                return Response({'faculty': ['Debe ser un número entero.']}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(ProgramSerializer(programs_qs, many=True).data)
+
+    faculty = _target_faculty(request)
+    if not faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    serializer = ProgramSerializer(data=request.data, context={'faculty': faculty})
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'PATCH', 'DELETE'])
+@permission_classes([CanManagePrograms])
+def program_detail(request, pk):
+    """Muestra una carrera (E1-17), edita su nombre (E1-18) o la elimina si está desactivada (E1-19)."""
+    program = _get_or_404(_visible_programs(request), PROGRAM_NOT_FOUND, pk=pk)
+
+    if request.method == 'GET':
+        return Response(ProgramSerializer(program).data)
+    if request.method == 'PATCH':
+        return _edit_program(request, program)
+
+    if program.is_active:
+        return Response(
+            {'detail': 'Primero hay que desactivar la carrera.'},
+            status=status.HTTP_409_CONFLICT,
+        )
+    try:
+        program.delete()
+    except (ProtectedError, RestrictedError):
+        return Response(
+            {'detail': 'La carrera tiene datos asociados; no se puede eliminar.'},
+            status=status.HTTP_409_CONFLICT,
+        )
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _edit_program(request, program):
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    # Igual que con las facultades: una carrera desactivada no se edita.
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    serializer = ProgramSerializer(
+        program, data=request.data, partial=True, context={'faculty': program.faculty}
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+@permission_classes([CanManagePrograms])
+def deactivate_program(request, pk):
+    """Desactiva una carrera: deja de estar disponible para nuevas operaciones (E1-19)."""
+    program = _get_or_404(_visible_programs(request), PROGRAM_NOT_FOUND, pk=pk)
+    program.is_active = False
+    program.save(update_fields=['is_active'])
+    return Response(ProgramSerializer(program).data)
+
+
+@api_view(['POST'])
+@permission_classes([CanManagePrograms])
+def activate_program(request, pk):
+    """Reactiva una carrera, si no hay otra activa con el mismo nombre en su facultad."""
+    program = _get_or_404(_visible_programs(request), PROGRAM_NOT_FOUND, pk=pk)
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    name_taken = (
+        Program.objects.filter(faculty=program.faculty, is_active=True, name__iexact=program.name)
+        .exclude(pk=program.pk)
+        .exists()
+    )
+    if name_taken:
+        return Response({'detail': PROGRAM_ACTIVE_NAME_TAKEN}, status=status.HTTP_409_CONFLICT)
+    program.is_active = True
+    program.save(update_fields=['is_active'])
+    return Response(ProgramSerializer(program).data)

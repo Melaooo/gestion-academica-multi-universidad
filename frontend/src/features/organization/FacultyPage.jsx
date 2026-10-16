@@ -4,6 +4,7 @@ import { Link, useLocation, useOutletContext, useParams } from "react-router-dom
 import { apiFetch } from "../../api/client";
 import { isSuperadmin } from "../platform/session";
 import OrgTopbar from "./OrgTopbar";
+import ProgramsSection from "./ProgramsSection";
 import "./organization.css";
 
 // Detalle de una facultad (E1-13): sus datos y, a futuro, sus carreras.
@@ -44,8 +45,7 @@ export default function FacultyPage() {
                 </Link>
               </div>
             )}
-            <h3 className="org-section-title">Carreras</h3>
-            <p className="org-empty">Todavía no hay carreras registradas en esta facultad.</p>
+            <ProgramsSection facultyId={id} facultyName={faculty.name} facultyIsActive={faculty.is_active} />
           </>
         )}
       </div>
