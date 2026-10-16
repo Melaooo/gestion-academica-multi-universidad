@@ -12,7 +12,7 @@ class AcademicPeriod(models.Model):
     Una universidad no puede repetir el mismo año y semestre.
     Las fechas deben cumplir: inicio < cierre de notas <= término.
     """
-    
+
     class Term(models.TextChoices):
         FIRST = '10', 'Primer semestre'
         SECOND = '20', 'Segundo semestre'
@@ -23,7 +23,7 @@ class AcademicPeriod(models.Model):
         related_name='academic_periods',
         verbose_name='universidad',
     )
-    
+
     year = models.PositiveSmallIntegerField(
         'año',
         validators=[MinValueValidator(2000), MaxValueValidator(2100)],
@@ -33,8 +33,8 @@ class AcademicPeriod(models.Model):
     end_date = models.DateField('fecha de término')
     grades_deadline = models.DateField('fecha de cierre de notas')
     is_active = models.BooleanField('activo', default=True)
-    
-     # Camino hasta la universidad, para el filtro común de accounts.scoping.
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
     university_field = 'university'
 
     class Meta:
@@ -70,42 +70,67 @@ class AcademicPeriod(models.Model):
 
 class Course(models.Model):
     """
-    Curso de una carrera (E2-05).
+    Curso de una universidad (E2-05).
 
-    La sigla se guarda en mayúsculas. La relación con la carrera y la unicidad
-    de la sigla dentro de la facultad, que no se libera aunque el curso se
-    desactive, se agregan cuando exista la carrera en `organization`.
+    La sigla se guarda sin espacios al inicio ni al final y en mayúsculas. No
+    se repite dentro de la universidad, ni siquiera con un curso desactivado.
+    La relación con la carrera se agrega cuando exista la carrera en
+    `organization`.
     """
+
+    university = models.ForeignKey(
+        'institutions.University',
+        on_delete=models.PROTECT,
+        related_name='courses',
+        verbose_name='universidad',
+    )
+
     code = models.CharField('sigla', max_length=20)
     name = models.CharField('nombre', max_length=200)
     is_active = models.BooleanField('activo', default=True)
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'university'
 
     class Meta:
         verbose_name = 'curso'
         verbose_name_plural = 'cursos'
         ordering = ['code']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['university', 'code'],
+                name='academics_course_sigla_unica_por_universidad',
+                violation_error_message='Ya existe un curso con esa sigla en esta universidad.',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.code} · {self.name}'
 
     def clean(self):
         super().clean()
-        self.code = self.code.upper()
+        self.code = self._normalize_code()
 
     def save(self, **kwargs):
-        self.code = self.code.upper()
+        self.code = self._normalize_code()
         super().save(**kwargs)
+
+    def _normalize_code(self):
+        return self.code.strip().upper()
 
 
 class Section(models.Model):
     """
     Sección de un curso en un período académico (E2-11).
 
-    El número de sección no se repite para un mismo curso y período. El
-    profesor es opcional: se asigna después, desde la planta docente de la
-    carrera (E2-15). No se puede borrar un curso, un período ni un usuario que
-    tenga secciones asociadas; en ese caso solo se pueden desactivar.
+    El curso y el período deben ser de la misma universidad, y el número de
+    sección no se repite para un mismo curso y período. El profesor es
+    opcional: se asigna después, desde la planta docente de la carrera
+    (E2-15), y hasta entonces el modelo no valida quién es. No se puede borrar
+    un curso, un período ni un usuario que tenga secciones asociadas; en ese
+    caso solo se pueden desactivar.
     """
+
     course = models.ForeignKey(
         Course,
         on_delete=models.PROTECT,
@@ -155,9 +180,13 @@ class Section(models.Model):
         previous_course_id = None
         previous_period_id = None
         if not self._state.adding:
-            previous_course_id, previous_period_id = (
-                Section.objects.values_list('course_id', 'academic_period_id').get(pk=self.pk)
+            previous = (
+                Section.objects
+                    .filter(pk=self.pk)
+                    .values_list('course_id', 'academic_period_id')
+                    .first()
             )
+            previous_course_id, previous_period_id = previous if previous else (None, None)
 
         errors = {}
 
@@ -167,5 +196,8 @@ class Section(models.Model):
         if self.academic_period_id and (self.academic_period_id != previous_period_id):
             if not self.academic_period.is_active:
                 errors['academic_period'] = ['El período académico debe estar activo.']
+        if self.course_id and self.academic_period_id:
+            if self.course.university_id != self.academic_period.university_id:
+                errors.setdefault('course', []).append('El curso debe ser de la misma universidad que el período académico.')
         if errors:
             raise ValidationError(errors)

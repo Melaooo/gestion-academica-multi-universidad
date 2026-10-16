@@ -26,6 +26,10 @@ def create_period(university, year=2026, term=AcademicPeriod.Term.SECOND, **fiel
     )
 
 
+def create_course(university, code='ICC4204', name='Introducción a la Ingeniería de Software', **fields):
+    return Course.objects.create(university=university, code=code, name=name, **fields)
+
+
 def add_user(university, name, role):
     user = User.objects.create_user(f'{name}@{university.domain}', PASSWORD, university=university)
     RoleAssignment.objects.create(user=user, role=role)
@@ -36,7 +40,7 @@ class AcademicsTestCase(TestCase):
     def setUp(self):
         self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
         self.period = create_period(self.prueba)
-        self.course = Course.objects.create(code='ICC4204', name='Introducción a la Ingeniería de Software')
+        self.course = create_course(self.prueba)
 
 
 class AcademicPeriodModelTests(TestCase):
@@ -137,27 +141,85 @@ class AcademicPeriodModelTests(TestCase):
 
 
 class CourseModelTests(TestCase):
-    def test_guarda_la_sigla_en_mayusculas(self):
-        course = Course.objects.create(code='icc4204', name='Introducción a la Ingeniería de Software')
+    def setUp(self):
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+
+    def test_guarda_la_sigla_en_mayusculas_y_sin_espacios_en_los_extremos(self):
+        course = create_course(self.prueba, code=' icc4204 ')
 
         self.assertEqual(course.code, 'ICC4204')
 
-    def test_clean_pasa_la_sigla_a_mayusculas(self):
-        course = Course(code='icc4204', name='Introducción a la Ingeniería de Software')
+    def test_clean_normaliza_la_sigla(self):
+        course = Course(university=self.prueba, code=' icc4204 ', name='Introducción a la Ingeniería de Software')
 
         course.full_clean()
 
         self.assertEqual(course.code, 'ICC4204')
 
+    def test_exige_la_universidad(self):
+        course = Course(code='ICC4204', name='Introducción a la Ingeniería de Software')
+
+        with self.assertRaises(ValidationError) as error:
+            course.full_clean()
+
+        self.assertEqual(list(error.exception.message_dict), ['university'])
+
     def test_se_crea_activo(self):
-        course = Course.objects.create(code='ICC4204', name='Introducción a la Ingeniería de Software')
+        course = create_course(self.prueba)
 
         self.assertTrue(course.is_active)
+        self.assertEqual(list(self.prueba.courses.all()), [course])
 
     def test_se_muestra_con_sigla_y_nombre(self):
         course = Course(code='ICC4204', name='Introducción a la Ingeniería de Software')
 
         self.assertEqual(str(course), 'ICC4204 · Introducción a la Ingeniería de Software')
+
+
+class CourseUniqueCodeTests(TestCase):
+    """La sigla no se repite dentro de una universidad, ni con un curso desactivado."""
+
+    def setUp(self):
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        create_course(self.prueba)
+
+    def test_la_base_de_datos_rechaza_la_misma_sigla_en_la_misma_universidad(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            create_course(self.prueba, name='Otro nombre')
+
+    def test_full_clean_informa_la_sigla_repetida_aunque_cambien_mayusculas_y_espacios(self):
+        course = Course(university=self.prueba, code=' icc4204', name='Otro nombre')
+
+        with self.assertRaises(ValidationError) as error:
+            course.full_clean()
+
+        self.assertIn('Ya existe un curso con esa sigla en esta universidad.', error.exception.messages)
+
+    def test_la_sigla_de_un_curso_desactivado_no_se_libera(self):
+        Course.objects.update(is_active=False)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            create_course(self.prueba, name='Otro nombre')
+
+    def test_se_puede_repetir_la_sigla_en_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        course = Course(university=otra, code='ICC4204', name='Introducción a la Ingeniería de Software')
+
+        course.full_clean()
+        course.save()
+
+
+class CourseScopingTests(TestCase):
+    """Los cursos se filtran por su universidad."""
+
+    def test_cada_universidad_ve_solo_sus_cursos(self):
+        prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        propio = create_course(prueba)
+        create_course(otra)
+        admin = add_user(prueba, 'admin', Role.UNIVERSITY_ADMIN)
+
+        self.assertEqual(list(filter_by_university(Course.objects.all(), admin)), [propio])
 
 
 class SectionModelTests(AcademicsTestCase):
@@ -239,7 +301,7 @@ class SectionUniqueNumberTests(AcademicsTestCase):
         section.save()
 
     def test_se_puede_repetir_el_numero_en_otro_curso(self):
-        other_course = Course.objects.create(code='ICC1001', name='Programación')
+        other_course = create_course(self.prueba, code='ICC1001', name='Programación')
         section = Section(course=other_course, academic_period=self.period, number=1)
 
         section.full_clean()
@@ -269,7 +331,7 @@ class ProtectedDeleteTests(AcademicsTestCase):
             self.professor.delete()
 
     def test_se_borra_un_curso_sin_secciones(self):
-        course = Course.objects.create(code='ICC1001', name='Programación')
+        course = create_course(self.prueba, code='ICC1001', name='Programación')
 
         course.delete()
 
@@ -329,7 +391,7 @@ class SectionCleanTests(AcademicsTestCase):
 
     def test_rechaza_mover_una_seccion_a_un_curso_desactivado(self):
         section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
-        retired_course = Course.objects.create(code='ICC1001', name='Programación', is_active=False)
+        retired_course = create_course(self.prueba, code='ICC1001', name='Programación', is_active=False)
 
         section.course = retired_course
         with self.assertRaises(ValidationError) as error:
@@ -346,6 +408,64 @@ class SectionCleanTests(AcademicsTestCase):
             section.full_clean()
 
         self.assertEqual(list(error.exception.message_dict), ['academic_period'])
+
+    def test_una_seccion_que_ya_no_existe_en_la_base_se_valida_como_nueva(self):
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        Section.objects.filter(pk=section.pk).delete()
+        self.course.is_active = False
+        self.course.save()
+
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(list(error.exception.message_dict), ['course'])
+
+
+class SectionSameUniversityTests(AcademicsTestCase):
+    """El curso y el período de una sección son de la misma universidad."""
+
+    def setUp(self):
+        super().setUp()
+        self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.other_course = create_course(self.otra)
+
+    def test_rechaza_un_curso_de_otra_universidad(self):
+        section = Section(course=self.other_course, academic_period=self.period, number=1)
+
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(
+            error.exception.message_dict,
+            {'course': ['El curso debe ser de la misma universidad que el período académico.']},
+        )
+
+    def test_rechaza_mover_una_seccion_a_un_curso_de_otra_universidad(self):
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+
+        section.course = self.other_course
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(list(error.exception.message_dict), ['course'])
+
+    def test_junta_el_error_de_universidad_con_el_de_curso_desactivado(self):
+        self.other_course.is_active = False
+        self.other_course.save()
+        section = Section(course=self.other_course, academic_period=self.period, number=1)
+
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(
+            error.exception.message_dict,
+            {
+                'course': [
+                    'El curso debe estar activo.',
+                    'El curso debe ser de la misma universidad que el período académico.',
+                ]
+            },
+        )
 
 
 class SectionScopingTests(AcademicsTestCase):
@@ -371,7 +491,7 @@ class SectionScopingTests(AcademicsTestCase):
 
     def test_el_superadmin_ve_todas_las_secciones(self):
         other_section = Section.objects.create(
-            course=self.course, academic_period=create_period(self.otra), number=1
+            course=create_course(self.otra), academic_period=create_period(self.otra), number=1
         )
         superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
         RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
