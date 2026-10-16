@@ -1,0 +1,10 @@
+[
+  {
+    "model": "organization.faculty",
+    "fields": {
+      "name": "Facultad de Ingeniería",
+      "university": ["prueba.cl"],
+      "is_active": true
+    }
+  }
+]

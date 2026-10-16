@@ -21,7 +21,7 @@ export default function HomePage() {
       <p>Roles: {roles.map((role) => ROLE_NAMES[role] ?? role).join(", ") || "ninguno"}</p>
       {roles.includes("university_admin") && (
         <nav>
-          <Link to="/mi-universidad">Mi universidad</Link>
+          <Link to="/mi-universidad">Mi universidad</Link> · <Link to="/facultades">Facultades</Link>
         </nav>
       )}
       <p>
