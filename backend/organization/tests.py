@@ -11,6 +11,8 @@ from institutions.models import University
 from .models import Faculty
 
 FACULTIES_URL = '/api/organization/faculties/'
+MY_FACULTY_URL = '/api/organization/my-faculty/'
+SESSION_URL = '/api/accounts/session/'
 PASSWORD = 'clave-segura-123'
 
 
@@ -525,3 +527,343 @@ class DeleteFacultyTests(FacultyApiTestCase):
         self.client.force_login(self.add_superadmin())
 
         self.assertEqual(self.delete().status_code, 204)
+
+
+class FacultyAdminApiTestCase(FacultyApiTestCase):
+    """Base de E1-20: una facultad de la universidad de prueba y una de otra universidad."""
+
+    def setUp(self):
+        super().setUp()
+        self.faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.prueba)
+        self.other_faculty = Faculty.objects.create(name='Facultad de Derecho', university=self.otra)
+
+    def register(self, faculty=None, email='Decano@Prueba.cl', password=PASSWORD):
+        return self.client.post(
+            faculty_url(faculty or self.faculty, 'admins/'),
+            {'email': email, 'password': password},
+            format='json',
+        )
+
+    def add_faculty_admin(self, faculty, name='decano'):
+        user = User.objects.create_user(f'{name}@{faculty.university.domain}', PASSWORD, university=faculty.university)
+        RoleAssignment.objects.create(user=user, role=Role.FACULTY_ADMIN, faculty=faculty)
+        return user
+
+
+class RegisterFacultyAdminTests(FacultyAdminApiTestCase):
+    """E1-20 · Registrar Admin de Facultad."""
+
+    # Criterio 1: el Admin de Universidad puede registrar un Admin de Facultad para una facultad de su universidad.
+    def test_registra_un_admin_de_facultad_para_una_facultad_de_su_universidad(self):
+        response = self.register()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(set(response.json()), {'id', 'email', 'is_active'})
+        self.assertEqual(response.json()['email'], 'decano@prueba.cl')
+        self.assertTrue(response.json()['is_active'])
+        self.assertTrue(User.objects.get(email='decano@prueba.cl').has_role(Role.FACULTY_ADMIN))
+
+    def test_la_respuesta_no_incluye_la_contrasena(self):
+        response = self.register()
+
+        self.assertNotIn('password', response.json())
+        self.assertNotIn(PASSWORD, response.content.decode())
+
+    def test_permite_varios_admins_en_la_misma_facultad(self):
+        self.register()
+
+        self.assertEqual(self.register(email='subdecano@prueba.cl').status_code, 201)
+
+    def test_permite_un_admin_de_facultad_por_cada_facultad(self):
+        otra_facultad = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.register(faculty=otra_facultad, email='medico@prueba.cl').status_code, 201)
+
+    # Criterio 2: la cuenta queda asociada a la facultad seleccionada y a la universidad correspondiente.
+    def test_la_cuenta_queda_asociada_a_la_facultad_seleccionada_y_a_su_universidad(self):
+        otra_facultad = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+
+        self.register()
+
+        user = User.objects.get(email='decano@prueba.cl')
+        self.assertEqual(user.university, self.prueba)
+        assignment = user.role_assignments.get()
+        self.assertEqual(assignment.role, Role.FACULTY_ADMIN)
+        self.assertEqual(assignment.faculty, self.faculty)
+        self.assertFalse(RoleAssignment.objects.filter(faculty=otra_facultad).exists())
+
+    def test_la_cuenta_no_queda_en_otra_universidad(self):
+        self.register()
+
+        self.assertFalse(User.objects.filter(university=self.otra).exists())
+
+    # Validaciones del registro.
+    def test_el_correo_debe_ser_del_dominio_de_la_universidad(self):
+        response = self.register(email='decano@otra.cl')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'email': ['El correo debe ser del dominio prueba.cl.']})
+        self.assertFalse(User.objects.filter(email='decano@otra.cl').exists())
+
+    def test_no_permite_un_correo_que_ya_tiene_cuenta(self):
+        self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)
+
+        response = self.register(email='profesor@prueba.cl')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'email': ['Ya existe una cuenta con este correo.']})
+        self.assertFalse(User.objects.get(email='profesor@prueba.cl').has_role(Role.FACULTY_ADMIN))
+
+    def test_rechaza_una_contrasena_debil_sin_crear_nada(self):
+        response = self.register(password='1234')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'password'})
+        self.assertFalse(User.objects.filter(email='decano@prueba.cl').exists())
+        self.assertFalse(RoleAssignment.objects.filter(role=Role.FACULTY_ADMIN).exists())
+
+    def test_informa_los_datos_que_faltan(self):
+        response = self.client.post(faculty_url(self.faculty, 'admins/'), {}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'email', 'password'})
+
+    def test_no_registra_en_una_facultad_desactivada(self):
+        self.faculty.is_active = False
+        self.faculty.save()
+
+        response = self.register()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La facultad está desactivada.'})
+        self.assertFalse(User.objects.filter(email='decano@prueba.cl').exists())
+
+    def test_no_registra_en_una_facultad_de_universidad_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+        self.client.force_login(self.add_superadmin())
+
+        response = self.register()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+        self.assertFalse(User.objects.filter(email='decano@prueba.cl').exists())
+
+    def test_el_superadmin_puede_registrar_un_admin_de_facultad_en_cualquier_universidad(self):
+        self.client.force_login(self.add_superadmin())
+
+        response = self.register(faculty=self.other_faculty, email='decano@otra.cl')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(User.objects.get(email='decano@otra.cl').has_role(Role.FACULTY_ADMIN))
+
+    def test_responde_404_si_la_facultad_no_existe(self):
+        response = self.client.post(f'{FACULTIES_URL}999/admins/', {'email': 'a@prueba.cl', 'password': PASSWORD})
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_una_facultad_con_admin_no_se_puede_eliminar(self):
+        self.register()
+        self.faculty.is_active = False
+        self.faculty.save()
+
+        response = self.client.delete(faculty_url(self.faculty))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Faculty.objects.filter(pk=self.faculty.pk).exists())
+
+
+class RegisterFacultyAdminScopeTests(FacultyAdminApiTestCase):
+    """El registro es solo del Admin de Universidad, y solo para facultades de su universidad."""
+
+    def test_no_registra_en_una_facultad_de_otra_universidad(self):
+        response = self.register(faculty=self.other_faculty, email='decano@otra.cl')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(User.objects.filter(email='decano@otra.cl').exists())
+        self.assertFalse(RoleAssignment.objects.filter(role=Role.FACULTY_ADMIN).exists())
+
+    def test_el_admin_de_otra_universidad_no_registra_en_esta_facultad(self):
+        self.client.force_login(self.add_user(self.otra, name='admin'))
+
+        response = self.register(email='decano@prueba.cl')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(User.objects.filter(email='decano@prueba.cl').exists())
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+
+        self.assertIn(self.register().status_code, (401, 403))
+        self.assertFalse(RoleAssignment.objects.filter(role=Role.FACULTY_ADMIN).exists())
+
+    def test_rechaza_a_los_demas_roles(self):
+        for role in [Role.PROFESSOR, Role.STUDENT, Role.TEACHING_ASSISTANT, Role.GRADER]:
+            with self.subTest(role=role):
+                self.client.force_login(self.add_user(self.prueba, name=role, role=role))
+
+                self.assertEqual(self.register(email=f'x-{role}@prueba.cl').status_code, 403)
+
+        self.assertFalse(RoleAssignment.objects.filter(role=Role.FACULTY_ADMIN).exists())
+
+    def test_un_admin_de_facultad_no_registra_otros_admins(self):
+        self.client.force_login(self.add_faculty_admin(self.faculty))
+
+        response = self.register(email='otro@prueba.cl')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(email='otro@prueba.cl').exists())
+
+
+class FacultyAdminAccessTests(FacultyAdminApiTestCase):
+    """E1-20: el Admin de Facultad solo accede a su facultad."""
+
+    def setUp(self):
+        super().setUp()
+        self.other_in_university = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+        self.dean = self.add_faculty_admin(self.faculty)
+        self.client.force_login(self.dean)
+
+    # Criterio 3: no obtiene acceso administrativo a facultades fuera de su alcance.
+    def test_no_administra_las_facultades_de_la_universidad(self):
+        for faculty in [self.faculty, self.other_in_university, self.other_faculty]:
+            for method, url in [
+                ('get', faculty_url(faculty)),
+                ('patch', faculty_url(faculty)),
+                ('delete', faculty_url(faculty)),
+                ('post', faculty_url(faculty, 'deactivate/')),
+                ('post', faculty_url(faculty, 'activate/')),
+            ]:
+                with self.subTest(method=method, url=url):
+                    self.assertEqual(getattr(self.client, method)(url, {'name': 'Hackeada'}, format='json').status_code, 403)
+
+        self.assertEqual(self.client.get(FACULTIES_URL).status_code, 403)
+        self.assertEqual(self.create().status_code, 403)
+        self.assertEqual(set(Faculty.objects.values_list('name', flat=True)), {
+            'Facultad de Ingeniería', 'Facultad de Medicina', 'Facultad de Derecho',
+        })
+
+    def test_no_ve_ni_registra_admins_en_ninguna_facultad(self):
+        for faculty in [self.faculty, self.other_in_university, self.other_faculty]:
+            with self.subTest(faculty=faculty.name):
+                self.assertEqual(self.register(faculty=faculty, email='nuevo@prueba.cl').status_code, 403)
+
+    def test_un_admin_de_otra_facultad_tampoco_obtiene_acceso(self):
+        self.client.force_login(self.add_faculty_admin(self.other_in_university, name='medico'))
+
+        self.assertEqual(self.client.get(faculty_url(self.faculty)).status_code, 403)
+        self.assertEqual(self.client.get(MY_FACULTY_URL).json()['name'], 'Facultad de Medicina')
+
+    # Criterio 4: el administrador registrado puede autenticarse y acceder a las funciones de su facultad.
+    def test_ve_su_facultad(self):
+        response = self.client.get(MY_FACULTY_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                'id': self.faculty.pk,
+                'name': 'Facultad de Ingeniería',
+                'is_active': True,
+                'university': {'id': self.prueba.pk, 'name': 'Universidad de Prueba'},
+            },
+        )
+
+    def test_el_admin_registrado_inicia_sesion_y_accede_a_su_facultad(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.register(email='subdecano@prueba.cl').status_code, 201)
+
+        dean_client = APIClient(enforce_csrf_checks=True)
+        session = dean_client.get('/api/accounts/session/')
+        login = dean_client.post(
+            '/api/accounts/login/',
+            {'email': 'subdecano@prueba.cl', 'password': PASSWORD},
+            format='json',
+            HTTP_X_CSRFTOKEN=dean_client.cookies['csrftoken'].value,
+        )
+
+        self.assertEqual(session.status_code, 200)
+        self.assertEqual(login.status_code, 200)
+        user = login.json()['user']
+        self.assertEqual(user['roles'], [Role.FACULTY_ADMIN])
+        self.assertEqual(user['university']['id'], self.prueba.pk)
+        self.assertEqual(user['faculty'], {'id': self.faculty.pk, 'name': 'Facultad de Ingeniería'})
+        response = dean_client.get(MY_FACULTY_URL)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], self.faculty.pk)
+
+    def test_pierde_el_acceso_si_se_desactiva_su_cuenta(self):
+        self.dean.is_active = False
+        self.dean.save()
+
+        self.assertEqual(APIClient().login(email='decano@prueba.cl', password=PASSWORD), False)
+
+    def test_solo_el_admin_de_facultad_usa_my_faculty(self):
+        for user in [self.admin, self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.client.get(MY_FACULTY_URL).status_code, 403)
+
+        self.client.logout()
+        self.assertIn(self.client.get(MY_FACULTY_URL).status_code, (401, 403))
+
+
+class DeactivatedFacultyAccessTests(FacultyAdminApiTestCase):
+    """
+    Al desactivar una facultad, su Admin de Facultad pierde el acceso a my_faculty de
+    inmediato, pero conserva la sesión y sus demás roles (el chequeo vive en
+    IsFacultyAdmin, no en la autenticación de accounts).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.dean = self.add_faculty_admin(self.faculty)
+
+    def test_pierde_my_faculty_al_desactivarse_su_facultad(self):
+        dean_client = APIClient()
+        dean_client.force_login(self.dean)
+        self.assertEqual(dean_client.get(MY_FACULTY_URL).status_code, 200)
+
+        self.client.post(faculty_url(self.faculty, 'deactivate/'))
+
+        response = dean_client.get(MY_FACULTY_URL)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {'detail': 'Tu facultad está desactivada.'})
+
+    def test_conserva_la_sesion_aunque_pierda_my_faculty(self):
+        dean_client = APIClient()
+        dean_client.force_login(self.dean)
+
+        self.client.post(faculty_url(self.faculty, 'deactivate/'))
+
+        self.assertTrue(dean_client.get(SESSION_URL).json()['authenticated'])
+
+    def test_conserva_sus_otros_roles(self):
+        RoleAssignment.objects.create(user=self.dean, role=Role.PROFESSOR)
+        dean_client = APIClient()
+        dean_client.force_login(self.dean)
+
+        self.client.post(faculty_url(self.faculty, 'deactivate/'))
+
+        roles = dean_client.get(SESSION_URL).json()['user']['roles']
+        self.assertIn(Role.PROFESSOR, roles)
+
+    def test_recupera_my_faculty_al_reactivar_la_facultad(self):
+        dean_client = APIClient()
+        dean_client.force_login(self.dean)
+        self.client.post(faculty_url(self.faculty, 'deactivate/'))
+
+        self.client.post(faculty_url(self.faculty, 'activate/'))
+
+        self.assertEqual(dean_client.get(MY_FACULTY_URL).status_code, 200)
+
+    def test_no_afecta_a_otra_facultad(self):
+        otro = self.add_faculty_admin(self.other_faculty, name='decano-derecho')
+        otro_client = APIClient()
+        otro_client.force_login(otro)
+
+        self.client.post(faculty_url(self.faculty, 'deactivate/'))
+
+        self.assertEqual(otro_client.get(MY_FACULTY_URL).status_code, 200)

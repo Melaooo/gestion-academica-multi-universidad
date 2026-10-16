@@ -7,13 +7,14 @@ from .models import RoleAssignment, User
 EMAIL_TAKEN = 'Ya existe una cuenta con este correo.'
 
 
-def create_account(email, university, role, password):
+def create_account(email, university, role, password, faculty=None):
     """
     Crea una cuenta con su universidad, su rol y su contraseña inicial.
 
-    La usan los registros de cuentas (E1-07, E1-20, E1-21 y E1-25). Si algo no
-    es válido lanza ValidationError, con un error por campo ('email',
-    'password' o 'role'), y no crea nada.
+    La usan los registros de cuentas (E1-07, E1-20, E1-21 y E1-25). El Admin de
+    Facultad (E1-20) lleva además su `faculty`. Si algo no es válido lanza
+    ValidationError, con un error por campo ('email', 'password', 'role' o
+    'faculty'), y no crea nada.
     """
     email = email.lower()
     user = User(email=email, university=university)
@@ -39,5 +40,5 @@ def create_account(email, university, role, password):
     user.set_password(password)
     with transaction.atomic():
         user.save()
-        RoleAssignment.objects.create(user=user, role=role)
+        RoleAssignment.objects.create(user=user, role=role, faculty=faculty)
     return user

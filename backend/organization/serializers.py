@@ -1,4 +1,9 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+
+from accounts.models import Role
+from accounts.services import create_account
+from institutions.serializers import UniversityAdminSerializer
 
 from .models import ACTIVE_NAME_TAKEN, Faculty
 
@@ -36,3 +41,27 @@ class FacultySerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data['university'] = self.context['university']
         return super().create(validated_data)
+
+
+class FacultyAdminSerializer(UniversityAdminSerializer):
+    """
+    Admin de Facultad (E1-20). La contraseña inicial solo se recibe.
+
+    Hereda de UniversityAdminSerializer solo los campos (correo y contraseña) y la
+    forma de validarlos; la cuenta que crea es distinta, con el rol Admin de
+    Facultad en vez de Admin de Universidad. Al crear, necesita la facultad en el
+    contexto: `context={'faculty': ...}`. La universidad es la de la facultad.
+    """
+
+    def create(self, validated_data):
+        faculty = self.context['faculty']
+        try:
+            return create_account(
+                validated_data['email'],
+                faculty.university,
+                Role.FACULTY_ADMIN,
+                validated_data['password'],
+                faculty=faculty,
+            )
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.message_dict) from error

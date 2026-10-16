@@ -11,7 +11,8 @@ from accounts.scoping import filter_by_university
 from institutions.models import University
 
 from .models import ACTIVE_NAME_TAKEN, Faculty
-from .serializers import FacultySerializer
+from .permissions import IsFacultyAdmin
+from .serializers import FacultyAdminSerializer, FacultySerializer
 
 FACULTY_NOT_FOUND = 'La facultad no existe.'
 UNIVERSITY_NOT_FOUND = 'La universidad no existe.'
@@ -131,3 +132,38 @@ def activate_faculty(request, pk):
     faculty.is_active = True
     faculty.save(update_fields=['is_active'])
     return Response(FacultySerializer(faculty).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.UNIVERSITY_ADMIN)])
+def faculty_admins(request, pk):
+    """
+    Registra un Admin de Facultad para una facultad de la universidad del Admin (E1-20).
+    El SuperAdmin puede hacerlo para una facultad de cualquier universidad.
+
+    Una facultad fuera del alcance de quien pide responde lo mismo que una que no
+    existe, y una facultad desactivada no admite nuevas cuentas.
+    """
+    visible = filter_by_university(Faculty.objects.select_related('university'), request.user)
+    faculty = _get_or_404(visible, FACULTY_NOT_FOUND, pk=pk)
+    if not faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = FacultyAdminSerializer(data=request.data, context={'faculty': faculty})
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsFacultyAdmin])
+def my_faculty(request):
+    """
+    Muestra la facultad del Admin de Facultad (E1-20): la única a la que tiene acceso.
+
+    Las demás facultades de su universidad, y su administración, son del Admin de Universidad.
+    """
+    assignment = request.user.role_assignments.select_related('faculty__university').get(role=Role.FACULTY_ADMIN)
+    return Response(FacultySerializer(assignment.faculty).data)

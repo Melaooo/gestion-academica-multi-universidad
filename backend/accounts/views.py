@@ -35,6 +35,9 @@ def session_data(user):
     if not user.is_authenticated:
         return {'authenticated': False}
     university = user.university
+    # Solo el Admin de Facultad tiene facultad (E1-20).
+    faculty_role = user.role_assignments.select_related('faculty').filter(faculty__isnull=False).first()
+    faculty = faculty_role and faculty_role.faculty
     return {
         'authenticated': True,
         'user': {
@@ -48,6 +51,7 @@ def session_data(user):
                 'name': university.name,
                 'uses_support_roles': university.uses_support_roles,
             },
+            'faculty': faculty and {'id': faculty.pk, 'name': faculty.name},
         },
     }
 

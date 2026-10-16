@@ -1,0 +1,36 @@
+import { useEffect, useState } from "react";
+
+import { apiFetch } from "../../api/client";
+import OrgTopbar from "./OrgTopbar";
+import "./organization.css";
+
+// La facultad del Admin de Facultad (E1-20): la única a la que tiene acceso.
+export default function MyFacultyPage() {
+  const [faculty, setFaculty] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    apiFetch("/api/organization/my-faculty/")
+      .then(setFaculty)
+      .catch((err) => setError(err.data?.detail ?? "No se pudo cargar tu facultad."));
+  }, []);
+
+  return (
+    <section className="org-page">
+      <OrgTopbar
+        breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Mi facultad" }]}
+        title={faculty ? faculty.name : "Mi facultad"}
+      />
+      <div className="org-content">
+        {error && <p className="org-error">{error}</p>}
+        {!faculty && !error && <p className="org-empty">Cargando…</p>}
+        {faculty && (
+          <>
+            <h3 className="org-section-title">Carreras</h3>
+            <p className="org-empty">Todavía no hay carreras registradas en esta facultad.</p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

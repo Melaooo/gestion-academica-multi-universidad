@@ -6,5 +6,23 @@
       "university": ["prueba.cl"],
       "is_active": true
     }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "decano@prueba.cl",
+      "username": "decano",
+      "university": ["prueba.cl"],
+      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": ["decano@prueba.cl"],
+      "role": "faculty_admin",
+      "faculty": ["Facultad de Ingeniería", "prueba.cl"]
+    }
   }
 ]

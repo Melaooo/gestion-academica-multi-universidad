@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.test import TestCase
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -18,6 +19,7 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
 from institutions.models import University
+from organization.models import Faculty
 
 from .authentication import ActiveUniversitySessionAuthentication
 from .models import Role, RoleAssignment, User
@@ -153,10 +155,64 @@ class RoleAssignmentTests(TestCase):
         with self.assertRaises(ValidationError):
             RoleAssignment.objects.create(user=self.university_user, role=Role.SUPERADMIN)
 
-    def test_admin_de_facultad_y_de_carrera_todavia_no_se_asignan(self):
-        for role in [Role.FACULTY_ADMIN, Role.PROGRAM_ADMIN]:
-            with self.subTest(role=role), self.assertRaises(ValidationError):
-                RoleAssignment.objects.create(user=self.university_user, role=role)
+    def test_admin_de_carrera_todavia_no_se_asigna(self):
+        with self.assertRaises(ValidationError):
+            RoleAssignment.objects.create(user=self.university_user, role=Role.PROGRAM_ADMIN)
+
+    def test_admin_de_facultad_se_asigna_con_una_facultad_de_su_universidad(self):
+        faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.university)
+
+        assignment = RoleAssignment.objects.create(
+            user=self.university_user, role=Role.FACULTY_ADMIN, faculty=faculty
+        )
+
+        self.assertEqual(assignment.faculty, faculty)
+        self.assertTrue(self.university_user.has_role(Role.FACULTY_ADMIN))
+
+    def test_admin_de_facultad_exige_facultad(self):
+        with self.assertRaises(ValidationError) as context:
+            RoleAssignment.objects.create(user=self.university_user, role=Role.FACULTY_ADMIN)
+
+        self.assertIn('faculty', context.exception.message_dict)
+        self.assertFalse(RoleAssignment.objects.exists())
+
+    def test_la_facultad_debe_ser_de_la_universidad_del_usuario(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        faculty = Faculty.objects.create(name='Facultad de Derecho', university=otra)
+
+        with self.assertRaises(ValidationError) as context:
+            RoleAssignment.objects.create(user=self.university_user, role=Role.FACULTY_ADMIN, faculty=faculty)
+
+        self.assertIn('faculty', context.exception.message_dict)
+
+    def test_los_demas_roles_no_llevan_facultad(self):
+        faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.university)
+
+        with self.assertRaises(ValidationError) as context:
+            RoleAssignment.objects.create(user=self.university_user, role=Role.PROFESSOR, faculty=faculty)
+
+        self.assertIn('faculty', context.exception.message_dict)
+
+    def test_la_base_de_datos_rechaza_un_admin_de_facultad_sin_facultad(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RoleAssignment.objects.bulk_create(
+                [RoleAssignment(user=self.university_user, role=Role.FACULTY_ADMIN)]
+            )
+
+    def test_la_base_de_datos_rechaza_una_facultad_en_otro_rol(self):
+        faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.university)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RoleAssignment.objects.bulk_create(
+                [RoleAssignment(user=self.university_user, role=Role.PROFESSOR, faculty=faculty)]
+            )
+
+    def test_una_facultad_con_admin_no_se_puede_eliminar(self):
+        faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.university)
+        RoleAssignment.objects.create(user=self.university_user, role=Role.FACULTY_ADMIN, faculty=faculty)
+
+        with self.assertRaises(ProtectedError):
+            faculty.delete()
 
     def test_informa_el_error_al_validar(self):
         assignment = RoleAssignment(user=self.user, role=Role.PROFESSOR)
@@ -197,6 +253,28 @@ class CreateAccountTests(TestCase):
     def test_el_correo_debe_ser_del_dominio_de_la_universidad(self):
         self.assert_errors({'email'}, email='admin@otra.cl')
 
+        self.assertFalse(User.objects.exists())
+
+    def test_crea_un_admin_de_facultad_con_su_facultad(self):
+        faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.university)
+
+        user = create_account('decano@prueba.cl', self.university, Role.FACULTY_ADMIN, PASSWORD, faculty=faculty)
+
+        self.assertEqual(user.role_assignments.get().faculty, faculty)
+
+    def test_un_admin_de_facultad_sin_facultad_no_crea_la_cuenta(self):
+        self.assert_errors({'faculty'}, role=Role.FACULTY_ADMIN)
+
+        self.assertFalse(User.objects.exists())
+
+    def test_una_facultad_de_otra_universidad_no_crea_la_cuenta(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        faculty = Faculty.objects.create(name='Facultad de Derecho', university=otra)
+
+        with self.assertRaises(ValidationError) as context:
+            create_account('decano@prueba.cl', self.university, Role.FACULTY_ADMIN, PASSWORD, faculty=faculty)
+
+        self.assertEqual(set(context.exception.message_dict), {'faculty'})
         self.assertFalse(User.objects.exists())
 
     def test_no_permite_un_correo_que_ya_tiene_cuenta(self):
@@ -387,6 +465,7 @@ class SessionTests(SessionApiTestCase):
                 'username': 'superadmin',
                 'roles': ['superadmin'],
                 'university': None,
+                'faculty': None,
             },
         })
 
@@ -398,6 +477,20 @@ class SessionTests(SessionApiTestCase):
             self.session()['user']['university'],
             {'id': university.pk, 'name': 'Universidad de Prueba', 'uses_support_roles': True},
         )
+
+    def test_el_admin_de_facultad_trae_su_facultad(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=university)
+        user = create_account('decano@prueba.cl', university, Role.FACULTY_ADMIN, PASSWORD, faculty=faculty)
+        self.client.force_login(user)
+
+        self.assertEqual(self.session()['user']['faculty'], {'id': faculty.pk, 'name': 'Facultad de Ingeniería'})
+
+    def test_los_demas_usuarios_no_traen_facultad(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.client.force_login(create_account('admin@prueba.cl', university, Role.UNIVERSITY_ADMIN, PASSWORD))
+
+        self.assertIsNone(self.session()['user']['faculty'])
 
 
 class SuperadminLoginTests(SessionApiTestCase):
