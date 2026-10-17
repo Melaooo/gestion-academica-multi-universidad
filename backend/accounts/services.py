@@ -42,3 +42,24 @@ def create_account(email, university, role, password, faculty=None, program=None
         user.save()
         RoleAssignment.objects.create(user=user, role=role, faculty=faculty, program=program)
     return user
+
+
+def validate_email_change(user, email):
+    """
+    Revisa el nuevo correo de una cuenta que ya existe y, si es válido, lo deja puesto en
+    `user` (sin guardar). Aplica las mismas reglas que al crearla: correo del dominio de
+    su universidad y sin repetir. Devuelve un diccionario de errores por campo, vacío
+    si todo está bien.
+    """
+    email = email.lower()
+    if email == user.email:
+        return {}
+    if User.objects.exclude(pk=user.pk).filter(email=email).exists():
+        return {'email': [EMAIL_TAKEN]}
+    user.email = email
+    try:
+        # username se calcula a partir del correo y su choque se revisa en User.clean().
+        user.full_clean(exclude=['username', 'password'])
+    except ValidationError as error:
+        return error.message_dict
+    return {}

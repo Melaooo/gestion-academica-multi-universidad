@@ -1,4 +1,5 @@
 import EditFacultyPage from "./EditFacultyPage";
+import EditProgramAdminPage from "./EditProgramAdminPage";
 import EditProgramPage from "./EditProgramPage";
 import FacultiesPage from "./FacultiesPage";
 import FacultyPage from "./FacultyPage";
@@ -39,6 +40,7 @@ export const organizationRoutes = [
       { path: "facultades/:id/carreras/:programId", element: <ProgramPage /> },
       { path: "facultades/:id/carreras/:programId/editar", element: <EditProgramPage /> },
       { path: "facultades/:id/carreras/:programId/administradores/nuevo", element: <NewProgramAdminPage /> },
+      { path: "facultades/:id/administradores-carrera/:adminId/editar", element: <EditProgramAdminPage /> },
     ],
   },
 ];

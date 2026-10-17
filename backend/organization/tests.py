@@ -1834,3 +1834,204 @@ class ListProgramAdminsTests(ProgramAdminApiTestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json(), {'detail': 'Tu facultad está desactivada.'})
+
+
+class EditProgramAdminTests(ProgramAdminApiTestCase):
+    """E1-23 · Editar Admin de Carrera."""
+
+    def setUp(self):
+        super().setUp()
+        self.second_program = Program.objects.create(name='Arquitectura', faculty=self.faculty)
+        self.chief = self.add_program_admin(self.program, name='civil')
+        self.url = f'{PROGRAM_ADMINS_URL}{self.chief.pk}/'
+
+    def edit(self, **data):
+        return self.client.patch(self.url, data, format='json')
+
+    # Criterio 1: el Admin de Facultad modifica la asignación o los datos de un Admin de Carrera de su facultad.
+    def test_cambia_la_carrera_asignada(self):
+        response = self.edit(program=self.second_program.pk)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['program']['id'], self.second_program.pk)
+        self.assertEqual(self.chief.role_assignments.get().program, self.second_program)
+
+    def test_cambia_el_correo(self):
+        response = self.edit(email='Nuevo@Prueba.cl')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['email'], 'nuevo@prueba.cl')
+        self.chief.refresh_from_db()
+        self.assertEqual(self.chief.email, 'nuevo@prueba.cl')
+        self.assertEqual(self.chief.username, 'nuevo')
+
+    def test_solo_cambia_lo_que_se_envia(self):
+        self.edit(program=self.second_program.pk)
+
+        self.chief.refresh_from_db()
+        self.assertEqual(self.chief.email, 'civil@prueba.cl')
+
+    def test_conservar_el_propio_correo_no_es_un_error(self):
+        self.assertEqual(self.edit(email='civil@prueba.cl', program=self.second_program.pk).status_code, 200)
+
+    def test_el_correo_sigue_las_reglas_del_registro(self):
+        self.add_program_admin(self.second_program, name='arq')
+        for email, field in [('civil@otra.cl', 'email'), ('arq@prueba.cl', 'email'), ('ARQ@prueba.cl', 'email')]:
+            with self.subTest(email=email):
+                response = self.edit(email=email)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.json())
+        self.chief.refresh_from_db()
+        self.assertEqual(self.chief.email, 'civil@prueba.cl')
+
+    # Criterio 2: no se permite asignar al administrador a una carrera fuera de la facultad.
+    def test_no_lo_pasa_a_una_carrera_de_otra_facultad(self):
+        response = self.edit(program=self.sibling_program.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'program': ['La carrera no existe o no es de tu facultad.']})
+        self.assertEqual(self.chief.role_assignments.get().program, self.program)
+
+    def test_no_lo_pasa_a_una_carrera_de_otra_universidad(self):
+        for user in [self.dean, self.admin]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                response = self.edit(program=self.other_program.pk)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(self.chief.role_assignments.get().program, self.program)
+
+    def test_el_superadmin_no_lo_pasa_a_una_carrera_de_otra_universidad(self):
+        self.client.force_login(self.add_superadmin())
+
+        self.assertEqual(self.edit(program=self.other_program.pk).status_code, 400)
+
+    def test_el_admin_de_universidad_si_lo_pasa_a_otra_facultad_de_su_universidad(self):
+        self.client.force_login(self.admin)
+
+        response = self.edit(program=self.sibling_program.pk)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.chief.role_assignments.get().program, self.sibling_program)
+
+    def test_no_lo_pasa_a_una_carrera_desactivada(self):
+        self.second_program.is_active = False
+        self.second_program.save()
+
+        response = self.edit(program=self.second_program.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'program': ['La carrera está desactivada.']})
+
+    def test_rechaza_una_carrera_que_no_existe_o_que_no_es_un_numero(self):
+        self.assertEqual(self.edit(program=9999).status_code, 400)
+        self.assertEqual(self.edit(program='x').status_code, 400)
+
+    def test_cambia_solo_el_correo_aunque_su_carrera_este_desactivada(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.edit(email='nuevo@prueba.cl', program=self.program.pk)
+
+        self.assertEqual(response.status_code, 200)
+        self.chief.refresh_from_db()
+        self.assertEqual(self.chief.email, 'nuevo@prueba.cl')
+        self.assertEqual(self.chief.role_assignments.get().program, self.program)
+
+    def test_informa_juntos_el_error_de_la_carrera_y_el_del_correo(self):
+        response = self.edit(email='civil@otra.cl', program=self.sibling_program.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'email', 'program'})
+        self.chief.refresh_from_db()
+        self.assertEqual(self.chief.email, 'civil@prueba.cl')
+
+    # Criterio 3: los cambios no entregan permisos sobre carreras no asignadas.
+    def test_conserva_una_sola_carrera_y_pierde_el_acceso_a_la_anterior(self):
+        self.edit(program=self.second_program.pk)
+
+        assignments = RoleAssignment.objects.filter(user=self.chief)
+        self.assertEqual([a.program for a in assignments], [self.second_program])
+        self.client.force_login(self.chief)
+        self.assertEqual(self.client.get(MY_PROGRAM_URL).json()['id'], self.second_program.pk)
+
+    def test_editar_no_le_da_otros_roles(self):
+        self.edit(program=self.second_program.pk, email='nuevo@prueba.cl')
+
+        self.assertEqual(list(self.chief.role_assignments.values_list('role', flat=True)), [Role.PROGRAM_ADMIN])
+
+    # Criterio 4: al volver a consultar, se muestra la configuración actualizada.
+    def test_al_volver_a_consultar_se_ve_lo_editado(self):
+        self.edit(program=self.second_program.pk, email='nuevo@prueba.cl')
+
+        shown = self.client.get(self.url).json()
+        listed = [a for a in self.client.get(PROGRAM_ADMINS_URL).json() if a['id'] == self.chief.pk]
+
+        self.assertEqual(shown['email'], 'nuevo@prueba.cl')
+        self.assertEqual(shown['program']['name'], 'Arquitectura')
+        self.assertEqual(listed, [shown])
+
+    def test_no_acepta_cambiar_la_contrasena_ni_la_universidad(self):
+        for field in ['password', 'university']:
+            with self.subTest(field=field):
+                response = self.edit(**{field: 'x'})
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.json())
+        self.chief.refresh_from_db()
+        self.assertTrue(self.chief.check_password(PASSWORD))
+
+    def test_no_edita_si_la_universidad_esta_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+        self.client.force_login(self.add_superadmin())
+
+        response = self.edit(email='nuevo@prueba.cl')
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+
+    def test_un_error_no_cambia_nada(self):
+        response = self.edit(email='nuevo@prueba.cl', program=self.sibling_program.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.chief.refresh_from_db()
+        self.assertEqual(self.chief.email, 'civil@prueba.cl')
+        self.assertEqual(self.chief.role_assignments.get().program, self.program)
+
+
+class EditProgramAdminScopeTests(ProgramAdminApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.chief = self.add_program_admin(self.program, name='civil')
+        self.sibling_chief = self.add_program_admin(self.sibling_program, name='medico')
+        self.other_chief = self.add_program_admin(self.other_program, name='abogado')
+
+    def test_no_edita_ni_muestra_administradores_de_otra_facultad_ni_universidad(self):
+        for chief in [self.sibling_chief, self.other_chief]:
+            url = f'{PROGRAM_ADMINS_URL}{chief.pk}/'
+            with self.subTest(chief=chief.email):
+                self.assertEqual(self.client.get(url).status_code, 404)
+                response = self.client.patch(url, {'email': 'x@prueba.cl'}, format='json')
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json(), {'detail': 'El administrador no existe.'})
+        chief = User.objects.get(pk=self.sibling_chief.pk)
+        self.assertEqual(chief.email, 'medico@prueba.cl')
+
+    def test_un_usuario_que_no_es_admin_de_carrera_responde_404(self):
+        url = f'{PROGRAM_ADMINS_URL}{self.dean.pk}/'
+
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.patch(url, {'email': 'x@prueba.cl'}, format='json').status_code, 404)
+
+    def test_rechaza_a_quien_no_administra_carreras(self):
+        url = f'{PROGRAM_ADMINS_URL}{self.chief.pk}/'
+        self.client.logout()
+        for user in [None, self.chief, self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)]:
+            with self.subTest(user=user and user.email):
+                if user:
+                    self.client.force_login(user)
+                self.assertEqual(self.client.get(url).status_code, 403)
+                self.assertEqual(self.client.patch(url, {'email': 'x@prueba.cl'}, format='json').status_code, 403)

@@ -28,6 +28,7 @@ export default function ProgramAdminsSection({ facultyId }) {
               <th>Correo</th>
               <th>Carrera</th>
               <th>Estado</th>
+              <th>Editar</th>
             </tr>
           </thead>
           <tbody>
@@ -43,6 +44,11 @@ export default function ProgramAdminsSection({ facultyId }) {
                   <span className={`org-badge ${admin.is_active ? "org-badge-active" : "org-badge-inactive"}`}>
                     {admin.is_active ? "Activa" : "Desactivada"}
                   </span>
+                </td>
+                <td>
+                  <Link className="org-btn-small" to={`/facultades/${facultyId}/administradores-carrera/${admin.id}/editar`}>
+                    Editar
+                  </Link>
                 </td>
               </tr>
             ))}

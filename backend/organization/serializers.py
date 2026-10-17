@@ -1,11 +1,15 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import serializers
 
 from accounts.models import Role
-from accounts.services import create_account
+from accounts.services import create_account, validate_email_change
 from institutions.serializers import UniversityAdminSerializer
 
 from .models import ACTIVE_NAME_TAKEN, PROGRAM_ACTIVE_NAME_TAKEN, Faculty, Program
+
+PROGRAM_OUT_OF_SCOPE = 'La carrera no existe o no es de tu facultad.'
+PROGRAM_NOT_AVAILABLE = 'La carrera está desactivada.'
 
 
 class FacultySerializer(serializers.ModelSerializer):
@@ -146,3 +150,58 @@ class ProgramAdminAccountSerializer(serializers.Serializer):
                 'faculty': {'id': program.faculty_id, 'name': program.faculty.name},
             },
         }
+
+
+class ProgramAdminUpdateSerializer(serializers.Serializer):
+    """
+    Datos que se editan de un Admin de Carrera (E1-23): su correo y su carrera.
+
+    `program` es el id de la nueva carrera: tiene que estar entre las que ve quien
+    edita (`context={'programs': ...}`), de la universidad del administrador y activa.
+    La contraseña no se cambia desde aquí.
+    """
+
+    email = serializers.EmailField(required=False)
+    program = serializers.IntegerField(required=False)
+
+    def to_internal_value(self, data):
+        # Si `program` falla, el correo igual se revisa para informar los dos errores juntos.
+        try:
+            return super().to_internal_value(data)
+        except serializers.ValidationError as error:
+            detail = dict(error.detail)
+            email = data.get('email') if hasattr(data, 'get') else None
+            if 'email' not in detail and isinstance(email, str):
+                user = self.context['assignment'].user
+                original = user.email
+                detail.update(validate_email_change(user, email))
+                user.email = original
+            raise serializers.ValidationError(detail)
+
+    def validate_program(self, value):
+        assignment = self.context['assignment']
+        program = self.context['programs'].filter(pk=value).first()
+        if program is None:
+            raise serializers.ValidationError(PROGRAM_OUT_OF_SCOPE)
+        if program.faculty.university_id != assignment.user.university_id:
+            raise serializers.ValidationError(PROGRAM_OUT_OF_SCOPE)
+        # La carrera que ya tiene se acepta aunque esté desactivada: así se puede cambiar
+        # solo el correo. Sólo las carreras nuevas tienen que estar activas.
+        if program.pk != assignment.program_id and not (program.is_active and program.faculty.is_active):
+            raise serializers.ValidationError(PROGRAM_NOT_AVAILABLE)
+        return program
+
+    def update(self, assignment, validated_data):
+        user = assignment.user
+        errors = {}
+        if 'email' in validated_data:
+            errors.update(validate_email_change(user, validated_data['email']))
+        if errors:
+            raise serializers.ValidationError(errors)
+        with transaction.atomic():
+            if 'email' in validated_data:
+                user.save(update_fields=['email'])
+            if 'program' in validated_data:
+                assignment.program = validated_data['program']
+                assignment.save()
+        return assignment

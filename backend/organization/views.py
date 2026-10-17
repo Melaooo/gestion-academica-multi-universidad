@@ -17,6 +17,7 @@ from .serializers import (
     FacultySerializer,
     ProgramAdminAccountSerializer,
     ProgramAdminSerializer,
+    ProgramAdminUpdateSerializer,
     ProgramSerializer,
 )
 
@@ -388,3 +389,45 @@ def program_admin_list(request):
             except (TypeError, ValueError):
                 return Response({param: ['Debe ser un número entero.']}, status=status.HTTP_400_BAD_REQUEST)
     return Response(ProgramAdminAccountSerializer(admins, many=True).data)
+
+
+# Campos que la edición de un Admin de Carrera no acepta (E1-23), con el motivo.
+PROGRAM_ADMIN_NOT_EDITABLE = {
+    'password': 'La contraseña no se cambia desde aquí.',
+    'university': 'No se puede cambiar la universidad de una cuenta.',
+}
+PROGRAM_ADMIN_NOT_FOUND = 'El administrador no existe.'
+
+
+@api_view(['GET', 'PATCH'])
+@permission_classes([CanManagePrograms])
+def program_admin_detail(request, pk):
+    """
+    Muestra un Admin de Carrera visible para quien pide (E1-22) o edita su correo y su
+    carrera (E1-23). La nueva carrera tiene que ser una que quien edita también ve, así
+    que el Admin de Facultad no puede pasar a nadie a una carrera de otra facultad, y el
+    cambio no entrega permisos sobre ninguna otra carrera: el administrador sigue
+    teniendo una sola.
+
+    Un administrador fuera del alcance de quien pide responde lo mismo que uno que no existe.
+    """
+    assignment = _get_or_404(_visible_program_admins(request), PROGRAM_ADMIN_NOT_FOUND, user_id=pk)
+    if request.method == 'GET':
+        return Response(ProgramAdminAccountSerializer(assignment).data)
+
+    rejected = {
+        field: [message] for field, message in PROGRAM_ADMIN_NOT_EDITABLE.items() if field in request.data
+    }
+    if rejected:
+        return Response(rejected, status=status.HTTP_400_BAD_REQUEST)
+    if not assignment.program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    serializer = ProgramAdminUpdateSerializer(
+        assignment,
+        data=request.data,
+        partial=True,
+        context={'programs': _visible_programs(request).select_related('faculty'), 'assignment': assignment},
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(ProgramAdminAccountSerializer(assignment).data)
