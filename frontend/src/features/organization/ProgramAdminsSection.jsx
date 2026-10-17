@@ -15,6 +15,23 @@ export default function ProgramAdminsSection({ facultyId }) {
       .catch(() => setError("No se pudieron cargar los administradores de carrera."));
   }, [facultyId]);
 
+  // Desactiva o reactiva la cuenta (E1-24) y actualiza su fila con la respuesta de la API.
+  async function setActive(admin, active) {
+    if (!active && !window.confirm(`¿Desactivar a ${admin.email}? Dejará de poder iniciar sesión.`)) {
+      return;
+    }
+    setError(null);
+    try {
+      const updated = await apiFetch(
+        `/api/organization/program-admins/${admin.id}/${active ? "activate" : "deactivate"}/`,
+        { method: "POST" },
+      );
+      setAdmins((current) => current.map((a) => (a.id === updated.id ? updated : a)));
+    } catch (err) {
+      setError(err.data?.detail ?? "No se pudo completar la acción.");
+    }
+  }
+
   return (
     <>
       <h3 className="org-section-title">Administradores de carrera</h3>
@@ -29,6 +46,7 @@ export default function ProgramAdminsSection({ facultyId }) {
               <th>Carrera</th>
               <th>Estado</th>
               <th>Editar</th>
+              <th>Disponibilidad</th>
             </tr>
           </thead>
           <tbody>
@@ -49,6 +67,17 @@ export default function ProgramAdminsSection({ facultyId }) {
                   <Link className="org-btn-small" to={`/facultades/${facultyId}/administradores-carrera/${admin.id}/editar`}>
                     Editar
                   </Link>
+                </td>
+                <td>
+                  {admin.is_active ? (
+                    <button className="org-btn-small" type="button" onClick={() => setActive(admin, false)}>
+                      Desactivar
+                    </button>
+                  ) : (
+                    <button className="org-btn-small" type="button" onClick={() => setActive(admin, true)}>
+                      Reactivar
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

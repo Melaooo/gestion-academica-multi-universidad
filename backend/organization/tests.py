@@ -2035,3 +2035,148 @@ class EditProgramAdminScopeTests(ProgramAdminApiTestCase):
                     self.client.force_login(user)
                 self.assertEqual(self.client.get(url).status_code, 403)
                 self.assertEqual(self.client.patch(url, {'email': 'x@prueba.cl'}, format='json').status_code, 403)
+
+
+class DeactivateProgramAdminTests(ProgramAdminApiTestCase):
+    """E1-24 · Desactivar Admin de Carrera."""
+
+    def setUp(self):
+        super().setUp()
+        self.chief = self.add_program_admin(self.program, name='civil')
+        self.sibling_chief = self.add_program_admin(self.sibling_program, name='medico')
+        self.url = f'{PROGRAM_ADMINS_URL}{self.chief.pk}/'
+
+    def deactivate(self, url=None):
+        return self.client.post((url or self.url) + 'deactivate/')
+
+    def activate(self, url=None):
+        return self.client.post((url or self.url) + 'activate/')
+
+    def login(self, email='civil@prueba.cl'):
+        return APIClient().post('/api/accounts/login/', {'email': email, 'password': PASSWORD}, format='json')
+
+    # Criterio 1: el Admin de Facultad puede desactivar a un Admin de Carrera de su facultad.
+    def test_desactiva_la_cuenta_de_un_admin_de_carrera_de_su_facultad(self):
+        response = self.deactivate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_active'])
+        self.chief.refresh_from_db()
+        self.assertFalse(self.chief.is_active)
+
+    # Criterio 2: una cuenta desactivada no puede acceder a las funciones administrativas de la carrera.
+    def test_la_cuenta_desactivada_no_puede_iniciar_sesion(self):
+        self.assertEqual(self.login().status_code, 200)
+        self.deactivate()
+
+        self.assertEqual(self.login().status_code, 400)
+
+    def test_la_sesion_abierta_deja_de_funcionar(self):
+        chief_client = APIClient()
+        chief_client.force_login(self.chief)
+        self.assertEqual(chief_client.get(MY_PROGRAM_URL).status_code, 200)
+
+        self.deactivate()
+
+        self.assertEqual(chief_client.get(MY_PROGRAM_URL).status_code, 403)
+        self.assertFalse(chief_client.get(SESSION_URL).json()['authenticated'])
+
+    # Criterio 3: la desactivación no elimina la carrera ni su información académica.
+    def test_no_borra_la_carrera_ni_la_asignacion(self):
+        self.deactivate()
+
+        self.assertTrue(Program.objects.filter(pk=self.program.pk, is_active=True).exists())
+        self.assertEqual(self.chief.role_assignments.get().program, self.program)
+
+    # Criterio 4: la cuenta aparece con su estado actualizado al consultar los administradores.
+    def test_la_lista_muestra_el_estado_actualizado(self):
+        self.deactivate()
+
+        shown = {a['email']: a['is_active'] for a in self.client.get(PROGRAM_ADMINS_URL).json()}
+        self.assertEqual(shown, {'civil@prueba.cl': False})
+        self.assertFalse(self.client.get(self.url).json()['is_active'])
+
+    def test_repetirlo_no_cambia_nada(self):
+        self.deactivate()
+
+        self.assertEqual(self.deactivate().status_code, 200)
+        self.chief.refresh_from_db()
+        self.assertFalse(self.chief.is_active)
+
+    def test_reactiva_la_cuenta_y_vuelve_a_poder_entrar(self):
+        self.deactivate()
+
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['is_active'])
+        self.assertEqual(self.login().status_code, 200)
+
+    def test_el_admin_de_universidad_y_el_superadmin_tambien_pueden(self):
+        for user in [self.admin, self.add_superadmin()]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertFalse(self.deactivate().json()['is_active'])
+                self.assertTrue(self.activate().json()['is_active'])
+
+    def test_con_la_universidad_desactivada_desactiva_pero_no_reactiva(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+        self.client.force_login(self.add_superadmin())
+
+        deactivated = self.deactivate()
+        reactivated = self.activate()
+
+        self.assertEqual(deactivated.status_code, 200)
+        self.assertFalse(deactivated.json()['is_active'])
+        self.assertEqual(reactivated.status_code, 409)
+        self.assertEqual(reactivated.json(), {'detail': 'La universidad está desactivada.'})
+        self.chief.refresh_from_db()
+        self.assertFalse(self.chief.is_active)
+
+
+class DeactivateProgramAdminScopeTests(ProgramAdminApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.chief = self.add_program_admin(self.program, name='civil')
+        self.sibling_chief = self.add_program_admin(self.sibling_program, name='medico')
+        self.other_chief = self.add_program_admin(self.other_program, name='abogado')
+
+    def test_no_desactiva_administradores_de_otra_facultad_ni_universidad(self):
+        for chief in [self.sibling_chief, self.other_chief]:
+            with self.subTest(chief=chief.email):
+                for action in ['deactivate/', 'activate/']:
+                    response = self.client.post(f'{PROGRAM_ADMINS_URL}{chief.pk}/{action}')
+
+                    self.assertEqual(response.status_code, 404)
+                    self.assertEqual(response.json(), {'detail': 'El administrador no existe.'})
+                chief.refresh_from_db()
+                self.assertTrue(chief.is_active)
+
+    def test_un_usuario_que_no_es_admin_de_carrera_responde_404(self):
+        self.assertEqual(self.client.post(f'{PROGRAM_ADMINS_URL}{self.dean.pk}/deactivate/').status_code, 404)
+        self.dean.refresh_from_db()
+        self.assertTrue(self.dean.is_active)
+
+    def test_rechaza_a_quien_no_administra_carreras(self):
+        urls = [f'{PROGRAM_ADMINS_URL}{self.chief.pk}/{action}' for action in ['deactivate/', 'activate/']]
+        self.client.logout()
+        for user in [None, self.chief, self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)]:
+            with self.subTest(user=user and user.email):
+                if user:
+                    self.client.force_login(user)
+                for url in urls:
+                    self.assertEqual(self.client.post(url).status_code, 403)
+        self.chief.refresh_from_db()
+        self.assertTrue(self.chief.is_active)
+
+    def test_con_la_facultad_desactivada_el_admin_de_facultad_pierde_la_accion(self):
+        self.faculty.is_active = False
+        self.faculty.save()
+
+        response = self.client.post(f'{PROGRAM_ADMINS_URL}{self.chief.pk}/deactivate/')
+
+        self.assertEqual(response.status_code, 403)
+        self.chief.refresh_from_db()
+        self.assertTrue(self.chief.is_active)

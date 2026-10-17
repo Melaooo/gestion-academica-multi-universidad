@@ -431,3 +431,35 @@ def program_admin_detail(request, pk):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return Response(ProgramAdminAccountSerializer(assignment).data)
+
+
+@api_view(['POST'])
+@permission_classes([CanManagePrograms])
+def deactivate_program_admin(request, pk):
+    """
+    Desactiva la cuenta de un Admin de Carrera visible para quien pide (E1-24): no puede
+    volver a entrar, ni sigue con la sesión que tuviera abierta. No borra nada: su
+    asignación y la carrera se conservan, y la cuenta aparece desactivada en la lista.
+    Repetirlo no cambia nada.
+
+    Es la cuenta la que se desactiva, así que también pierde cualquier otro rol que tenga.
+    """
+    return _set_program_admin_active(request, pk, False)
+
+
+@api_view(['POST'])
+@permission_classes([CanManagePrograms])
+def activate_program_admin(request, pk):
+    """Reactiva la cuenta de un Admin de Carrera desactivado."""
+    return _set_program_admin_active(request, pk, True)
+
+
+def _set_program_admin_active(request, pk, is_active):
+    assignment = _get_or_404(_visible_program_admins(request), PROGRAM_ADMIN_NOT_FOUND, user_id=pk)
+    # Una universidad desactivada no admite reactivar cuentas, pero sí quitar acceso.
+    if is_active and not assignment.program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    user = assignment.user
+    user.is_active = is_active
+    user.save(update_fields=['is_active'])
+    return Response(ProgramAdminAccountSerializer(assignment).data)

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -25,6 +25,7 @@ function renderSection() {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("ProgramAdminsSection (E1-22)", () => {
@@ -56,5 +57,54 @@ describe("ProgramAdminsSection (E1-22)", () => {
     renderSection();
 
     expect(await screen.findByText("No se pudieron cargar los administradores de carrera.")).toBeTruthy();
+  });
+
+  it("desactiva la cuenta tras confirmar y actualiza su fila (E1-24)", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    apiFetch.mockResolvedValueOnce([ADMIN]).mockResolvedValueOnce({ ...ADMIN, is_active: false });
+
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar" }));
+
+    expect(await screen.findByRole("button", { name: "Reactivar" })).toBeTruthy();
+    expect(screen.getByText("Desactivada")).toBeTruthy();
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/organization/program-admins/5/deactivate/", { method: "POST" });
+  });
+
+  it("no desactiva si no se confirma (E1-24)", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => false));
+    apiFetch.mockResolvedValueOnce([ADMIN]);
+
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar" }));
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Activa")).toBeTruthy();
+  });
+
+  it("reactiva la cuenta sin pedir confirmación (E1-24)", async () => {
+    const confirm = vi.fn();
+    vi.stubGlobal("confirm", confirm);
+    apiFetch.mockResolvedValueOnce([{ ...ADMIN, is_active: false }]).mockResolvedValueOnce(ADMIN);
+
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Reactivar" }));
+
+    await waitFor(() => expect(screen.getByText("Activa")).toBeTruthy());
+    expect(confirm).not.toHaveBeenCalled();
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/organization/program-admins/5/activate/", { method: "POST" });
+  });
+
+  it("muestra el detalle de la API si la acción falla (E1-24)", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    apiFetch
+      .mockResolvedValueOnce([ADMIN])
+      .mockRejectedValueOnce(Object.assign(new Error("409"), { status: 409, data: { detail: "La universidad está desactivada." } }));
+
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar" }));
+
+    expect(await screen.findByText("La universidad está desactivada.")).toBeTruthy();
+    expect(screen.getByText("Activa")).toBeTruthy();
   });
 });

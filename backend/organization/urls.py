@@ -16,5 +16,7 @@ urlpatterns = [
     path('programs/<int:pk>/admins/', views.program_admins),
     path('program-admins/', views.program_admin_list),
     path('program-admins/<int:pk>/', views.program_admin_detail),
+    path('program-admins/<int:pk>/deactivate/', views.deactivate_program_admin),
+    path('program-admins/<int:pk>/activate/', views.activate_program_admin),
     path('my-program/', views.my_program),
 ]
