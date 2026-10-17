@@ -53,7 +53,7 @@ export default function NewUniversityUserPage() {
   return (
     <form onSubmit={handleSubmit}>
       <p>
-        <Link to="/inicio">Volver al inicio</Link>
+        <Link to="/usuarios">Volver a los usuarios</Link>
       </p>
       <h2>Registrar usuario de {university.name}</h2>
       {registered && <p role="status">Se registró a {registered.full_name}.</p>}

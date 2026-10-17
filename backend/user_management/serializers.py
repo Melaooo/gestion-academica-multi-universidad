@@ -1,16 +1,18 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from accounts.models import User
+
 from .models import UNIVERSITY_USER_ROLES
-from .services import register_university_user
+from .services import register_university_user, update_university_user
 
 
 class UniversityUserSerializer(serializers.Serializer):
     """
-    Usuario de una universidad: profesor, alumno, ayudante o corrector (E1-25).
+    Usuario de una universidad: profesor, alumno, ayudante o corrector (E1-25 y E1-27).
 
-    La contraseña inicial solo se recibe. Al crear, necesita la universidad en el
-    contexto: `context={'university': ...}`.
+    La contraseña inicial solo se recibe al registrar: no se cambia al editar. Al
+    crear, necesita la universidad en el contexto: `context={'university': ...}`.
     """
 
     id = serializers.IntegerField(read_only=True)
@@ -40,7 +42,7 @@ class UniversityUserSerializer(serializers.Serializer):
             'nationality': profile.nationality,
             'rut': profile.rut,
             'address': profile.address,
-            'roles': sorted(user.role_assignments.values_list('role', flat=True)),
+            'roles': sorted(assignment.role for assignment in user.role_assignments.all()),
             'is_active': user.is_active,
         }
 
@@ -49,3 +51,11 @@ class UniversityUserSerializer(serializers.Serializer):
             return register_university_user(self.context['university'], **validated_data)
         except DjangoValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
+
+    def update(self, user, validated_data):
+        try:
+            update_university_user(user, validated_data)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.message_dict) from error
+        # Los roles pueden haber cambiado: se vuelve a leer al usuario, sin lo ya cargado.
+        return User.objects.select_related('profile').get(pk=user.pk)
