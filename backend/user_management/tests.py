@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -7,6 +10,7 @@ from accounts.models import Role, RoleAssignment, User
 from institutions.models import University
 
 from .models import RUT_TAKEN, UserProfile, normalize_rut, rut_check_digit
+from .services import register_university_user
 
 USERS_URL = '/api/users/'
 LOGIN_URL = '/api/accounts/login/'
@@ -358,3 +362,46 @@ class AtomicityTests(UserApiTestCase):
         self.assertFalse(User.objects.filter(email='ana.rojas@prueba.cl').exists())
         self.assertFalse(RoleAssignment.objects.filter(user__email='ana.rojas@prueba.cl').exists())
         self.assertFalse(UserProfile.objects.exists())
+
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+DEMO_FIXTURES = [
+    BACKEND_DIR / 'institutions' / 'fixtures' / 'demo.json',
+    BACKEND_DIR / 'accounts' / 'fixtures' / 'demo.json',
+    BACKEND_DIR / 'user_management' / 'fixtures' / 'demo.json',
+]
+
+
+class DemoFixtureTests(TestCase):
+    def load(self):
+        call_command('loaddata', *DEMO_FIXTURES, verbosity=0)
+
+    def test_carga_un_profesor_y_un_alumno_de_la_universidad_de_prueba(self):
+        self.load()
+
+        self.assertEqual(
+            set(UserProfile.objects.filter(university__domain='prueba.cl').values_list('user__email', flat=True)),
+            {'profesor@prueba.cl', 'alumno@prueba.cl'},
+        )
+        self.assertTrue(User.objects.get(email='profesor@prueba.cl').has_role(Role.PROFESSOR))
+        self.assertTrue(User.objects.get(email='alumno@prueba.cl').has_role(Role.STUDENT))
+
+    def test_se_puede_cargar_mas_de_una_vez(self):
+        self.load()
+        self.load()
+
+        self.assertEqual(UserProfile.objects.count(), 2)
+        self.assertEqual(User.objects.filter(email__in=['profesor@prueba.cl', 'alumno@prueba.cl']).count(), 2)
+
+
+class RegisterServiceTests(TestCase):
+    def test_sin_roles_lanza_un_error_de_validacion(self):
+        prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+
+        with self.assertRaises(ValidationError) as caught:
+            register_university_user(
+                prueba, 'ana@prueba.cl', PASSWORD, [], 'Ana', 'Chilena', make_rut(12345678), 'Calle 1'
+            )
+
+        self.assertIn('roles', caught.exception.message_dict)
+        self.assertFalse(User.objects.filter(email='ana@prueba.cl').exists())

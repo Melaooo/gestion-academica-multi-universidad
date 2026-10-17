@@ -50,6 +50,10 @@ def register_university_user(university, email, password, roles, full_name, nati
     except ValidationError as error:
         errors.update(error.message_dict)
 
+    if not roles:
+        # Sin roles no hay con qué crear la cuenta.
+        raise ValidationError(errors)
+
     # Los errores de la cuenta (correo y contraseña) se informan junto con los demás.
     with transaction.atomic():
         try:

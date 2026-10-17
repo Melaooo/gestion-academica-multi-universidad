@@ -32,6 +32,11 @@ def normalize_rut(value):
     return f'{int(body)}-{check_digit}'
 
 
+class UserProfileManager(models.Manager):
+    def get_by_natural_key(self, email):
+        return self.get(user__email=email)
+
+
 class UserProfile(models.Model):
     """
     Datos personales de un usuario de universidad (E1-25).
@@ -58,6 +63,8 @@ class UserProfile(models.Model):
     nationality = models.CharField('nacionalidad', max_length=100)
     rut = models.CharField('RUT', max_length=12)
     address = models.CharField('dirección', max_length=255)
+
+    objects = UserProfileManager()
 
     class Meta:
         verbose_name = 'perfil de usuario'
@@ -86,3 +93,9 @@ class UserProfile(models.Model):
     def save(self, **kwargs):
         self.university_id = self.user.university_id
         super().save(**kwargs)
+
+    # Permite que los fixtures, como demo.json, se carguen más de una vez.
+    def natural_key(self):
+        return self.user.natural_key()
+
+    natural_key.dependencies = ['accounts.user']
