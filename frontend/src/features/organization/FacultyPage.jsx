@@ -4,6 +4,7 @@ import { Link, useLocation, useOutletContext, useParams } from "react-router-dom
 import { apiFetch } from "../../api/client";
 import { isSuperadmin } from "../platform/session";
 import OrgTopbar from "./OrgTopbar";
+import ProgramAdminsSection from "./ProgramAdminsSection";
 import ProgramsSection from "./ProgramsSection";
 import "./organization.css";
 
@@ -46,6 +47,7 @@ export default function FacultyPage() {
               </div>
             )}
             <ProgramsSection facultyId={id} facultyName={faculty.name} facultyIsActive={faculty.is_active} />
+            <ProgramAdminsSection facultyId={id} />
           </>
         )}
       </div>

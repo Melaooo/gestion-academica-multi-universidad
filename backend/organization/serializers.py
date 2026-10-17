@@ -87,7 +87,7 @@ class ProgramSerializer(serializers.ModelSerializer):
         read_only_fields = ['is_active']
 
     def get_faculty(self, program):
-        return {'id': program.faculty_id, 'name': program.faculty.name}
+        return {'id': program.faculty_id, 'name': program.faculty.name, 'is_active': program.faculty.is_active}
 
     def validate_name(self, value):
         faculty = self.context['faculty']
@@ -101,3 +101,48 @@ class ProgramSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data['faculty'] = self.context['faculty']
         return super().create(validated_data)
+
+
+class ProgramAdminSerializer(UniversityAdminSerializer):
+    """
+    Admin de Carrera (E1-21). La contraseña inicial solo se recibe.
+
+    Hereda de UniversityAdminSerializer solo los campos (correo y contraseña) y la
+    forma de validarlos; la cuenta que crea lleva el rol Admin de Carrera y la
+    carrera. Al crear, necesita la carrera en el contexto: `context={'program': ...}`.
+    La universidad es la de su facultad.
+    """
+
+    def create(self, validated_data):
+        program = self.context['program']
+        try:
+            return create_account(
+                validated_data['email'],
+                program.faculty.university,
+                Role.PROGRAM_ADMIN,
+                validated_data['password'],
+                program=program,
+            )
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.message_dict) from error
+
+
+class ProgramAdminAccountSerializer(serializers.Serializer):
+    """
+    Admin de Carrera tal como se consulta (E1-22): la cuenta, su estado y la carrera
+    a la que está asociado. Se serializa a partir de su asignación de rol.
+    """
+
+    def to_representation(self, assignment):
+        user, program = assignment.user, assignment.program
+        return {
+            'id': user.pk,
+            'email': user.email,
+            'is_active': user.is_active,
+            'program': {
+                'id': program.pk,
+                'name': program.name,
+                'is_active': program.is_active,
+                'faculty': {'id': program.faculty_id, 'name': program.faculty.name},
+            },
+        }

@@ -38,6 +38,9 @@ def session_data(user):
     # Solo el Admin de Facultad tiene facultad (E1-20).
     faculty_role = user.role_assignments.select_related('faculty').filter(faculty__isnull=False).first()
     faculty = faculty_role and faculty_role.faculty
+    # Solo el Admin de Carrera tiene carrera (E1-21).
+    program_role = user.role_assignments.select_related('program').filter(program__isnull=False).first()
+    program = program_role and program_role.program
     return {
         'authenticated': True,
         'user': {
@@ -52,6 +55,7 @@ def session_data(user):
                 'uses_support_roles': university.uses_support_roles,
             },
             'faculty': faculty and {'id': faculty.pk, 'name': faculty.name},
+            'program': program and {'id': program.pk, 'name': program.name, 'faculty_id': program.faculty_id},
         },
     }
 

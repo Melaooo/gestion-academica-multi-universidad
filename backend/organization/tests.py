@@ -1,8 +1,9 @@
 from unittest import mock
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from accounts.models import Role, RoleAssignment, User
@@ -12,6 +13,8 @@ from .models import Faculty, Program
 
 FACULTIES_URL = '/api/organization/faculties/'
 MY_FACULTY_URL = '/api/organization/my-faculty/'
+MY_PROGRAM_URL = '/api/organization/my-program/'
+PROGRAM_ADMINS_URL = '/api/organization/program-admins/'
 PROGRAMS_URL = '/api/organization/programs/'
 SESSION_URL = '/api/accounts/session/'
 PASSWORD = 'clave-segura-123'
@@ -1225,7 +1228,7 @@ class ProgramDetailTests(ProgramApiTestCase):
                 'id': self.program.pk,
                 'name': 'Ingeniería Civil',
                 'is_active': True,
-                'faculty': {'id': self.faculty.pk, 'name': 'Facultad de Ingeniería'},
+                'faculty': {'id': self.faculty.pk, 'name': 'Facultad de Ingeniería', 'is_active': True},
             },
         )
 
@@ -1435,3 +1438,399 @@ class DeleteProgramTests(ProgramApiTestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json(), {'detail': 'La carrera tiene datos asociados; no se puede eliminar.'})
+
+
+class ProgramAdminApiTestCase(ProgramApiTestCase):
+    """Base de E1-21 a E1-24: una carrera de la facultad de prueba, con su Admin de Facultad logueado."""
+
+    def setUp(self):
+        super().setUp()
+        self.program = Program.objects.create(name='Ingeniería Civil', faculty=self.faculty)
+        self.other_program = Program.objects.create(name='Derecho', faculty=self.other_faculty)
+        self.sibling_faculty = Faculty.objects.create(name='Facultad de Medicina', university=self.prueba)
+        self.sibling_program = Program.objects.create(name='Medicina', faculty=self.sibling_faculty)
+
+    def register(self, program=None, email='Jefe@Prueba.cl', password=PASSWORD):
+        return self.client.post(
+            program_url(program or self.program, 'admins/'),
+            {'email': email, 'password': password},
+            format='json',
+        )
+
+    def add_program_admin(self, program, name='jefe'):
+        university = program.faculty.university
+        user = User.objects.create_user(f'{name}@{university.domain}', PASSWORD, university=university)
+        RoleAssignment.objects.create(user=user, role=Role.PROGRAM_ADMIN, program=program)
+        return user
+
+
+class RegisterProgramAdminTests(ProgramAdminApiTestCase):
+    """E1-21 · Registrar Admin de Carrera."""
+
+    # Criterio 1: el Admin de Facultad puede registrar un Admin de Carrera para una carrera de su facultad.
+    def test_registra_un_admin_de_carrera_para_una_carrera_de_su_facultad(self):
+        response = self.register()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(set(response.json()), {'id', 'email', 'is_active'})
+        self.assertEqual(response.json()['email'], 'jefe@prueba.cl')
+        self.assertTrue(response.json()['is_active'])
+        self.assertTrue(User.objects.get(email='jefe@prueba.cl').has_role(Role.PROGRAM_ADMIN))
+
+    def test_la_respuesta_no_incluye_la_contrasena(self):
+        response = self.register()
+
+        self.assertNotIn('password', response.json())
+        self.assertNotIn(PASSWORD, response.content.decode())
+
+    # Criterio 2: la cuenta queda asociada a la carrera seleccionada.
+    def test_la_cuenta_queda_asociada_a_la_carrera_y_a_su_universidad(self):
+        self.register()
+
+        user = User.objects.get(email='jefe@prueba.cl')
+        assignment = user.role_assignments.get()
+        self.assertEqual(assignment.role, Role.PROGRAM_ADMIN)
+        self.assertEqual(assignment.program, self.program)
+        self.assertIsNone(assignment.faculty)
+        self.assertEqual(user.university, self.prueba)
+
+    def test_el_admin_de_carrera_inicia_sesion_y_su_sesion_trae_su_carrera(self):
+        self.register()
+        client = APIClient()
+
+        login = client.post('/api/accounts/login/', {'email': 'jefe@prueba.cl', 'password': PASSWORD}, format='json')
+        session = client.get(SESSION_URL).json()
+
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(session['user']['roles'], ['program_admin'])
+        self.assertEqual(
+            session['user']['program'],
+            {'id': self.program.pk, 'name': 'Ingeniería Civil', 'faculty_id': self.faculty.pk},
+        )
+
+    def test_el_admin_de_universidad_y_el_superadmin_tambien_registran(self):
+        for index, user in enumerate([self.admin, self.add_superadmin()]):
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.register(email=f'jefe{index}@prueba.cl').status_code, 201)
+
+    def test_rechaza_un_correo_que_no_es_del_dominio_de_la_universidad(self):
+        response = self.register(email='jefe@otra.cl')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('email', response.json())
+
+    def test_rechaza_un_correo_repetido(self):
+        self.register()
+
+        response = self.register()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('email', response.json())
+
+    def test_rechaza_una_contrasena_debil(self):
+        response = self.register(password='1234')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('password', response.json())
+        self.assertFalse(User.objects.filter(email='jefe@prueba.cl').exists())
+
+    def test_exige_correo_y_contrasena(self):
+        response = self.client.post(program_url(self.program, 'admins/'), {}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'email', 'password'})
+
+
+class RegisterProgramAdminScopeTests(ProgramAdminApiTestCase):
+    """Criterio 3: no se asigna un Admin de Carrera a una carrera de otra facultad."""
+
+    def test_el_admin_de_facultad_no_registra_en_una_carrera_de_otra_facultad_de_su_universidad(self):
+        response = self.register(program=self.sibling_program, email='jefe@prueba.cl')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La carrera no existe.'})
+        self.assertFalse(User.objects.filter(email='jefe@prueba.cl').exists())
+
+    def test_no_registra_en_una_carrera_de_otra_universidad(self):
+        response = self.register(program=self.other_program, email='jefe@otra.cl')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(RoleAssignment.objects.filter(role=Role.PROGRAM_ADMIN).exists())
+
+    def test_el_admin_de_universidad_de_otra_universidad_no_registra_en_esta_carrera(self):
+        self.client.force_login(self.add_user(self.otra, name='admin'))
+
+        self.assertEqual(self.register().status_code, 404)
+
+    def test_el_admin_de_universidad_registra_en_cualquier_facultad_de_su_universidad(self):
+        self.client.force_login(self.admin)
+
+        self.assertEqual(self.register(program=self.sibling_program).status_code, 201)
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+
+        self.assertIn(self.register().status_code, (401, 403))
+        self.assertFalse(RoleAssignment.objects.filter(role=Role.PROGRAM_ADMIN).exists())
+
+    def test_rechaza_a_los_demas_roles(self):
+        for role in [Role.PROFESSOR, Role.STUDENT, Role.TEACHING_ASSISTANT, Role.GRADER]:
+            with self.subTest(role=role):
+                self.client.force_login(self.add_user(self.prueba, name=role, role=role))
+
+                self.assertEqual(self.register(email=f'x-{role}@prueba.cl').status_code, 403)
+
+    def test_un_admin_de_carrera_no_registra_otros_admins(self):
+        self.client.force_login(self.add_program_admin(self.program))
+
+        response = self.register(email='otro@prueba.cl')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(email='otro@prueba.cl').exists())
+
+
+class RegisterProgramAdminStateTests(ProgramAdminApiTestCase):
+    def test_una_carrera_desactivada_no_admite_nuevas_cuentas(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.register()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La carrera está desactivada.'})
+        self.assertFalse(User.objects.filter(email='jefe@prueba.cl').exists())
+
+    def test_una_facultad_desactivada_no_admite_nuevas_cuentas(self):
+        self.faculty.is_active = False
+        self.faculty.save()
+        self.client.force_login(self.admin)
+
+        response = self.register()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La facultad está desactivada.'})
+
+    def test_una_universidad_desactivada_no_admite_nuevas_cuentas(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+        self.client.force_login(self.add_superadmin())
+
+        response = self.register()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+
+
+class ProgramAdminAccessTests(ProgramAdminApiTestCase):
+    """Criterio 4: el Admin de Carrera accede a las funciones de su carrera, y solo a ellas."""
+
+    def setUp(self):
+        super().setUp()
+        self.chief = self.add_program_admin(self.program)
+        self.client.force_login(self.chief)
+
+    def test_ve_su_carrera(self):
+        response = self.client.get(MY_PROGRAM_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], self.program.pk)
+        self.assertEqual(response.json()['name'], 'Ingeniería Civil')
+        self.assertEqual(
+            response.json()['faculty'],
+            {'id': self.faculty.pk, 'name': 'Facultad de Ingeniería', 'is_active': True},
+        )
+
+    def test_no_accede_a_la_administracion_de_facultades_ni_de_carreras(self):
+        for url in [FACULTIES_URL, PROGRAMS_URL, program_url(self.program), faculty_url(self.faculty)]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_quien_no_es_admin_de_carrera_no_tiene_mi_carrera(self):
+        for user in [self.dean, self.admin, self.add_superadmin()]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.client.get(MY_PROGRAM_URL).status_code, 403)
+
+    def test_sin_sesion_no_tiene_mi_carrera(self):
+        self.client.logout()
+
+        self.assertEqual(self.client.get(MY_PROGRAM_URL).status_code, 403)
+
+    def test_con_la_carrera_desactivada_pierde_el_acceso(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.client.get(MY_PROGRAM_URL)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {'detail': 'Tu carrera está desactivada.'})
+
+    def test_con_la_facultad_desactivada_pierde_el_acceso(self):
+        self.faculty.is_active = False
+        self.faculty.save()
+
+        response = self.client.get(MY_PROGRAM_URL)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {'detail': 'Tu facultad está desactivada.'})
+
+    def test_otro_rol_de_la_misma_cuenta_no_se_pierde_con_la_carrera_desactivada(self):
+        RoleAssignment.objects.create(user=self.chief, role=Role.PROFESSOR)
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.client.get(SESSION_URL)
+
+        self.assertTrue(response.json()['authenticated'])
+        self.assertIn('professor', response.json()['user']['roles'])
+
+
+class ListProgramAdminsTests(ProgramAdminApiTestCase):
+    """E1-22 · Consultar Admins de Carrera."""
+
+    def setUp(self):
+        super().setUp()
+        self.second_program = Program.objects.create(name='Arquitectura', faculty=self.faculty)
+        self.civil_chief = self.add_program_admin(self.program, name='civil')
+        self.arq_chief = self.add_program_admin(self.second_program, name='arq')
+        self.sibling_chief = self.add_program_admin(self.sibling_program, name='medico')
+        self.other_chief = self.add_program_admin(self.other_program, name='abogado')
+
+    def emails(self, **params):
+        response = self.client.get(PROGRAM_ADMINS_URL, params)
+        self.assertEqual(response.status_code, 200)
+        return [admin['email'] for admin in response.json()]
+
+    # Criterio 1: el Admin de Facultad consulta los Admins de Carrera de las carreras de su facultad.
+    def test_lista_los_admins_de_carrera_de_su_facultad(self):
+        self.assertEqual(set(self.emails()), {'civil@prueba.cl', 'arq@prueba.cl'})
+
+    # Criterio 2: muestra a qué carrera está asociado cada administrador.
+    def test_muestra_la_carrera_de_cada_administrador(self):
+        response = self.client.get(PROGRAM_ADMINS_URL)
+
+        self.assertEqual(
+            response.json(),
+            [
+                {
+                    'id': self.arq_chief.pk,
+                    'email': 'arq@prueba.cl',
+                    'is_active': True,
+                    'program': {
+                        'id': self.second_program.pk,
+                        'name': 'Arquitectura',
+                        'is_active': True,
+                        'faculty': {'id': self.faculty.pk, 'name': 'Facultad de Ingeniería'},
+                    },
+                },
+                {
+                    'id': self.civil_chief.pk,
+                    'email': 'civil@prueba.cl',
+                    'is_active': True,
+                    'program': {
+                        'id': self.program.pk,
+                        'name': 'Ingeniería Civil',
+                        'is_active': True,
+                        'faculty': {'id': self.faculty.pk, 'name': 'Facultad de Ingeniería'},
+                    },
+                },
+            ],
+        )
+
+    def test_no_incluye_la_contrasena(self):
+        self.assertNotIn(PASSWORD, self.client.get(PROGRAM_ADMINS_URL).content.decode())
+
+    # Criterio 3: no se muestran administradores de carreras de otras facultades.
+    def test_no_muestra_administradores_de_otras_facultades_ni_universidades(self):
+        emails = self.emails()
+
+        self.assertNotIn('medico@prueba.cl', emails)
+        self.assertNotIn('abogado@otra.cl', emails)
+
+    def test_el_admin_de_otra_facultad_ve_solo_los_suyos(self):
+        self.client.force_login(self.add_faculty_admin(self.sibling_faculty, name='decano-medicina'))
+
+        self.assertEqual(self.emails(), ['medico@prueba.cl'])
+
+    def test_el_admin_de_universidad_ve_los_de_toda_su_universidad(self):
+        self.client.force_login(self.admin)
+
+        self.assertEqual(set(self.emails()), {'civil@prueba.cl', 'arq@prueba.cl', 'medico@prueba.cl'})
+
+    def test_el_superadmin_ve_los_de_todas_las_universidades(self):
+        self.client.force_login(self.add_superadmin())
+
+        self.assertEqual(len(self.emails()), 4)
+
+    # Criterio 4: se muestra el estado vigente de cada cuenta administrativa.
+    def test_muestra_el_estado_de_la_cuenta(self):
+        self.civil_chief.is_active = False
+        self.civil_chief.save()
+
+        shown = {admin['email']: admin['is_active'] for admin in self.client.get(PROGRAM_ADMINS_URL).json()}
+
+        self.assertEqual(shown, {'civil@prueba.cl': False, 'arq@prueba.cl': True})
+
+    def test_incluye_a_los_administradores_de_una_carrera_desactivada_con_su_estado(self):
+        self.program.is_active = False
+        self.program.save()
+
+        civil = next(a for a in self.client.get(PROGRAM_ADMINS_URL).json() if a['email'] == 'civil@prueba.cl')
+
+        self.assertFalse(civil['program']['is_active'])
+
+    def test_filtra_por_carrera(self):
+        self.assertEqual(self.emails(program=self.second_program.pk), ['arq@prueba.cl'])
+
+    def test_filtra_por_facultad(self):
+        self.client.force_login(self.admin)
+
+        self.assertEqual(self.emails(faculty=self.sibling_faculty.pk), ['medico@prueba.cl'])
+
+    def test_el_filtro_no_amplia_el_alcance(self):
+        self.assertEqual(self.emails(program=self.sibling_program.pk), [])
+
+    def test_rechaza_un_filtro_que_no_es_un_numero(self):
+        for param in ['program', 'faculty']:
+            with self.subTest(param=param):
+                response = self.client.get(PROGRAM_ADMINS_URL, {param: 'x'})
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {param: ['Debe ser un número entero.']})
+
+    def test_sin_administradores_responde_una_lista_vacia(self):
+        RoleAssignment.objects.filter(role=Role.PROGRAM_ADMIN).delete()
+
+        self.assertEqual(self.client.get(PROGRAM_ADMINS_URL).json(), [])
+
+    def test_no_hace_una_consulta_por_administrador(self):
+        with CaptureQueriesContext(connection) as before:
+            self.client.get(PROGRAM_ADMINS_URL)
+        for index in range(5):
+            self.add_program_admin(self.program, name=f'extra{index}')
+
+        with CaptureQueriesContext(connection) as after:
+            self.client.get(PROGRAM_ADMINS_URL)
+
+        self.assertEqual(len(after), len(before))
+
+    def test_rechaza_a_quien_no_administra_carreras(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(PROGRAM_ADMINS_URL).status_code, 403)
+        for user in [self.civil_chief, self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR)]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.client.get(PROGRAM_ADMINS_URL).status_code, 403)
+
+    def test_con_la_facultad_desactivada_el_admin_de_facultad_pierde_la_consulta(self):
+        self.faculty.is_active = False
+        self.faculty.save()
+
+        response = self.client.get(PROGRAM_ADMINS_URL)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {'detail': 'Tu facultad está desactivada.'})

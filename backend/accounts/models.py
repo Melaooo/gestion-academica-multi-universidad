@@ -135,6 +135,7 @@ class RoleAssignmentManager(models.Manager):
 UNIVERSITY_ROLES = {
     Role.UNIVERSITY_ADMIN,
     Role.FACULTY_ADMIN,
+    Role.PROGRAM_ADMIN,
     Role.PROFESSOR,
     Role.STUDENT,
     Role.TEACHING_ASSISTANT,
@@ -148,8 +149,9 @@ class RoleAssignment(models.Model):
 
     El SuperAdmin no tiene universidad y los roles de universidad exigen una; la
     universidad del rol es la del usuario. El Admin de Facultad (E1-20) tiene
-    además la facultad que administra, que debe ser de su universidad; ningún
-    otro rol lleva facultad. Admin de Carrera se habilita cuando exista Program.
+    además la facultad que administra, y el Admin de Carrera (E1-21) la carrera;
+    una y otra deben ser de su universidad, y ningún otro rol lleva facultad ni
+    carrera.
     Las reglas están en clean(), y save() siempre las revisa.
     """
 
@@ -169,6 +171,15 @@ class RoleAssignment(models.Model):
         related_name='role_assignments',
         verbose_name='facultad',
     )
+    # Solo para el Admin de Carrera: la carrera que administra.
+    program = models.ForeignKey(
+        'organization.Program',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='role_assignments',
+        verbose_name='carrera',
+    )
 
     objects = RoleAssignmentManager()
 
@@ -184,6 +195,14 @@ class RoleAssignment(models.Model):
                     | (~models.Q(role=Role.FACULTY_ADMIN) & models.Q(faculty__isnull=True))
                 ),
                 name='accounts_roleassignment_facultad_solo_admin_de_facultad',
+            ),
+            # Solo el Admin de Carrera lleva carrera, y siempre la lleva.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(role=Role.PROGRAM_ADMIN, program__isnull=False)
+                    | (~models.Q(role=Role.PROGRAM_ADMIN) & models.Q(program__isnull=True))
+                ),
+                name='accounts_roleassignment_carrera_solo_admin_de_carrera',
             ),
         ]
 
@@ -209,7 +228,12 @@ class RoleAssignment(models.Model):
         elif self.faculty_id is not None:
             raise ValidationError({'faculty': 'Solo el Admin de Facultad tiene una facultad.'})
         if self.role == Role.PROGRAM_ADMIN:
-            raise ValidationError({'role': 'Todavía no se puede asignar: necesita una carrera.'})
+            if self.program_id is None:
+                raise ValidationError({'program': 'El Admin de Carrera necesita una carrera.'})
+            if self.program.faculty.university_id != user.university_id:
+                raise ValidationError({'program': 'La carrera debe ser de la universidad del usuario.'})
+        elif self.program_id is not None:
+            raise ValidationError({'program': 'Solo el Admin de Carrera tiene una carrera.'})
 
     def save(self, **kwargs):
         self.full_clean()

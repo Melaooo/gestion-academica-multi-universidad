@@ -35,7 +35,7 @@ describe("ProgramPage (E1-17)", () => {
       id: 3,
       name: "Ingeniería Civil",
       is_active: true,
-      faculty: { id: 7, name: "Facultad de Ingeniería" },
+      faculty: { id: 7, name: "Facultad de Ingeniería", is_active: true },
     });
 
     renderPage(["university_admin"]);
@@ -50,7 +50,7 @@ describe("ProgramPage (E1-17)", () => {
       id: 3,
       name: "Ingeniería Civil",
       is_active: true,
-      faculty: { id: 7, name: "Facultad de Ingeniería" },
+      faculty: { id: 7, name: "Facultad de Ingeniería", is_active: true },
     });
 
     renderPage(["faculty_admin"]);
@@ -58,6 +58,33 @@ describe("ProgramPage (E1-17)", () => {
     expect(await screen.findByRole("heading", { name: "Ingeniería Civil" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Mi facultad" }).getAttribute("href")).toBe("/mi-facultad");
     expect(screen.queryByText("Facultad de Ingeniería")).toBeNull();
+  });
+
+  it("ofrece registrar un administrador solo si la carrera y su facultad están activas", async () => {
+    apiFetch.mockResolvedValueOnce({
+      id: 3,
+      name: "Ingeniería Civil",
+      is_active: true,
+      faculty: { id: 7, name: "Facultad de Ingeniería", is_active: true },
+    });
+
+    renderPage(["faculty_admin"]);
+
+    expect(await screen.findByRole("link", { name: "Registrar administrador" })).toBeTruthy();
+  });
+
+  it("oculta el registro de administradores si la facultad está desactivada", async () => {
+    apiFetch.mockResolvedValueOnce({
+      id: 3,
+      name: "Ingeniería Civil",
+      is_active: true,
+      faculty: { id: 7, name: "Facultad de Ingeniería", is_active: false },
+    });
+
+    renderPage(["university_admin"]);
+
+    expect(await screen.findByRole("heading", { name: "Ingeniería Civil" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Registrar administrador" })).toBeNull();
   });
 
   it("informa si la carrera no existe", async () => {

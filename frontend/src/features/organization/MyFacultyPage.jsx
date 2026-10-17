@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import OrgTopbar from "./OrgTopbar";
+import ProgramAdminsSection from "./ProgramAdminsSection";
 import ProgramsSection from "./ProgramsSection";
 import "./organization.css";
 
@@ -29,7 +30,10 @@ export default function MyFacultyPage() {
         {location.state?.message && <p role="status">{location.state.message}</p>}
         {!faculty && !error && <p className="org-empty">Cargando…</p>}
         {faculty && (
-          <ProgramsSection facultyId={faculty.id} facultyName={faculty.name} facultyIsActive={faculty.is_active} />
+          <>
+            <ProgramsSection facultyId={faculty.id} facultyName={faculty.name} facultyIsActive={faculty.is_active} />
+            <ProgramAdminsSection facultyId={faculty.id} />
+          </>
         )}
       </div>
     </section>

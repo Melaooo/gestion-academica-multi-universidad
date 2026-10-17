@@ -34,12 +34,14 @@ describe("MyFacultyPage (E1-20)", () => {
   it("muestra la facultad del Admin de Facultad", async () => {
     apiFetch.mockResolvedValueOnce({ id: 7, name: "Facultad de Ingeniería", is_active: true });
     apiFetch.mockResolvedValueOnce([]);
+    apiFetch.mockResolvedValueOnce([]);
 
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Facultad de Ingeniería" })).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith("/api/organization/my-faculty/");
     expect(apiFetch).toHaveBeenCalledWith("/api/organization/programs/?faculty=7");
+    expect(apiFetch).toHaveBeenCalledWith("/api/organization/program-admins/?faculty=7");
   });
 
   it("informa si el usuario no administra ninguna facultad", async () => {

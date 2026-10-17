@@ -5,14 +5,20 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 
-from accounts.models import Role
+from accounts.models import Role, RoleAssignment
 from accounts.permissions import HasRole
 from accounts.scoping import filter_by_university
 from institutions.models import University
 
 from .models import ACTIVE_NAME_TAKEN, PROGRAM_ACTIVE_NAME_TAKEN, Faculty, Program
-from .permissions import CanManagePrograms, IsFacultyAdmin
-from .serializers import FacultyAdminSerializer, FacultySerializer, ProgramSerializer
+from .permissions import CanManagePrograms, IsFacultyAdmin, IsProgramAdmin
+from .serializers import (
+    FacultyAdminSerializer,
+    FacultySerializer,
+    ProgramAdminAccountSerializer,
+    ProgramAdminSerializer,
+    ProgramSerializer,
+)
 
 FACULTY_NOT_FOUND = 'La facultad no existe.'
 PROGRAM_NOT_FOUND = 'La carrera no existe.'
@@ -309,3 +315,76 @@ def activate_program(request, pk):
     program.is_active = True
     program.save(update_fields=['is_active'])
     return Response(ProgramSerializer(program).data)
+
+
+@api_view(['POST'])
+@permission_classes([CanManagePrograms])
+def program_admins(request, pk):
+    """
+    Registra un Admin de Carrera para una carrera visible para quien pide (E1-21): el
+    Admin de Facultad, las de su facultad; el Admin de Universidad, las de su universidad;
+    el SuperAdmin, cualquiera.
+
+    Una carrera fuera del alcance de quien pide responde lo mismo que una que no
+    existe, y una carrera (o su facultad) desactivada no admite nuevas cuentas.
+    """
+    program = _get_or_404(_visible_programs(request), PROGRAM_NOT_FOUND, pk=pk)
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = ProgramAdminSerializer(data=request.data, context={'program': program})
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsProgramAdmin])
+def my_program(request):
+    """
+    Muestra la carrera del Admin de Carrera (E1-21): la única a la que tiene acceso.
+
+    Sus funciones académicas se agregan sobre esta carrera en las tarjetas que las piden.
+    """
+    assignment = request.user.role_assignments.select_related('program__faculty__university').get(
+        role=Role.PROGRAM_ADMIN
+    )
+    return Response(ProgramSerializer(assignment.program).data)
+
+
+def _visible_program_admins(request):
+    """
+    Las asignaciones de Admin de Carrera que puede ver quien pide: las de las carreras
+    visibles para él (E1-22). Incluye las cuentas desactivadas, con su estado.
+    """
+    return (
+        RoleAssignment.objects.filter(role=Role.PROGRAM_ADMIN, program__in=_visible_programs(request))
+        .select_related('user', 'program__faculty')
+        .order_by('program__name', 'user__email')
+    )
+
+
+@api_view(['GET'])
+@permission_classes([CanManagePrograms])
+def program_admin_list(request):
+    """
+    Lista los Admins de Carrera de las carreras visibles para quien pide, con su
+    estado y su carrera (E1-22): el Admin de Facultad, los de su facultad; el
+    Admin de Universidad, los de su universidad; el SuperAdmin, todos.
+
+    Se puede filtrar con `?program=<id>` y `?faculty=<id>`; el filtro se aplica
+    sobre lo que ya es visible, así que no amplía el alcance de quien consulta.
+    """
+    admins = _visible_program_admins(request)
+    for param, field in (('program', 'program_id'), ('faculty', 'program__faculty_id')):
+        value = request.query_params.get(param)
+        if value:
+            try:
+                admins = admins.filter(**{field: int(value)})
+            except (TypeError, ValueError):
+                return Response({param: ['Debe ser un número entero.']}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(ProgramAdminAccountSerializer(admins, many=True).data)

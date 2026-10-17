@@ -58,3 +58,32 @@ class CanManagePrograms(BasePermission):
             self.message = 'Tu facultad está desactivada.'
             return False
         return True
+
+
+class IsProgramAdmin(BasePermission):
+    """
+    Permite el acceso solo a usuarios con sesión iniciada, el rol Admin de Carrera,
+    y cuya carrera y facultad estén activas (E1-21).
+
+    Igual que IsFacultyAdmin, no deja pasar al SuperAdmin: "mi carrera" es una vista
+    sin selector. Una carrera o facultad desactivada se revisa aquí, no en la
+    autenticación, para que una cuenta con otro rol además de Admin de Carrera no
+    pierda ese otro acceso.
+    """
+
+    message = 'No administras ninguna carrera.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        assignment = user.role_assignments.filter(role=Role.PROGRAM_ADMIN).select_related('program__faculty').first()
+        if assignment is None:
+            return False
+        if not assignment.program.faculty.is_active:
+            self.message = 'Tu facultad está desactivada.'
+            return False
+        if not assignment.program.is_active:
+            self.message = 'Tu carrera está desactivada.'
+            return False
+        return True

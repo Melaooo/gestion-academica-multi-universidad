@@ -19,7 +19,7 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
 from institutions.models import University
-from organization.models import Faculty
+from organization.models import Faculty, Program
 
 from .authentication import ActiveUniversitySessionAuthentication
 from .models import Role, RoleAssignment, User
@@ -155,9 +155,64 @@ class RoleAssignmentTests(TestCase):
         with self.assertRaises(ValidationError):
             RoleAssignment.objects.create(user=self.university_user, role=Role.SUPERADMIN)
 
-    def test_admin_de_carrera_todavia_no_se_asigna(self):
-        with self.assertRaises(ValidationError):
+    def make_program(self, university=None):
+        faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=university or self.university)
+        return Program.objects.create(name='Ingeniería Civil', faculty=faculty)
+
+    def test_admin_de_carrera_se_asigna_con_una_carrera_de_su_universidad(self):
+        program = self.make_program()
+
+        assignment = RoleAssignment.objects.create(
+            user=self.university_user, role=Role.PROGRAM_ADMIN, program=program
+        )
+
+        self.assertEqual(assignment.program, program)
+        self.assertTrue(self.university_user.has_role(Role.PROGRAM_ADMIN))
+
+    def test_admin_de_carrera_exige_carrera(self):
+        with self.assertRaises(ValidationError) as context:
             RoleAssignment.objects.create(user=self.university_user, role=Role.PROGRAM_ADMIN)
+
+        self.assertIn('program', context.exception.message_dict)
+        self.assertFalse(RoleAssignment.objects.exists())
+
+    def test_la_carrera_debe_ser_de_la_universidad_del_usuario(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        program = self.make_program(otra)
+
+        with self.assertRaises(ValidationError) as context:
+            RoleAssignment.objects.create(user=self.university_user, role=Role.PROGRAM_ADMIN, program=program)
+
+        self.assertIn('program', context.exception.message_dict)
+
+    def test_los_demas_roles_no_llevan_carrera(self):
+        program = self.make_program()
+
+        with self.assertRaises(ValidationError) as context:
+            RoleAssignment.objects.create(user=self.university_user, role=Role.PROFESSOR, program=program)
+
+        self.assertIn('program', context.exception.message_dict)
+
+    def test_la_base_de_datos_rechaza_un_admin_de_carrera_sin_carrera(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RoleAssignment.objects.bulk_create(
+                [RoleAssignment(user=self.university_user, role=Role.PROGRAM_ADMIN)]
+            )
+
+    def test_la_base_de_datos_rechaza_una_carrera_en_otro_rol(self):
+        program = self.make_program()
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RoleAssignment.objects.bulk_create(
+                [RoleAssignment(user=self.university_user, role=Role.PROFESSOR, program=program)]
+            )
+
+    def test_una_carrera_con_admin_no_se_puede_eliminar(self):
+        program = self.make_program()
+        RoleAssignment.objects.create(user=self.university_user, role=Role.PROGRAM_ADMIN, program=program)
+
+        with self.assertRaises(ProtectedError):
+            program.delete()
 
     def test_admin_de_facultad_se_asigna_con_una_facultad_de_su_universidad(self):
         faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=self.university)
@@ -466,6 +521,7 @@ class SessionTests(SessionApiTestCase):
                 'roles': ['superadmin'],
                 'university': None,
                 'faculty': None,
+                'program': None,
             },
         })
 
