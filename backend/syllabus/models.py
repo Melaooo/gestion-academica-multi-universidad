@@ -1,3 +1,188 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 
-# Create your models here.
+
+class ProposalStatus(models.TextChoices):
+    """Estados de una propuesta. La API los manda como código y el frontend muestra la etiqueta."""
+
+    DRAFT = 'draft', 'Borrador'
+    IN_REVIEW = 'in_review', 'En revisión'
+    APPROVED = 'approved', 'Aprobada'
+    REJECTED = 'rejected', 'Rechazada'
+    SUPERSEDED = 'superseded', 'Reemplazada'
+
+
+# Una propuesta abierta todavía no está aprobada: el profesor la edita o espera la revisión.
+OPEN_STATUSES = [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.REJECTED]
+
+
+class Proposal(models.Model):
+    """
+    Base de lo que aprueba el Admin de Carrera: la estructura de la sección y el
+    syllabus del curso siguen el mismo flujo.
+
+    Cada versión es una fila. La aprobada es la vigente y las reemplazadas son su
+    historial (E3-12). Al corregir una propuesta rechazada se reutiliza la misma
+    fila, y el motivo de rechazo se conserva hasta el siguiente rechazo.
+    """
+
+    status = models.CharField(
+        'estado',
+        max_length=16,
+        choices=ProposalStatus.choices,
+        default=ProposalStatus.DRAFT,
+    )
+    rejection_reason = models.TextField('motivo de rechazo', blank=True)
+    created_at = models.DateTimeField('fecha de creación', auto_now_add=True)
+    updated_at = models.DateTimeField('última modificación', auto_now=True)
+    submitted_at = models.DateTimeField('fecha de envío', null=True, blank=True)
+    # Quien la envió o la revisó no se puede borrar; su cuenta solo se desactiva.
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='enviada por',
+    )
+    reviewed_at = models.DateTimeField('fecha de revisión', null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='revisada por',
+    )
+
+    class Meta:
+        abstract = True
+
+
+class SectionStructure(Proposal):
+    """
+    Estructura de una sección: sus unidades y su cronograma (E3-04).
+
+    Pertenece a la sección y no al profesor: si cambia el profesor asignado, el
+    nuevo sigue con ella. Una sección tiene a lo más una propuesta abierta y una
+    versión vigente. No se puede borrar una sección que tenga estructuras.
+    """
+
+    section = models.ForeignKey(
+        'academics.Section',
+        on_delete=models.PROTECT,
+        related_name='structures',
+        verbose_name='sección',
+    )
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'section__academic_period__university'
+
+    class Meta:
+        verbose_name = 'estructura de sección'
+        verbose_name_plural = 'estructuras de sección'
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['section'],
+                condition=models.Q(status__in=OPEN_STATUSES),
+                name='syllabus_sectionstructure_una_abierta_por_seccion',
+                violation_error_message='La sección ya tiene una propuesta abierta.',
+            ),
+            models.UniqueConstraint(
+                fields=['section'],
+                condition=models.Q(status=ProposalStatus.APPROVED),
+                name='syllabus_sectionstructure_una_vigente_por_seccion',
+                violation_error_message='La sección ya tiene una versión vigente.',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status=ProposalStatus.REJECTED) | ~models.Q(rejection_reason=''),
+                name='syllabus_sectionstructure_rechazada_con_motivo',
+                violation_error_message='Una propuesta rechazada necesita un motivo.',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.section} · {self.get_status_display()}'
+
+
+class StructureUnit(models.Model):
+    """Unidad de una estructura. Su número la ordena y no se repite dentro de la estructura."""
+
+    structure = models.ForeignKey(
+        SectionStructure,
+        on_delete=models.CASCADE,
+        related_name='units',
+        verbose_name='estructura',
+    )
+    order = models.PositiveSmallIntegerField('número', validators=[MinValueValidator(1)])
+    title = models.CharField('título', max_length=200)
+    description = models.TextField('descripción', blank=True)
+
+    class Meta:
+        verbose_name = 'unidad'
+        verbose_name_plural = 'unidades'
+        ordering = ['order']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['structure', 'order'],
+                name='syllabus_structureunit_numero_unico_por_estructura',
+                violation_error_message='Ya existe una unidad con ese número en esta estructura.',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.order}. {self.title}'
+
+
+class ScheduleEntry(models.Model):
+    """
+    Fila del cronograma de una estructura: una actividad en una fecha del período
+    de la sección. Puede pertenecer a una unidad de la misma estructura o a ninguna;
+    si se borra su unidad, la fila queda sin unidad.
+    """
+
+    structure = models.ForeignKey(
+        SectionStructure,
+        on_delete=models.CASCADE,
+        related_name='schedule',
+        verbose_name='estructura',
+    )
+    date = models.DateField('fecha')
+    activity = models.CharField('actividad', max_length=200)
+    unit = models.ForeignKey(
+        StructureUnit,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='schedule_entries',
+        verbose_name='unidad',
+    )
+
+    class Meta:
+        verbose_name = 'fila del cronograma'
+        verbose_name_plural = 'cronograma'
+        # En una misma fecha, las filas quedan en el orden en que se crearon.
+        ordering = ['date', 'id']
+
+    def __str__(self):
+        return f'{self.date:%d/%m/%Y} · {self.activity}'
+
+    def clean(self):
+        super().clean()
+        # Sin estructura todavía, como al crearla en el admin, no hay contra qué validar.
+        if self.structure_id is None:
+            return
+        errors = {}
+        if self.unit_id is not None and self.unit.structure_id != self.structure_id:
+            errors['unit'] = ['La unidad debe ser de la misma estructura.']
+        if self.date is not None:
+            period = self.structure.section.academic_period
+            if not (period.start_date <= self.date <= period.end_date):
+                errors['date'] = [
+                    f'La fecha debe estar dentro del período: del {period.start_date} al {period.end_date}.'
+                ]
+        if errors:
+            raise ValidationError(errors)
