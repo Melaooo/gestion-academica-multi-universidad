@@ -5,8 +5,9 @@ import { ROLE_NAMES } from "./session";
 
 // Inicio de un usuario institucional (E1-10), con la opción de cerrar sesión (E1-11).
 // El Admin de Universidad tiene además los enlaces a su universidad (E1-05 y E1-09), a las
-// facultades y a sus usuarios (E1-25 y E1-26), el Admin de Facultad el enlace a su
-// facultad (E1-20), y el Admin de Carrera el enlace a su carrera (E1-21).
+// facultades, a sus usuarios (E1-25 y E1-26) y a los períodos académicos (E2-01 a E2-04),
+// el Admin de Facultad el enlace a su facultad (E1-20), y el Admin de Carrera el enlace a su
+// carrera (E1-21).
 export default function HomePage() {
   const { session, setSession } = useOutletContext();
   const { email, university, roles, faculty, program } = session.user;
@@ -24,7 +25,7 @@ export default function HomePage() {
       {roles.includes("university_admin") && (
         <nav>
           <Link to="/mi-universidad">Mi universidad</Link> · <Link to="/facultades">Facultades</Link> ·{" "}
-          <Link to="/usuarios">Usuarios</Link>
+          <Link to="/usuarios">Usuarios</Link> · <Link to="/periodos">Períodos académicos</Link>
         </nav>
       )}
       {roles.includes("faculty_admin") && (

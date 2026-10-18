@@ -4,6 +4,11 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
+class AcademicPeriodManager(models.Manager):
+    def get_by_natural_key(self, university_domain, year, term):
+        return self.get(university__domain=university_domain, year=year, term=term)
+
+
 class AcademicPeriod(models.Model):
     """
     Período académico de una universidad (E2-01).
@@ -33,6 +38,8 @@ class AcademicPeriod(models.Model):
     end_date = models.DateField('fecha de término')
     grades_deadline = models.DateField('fecha de cierre de notas')
     is_active = models.BooleanField('activo', default=True)
+
+    objects = AcademicPeriodManager()
 
     # Camino hasta la universidad, para el filtro común de accounts.scoping.
     university_field = 'university'
@@ -66,6 +73,12 @@ class AcademicPeriod(models.Model):
             raise ValidationError(
                 {'grades_deadline': 'La fecha de cierre de notas debe estar entre el inicio y el término del período.'}
             )
+
+    # Permite que los fixtures, como demo.json, se carguen más de una vez.
+    def natural_key(self):
+        return (*self.university.natural_key(), self.year, self.term)
+
+    natural_key.dependencies = ['institutions.university']
 
 
 class Course(models.Model):
