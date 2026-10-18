@@ -1,18 +1,27 @@
 from django.db.models import ProtectedError, RestrictedError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+
 from accounts.models import Role
 from accounts.permissions import HasRole
 from accounts.scoping import filter_by_university
+from organization.models import Program
 from organization.views import _get_or_404, _target_university
-from .serializers import AcademicPeriodSerializer
-from .models import AcademicPeriod
 
+from .models import AcademicPeriod, Course
+from .serializers import AcademicPeriodSerializer, CourseSerializer
+
+# Mismos mensajes que organization: lo desactivado no admite nuevas operaciones.
 UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
+FACULTY_INACTIVE = 'La facultad está desactivada.'
+PROGRAM_INACTIVE = 'La carrera está desactivada.'
+PROGRAM_NOT_FOUND = 'La carrera no existe.'
 PERIOD_NOT_FOUND = 'El período académico no existe.'
 PERIOD_INACTIVE = 'El período académico está desactivado.'
 PERIOD_HAS_SECTIONS = 'No se puede cambiar el año ni el semestre de un período con secciones.'
+COURSE_NOT_FOUND = 'El curso no existe.'
 
 
 @api_view(['GET', 'POST'])
@@ -100,3 +109,62 @@ def activate_period(request, pk):
     period.is_active = True
     period.save(update_fields=['is_active'])
     return Response(AcademicPeriodSerializer(period).data)
+
+
+def _own_program(user):
+    """La carrera que administra el Admin de Carrera (E1-21), con su facultad y universidad."""
+    assignment = (
+        user.role_assignments.filter(role=Role.PROGRAM_ADMIN)
+        .select_related('program__faculty__university')
+        .first()
+    )
+    return assignment.program
+
+
+def _target_program(request):
+    # El Admin de Carrera crea siempre en su carrera: se ignora `program` si lo envía.
+    # El SuperAdmin no tiene carrera propia, así que indica en cuál crear el curso.
+    if not request.user.has_role(Role.SUPERADMIN):
+        return _own_program(request.user)
+    program_id = request.data.get('program')
+    if not program_id:
+        raise ValidationError({'program': ['Este campo es obligatorio para el SuperAdmin.']})
+    try:
+        program_id = int(program_id)
+    except (TypeError, ValueError):
+        raise ValidationError({'program': ['Debe ser un número entero.']})
+    return _get_or_404(Program.objects.select_related('faculty__university'), PROGRAM_NOT_FOUND, pk=program_id)
+
+
+def _visible_courses(request):
+    """Los cursos que puede ver quien pide: todos el SuperAdmin; los de su carrera el Admin de Carrera."""
+    courses = Course.objects.select_related('program__faculty__university')
+    if request.user.has_role(Role.SUPERADMIN):
+        return courses
+    return courses.filter(program=_own_program(request.user))
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def courses(request):
+    """Crea un curso en una carrera (E2-05). El SuperAdmin indica en cuál."""
+    # Una universidad, facultad o carrera desactivada no admite cursos nuevos.
+    program = _target_program(request)
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    serializer = CourseSerializer(data=request.data, context={'program': program})
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def course_detail(request, pk):
+    """Muestra un curso (E2-05); lo usa la pantalla posterior a crearlo."""
+    course = _get_or_404(_visible_courses(request), COURSE_NOT_FOUND, pk=pk)
+    return Response(CourseSerializer(course).data)

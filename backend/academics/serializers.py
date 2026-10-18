@@ -1,6 +1,9 @@
-from rest_framework import serializers
 from django.utils import timezone
-from .models import AcademicPeriod
+from rest_framework import serializers
+
+from .models import AcademicPeriod, Course
+
+CODE_TAKEN = 'Ya existe un curso con esa sigla en esta carrera.'
 
 
 class AcademicPeriodSerializer(serializers.ModelSerializer):
@@ -65,3 +68,50 @@ class AcademicPeriodSerializer(serializers.ModelSerializer):
         if period.start_date > today:
             return 'upcoming'
         return 'current'
+
+
+class CourseSerializer(serializers.ModelSerializer):
+    """
+    Curso (E2-05).
+
+    La carrera es de solo lectura para quien manda los datos: nunca se asigna
+    desde el body, siempre viene del contexto (`context={'program': ...}`). La
+    vista la resuelve antes: el SuperAdmin indica en cuál crear el curso y el
+    Admin de Carrera siempre usa la suya. La facultad y la universidad se
+    muestran a partir de la carrera.
+    """
+
+    program = serializers.SerializerMethodField()
+    faculty = serializers.SerializerMethodField()
+    university = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Course
+        fields = ['id', 'code', 'name', 'is_active', 'program', 'faculty', 'university']
+        read_only_fields = ['is_active']
+
+    def get_program(self, course):
+        return {'id': course.program_id, 'name': course.program.name}
+
+    def get_faculty(self, course):
+        faculty = course.program.faculty
+        return {'id': faculty.id, 'name': faculty.name}
+
+    def get_university(self, course):
+        university = course.program.faculty.university
+        return {'id': university.id, 'name': university.name}
+
+    def validate_code(self, value):
+        # Se normaliza antes de revisar la unicidad, igual que Course.save().
+        normalized_value = value.upper()
+        program = self.context['program']
+        taken = Course.objects.filter(program=program, code=normalized_value)
+        if self.instance is not None:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError(CODE_TAKEN)
+        return normalized_value
+
+    def create(self, validated_data):
+        validated_data['program'] = self.context['program']
+        return super().create(validated_data)

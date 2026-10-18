@@ -83,19 +83,18 @@ class AcademicPeriod(models.Model):
 
 class Course(models.Model):
     """
-    Curso de una universidad (E2-05).
+    Curso de una carrera (E2-05).
 
     La sigla se guarda sin espacios al inicio ni al final y en mayúsculas. No
-    se repite dentro de la universidad, ni siquiera con un curso desactivado.
-    La relación con la carrera se agrega cuando exista la carrera en
-    `organization`.
+    se repite dentro de la carrera, ni siquiera con un curso desactivado.
+    La universidad viene de la facultad de la carrera.
     """
 
-    university = models.ForeignKey(
-        'institutions.University',
+    program = models.ForeignKey(
+        'organization.Program',
         on_delete=models.PROTECT,
         related_name='courses',
-        verbose_name='universidad',
+        verbose_name='carrera',
     )
 
     code = models.CharField('sigla', max_length=20)
@@ -103,7 +102,7 @@ class Course(models.Model):
     is_active = models.BooleanField('activo', default=True)
 
     # Camino hasta la universidad, para el filtro común de accounts.scoping.
-    university_field = 'university'
+    university_field = 'program__faculty__university'
 
     class Meta:
         verbose_name = 'curso'
@@ -111,9 +110,9 @@ class Course(models.Model):
         ordering = ['code']
         constraints = [
             models.UniqueConstraint(
-                fields=['university', 'code'],
-                name='academics_course_sigla_unica_por_universidad',
-                violation_error_message='Ya existe un curso con esa sigla en esta universidad.',
+                fields=['program', 'code'],
+                name='academics_course_sigla_unica_por_carrera',
+                violation_error_message='Ya existe un curso con esa sigla en esta carrera.',
             ),
         ]
 
@@ -210,7 +209,7 @@ class Section(models.Model):
             if not self.academic_period.is_active:
                 errors['academic_period'] = ['El período académico debe estar activo.']
         if self.course_id and self.academic_period_id:
-            if self.course.university_id != self.academic_period.university_id:
+            if self.course.program.faculty.university_id != self.academic_period.university_id:
                 errors.setdefault('course', []).append('El curso debe ser de la misma universidad que el período académico.')
         if errors:
             raise ValidationError(errors)

@@ -1,0 +1,133 @@
+/* Estilos propios de cursos (E2-05); el resto viene de ../organization/organization.css. */
+
+/* Campos en dos columnas, como el mockup "03 Crear curso" (J1). */
+.academics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+
+/* Aviso de éxito, como la franja de "05 Curso creado y asignado" (J1). */
+.academics-success {
+  background: #e5f0e5;
+  border-left: 4px solid #6b8f70;
+  border-radius: 10px;
+  padding: 15px 20px;
+  margin: 0 0 28px;
+}
+
+.academics-success-title {
+  color: #6b8f70;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 0 0 5px;
+}
+
+.academics-success-text {
+  color: #61767e;
+  font-size: 11px;
+  margin: 0;
+}
+
+/* Tarjetas de resumen de "05 Curso creado y asignado" (J1): cuatro en fila. */
+.academics-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 26px;
+}
+
+.academics-card {
+  background: #fff;
+  border: 1px solid #e7eced;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(23, 38, 47, 0.08);
+  padding: 15px 17px;
+}
+
+.academics-card-label {
+  color: #61767e;
+  font-size: 10.5px;
+  font-weight: 500;
+  margin: 0 0 4px;
+}
+
+.academics-card-value {
+  color: #17262f;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 31px;
+  margin: 0 0 6px;
+}
+
+/* El valor del estado va en verde si está activo y en rojo si no. */
+.academics-card-value-active {
+  color: #6b8f70;
+}
+
+.academics-card-value-inactive {
+  color: #b05c4a;
+}
+
+.academics-card-hint {
+  color: #61767e;
+  font-size: 10.5px;
+  margin: 0;
+}
+
+/* Tabla "Resumen del curso" como la de "05 Curso creado y asignado" (J1): sin borde,
+   filas alternadas y la columna Campo más angosta. */
+.academics-summary {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+
+.academics-summary th,
+.academics-summary td {
+  padding: 11px 16px;
+}
+
+.academics-summary th:first-child,
+.academics-summary td:first-child {
+  width: 39%;
+}
+
+.academics-summary tbody tr:nth-child(even) td {
+  background: #fff;
+}
+
+/* Formulario de cursos como el mockup "03 Crear curso" (J1): rótulos grises y
+   campos de 42px que ocupan todo el ancho de su columna. */
+.academics-form .org-field label {
+  color: #61767e;
+  font-size: 10.5px;
+  margin-bottom: 5px;
+}
+
+.academics-form .org-input {
+  max-width: none;
+  height: 42px;
+  background: #fff;
+  padding: 0 14px;
+  color: #17262f;
+  font-weight: 500;
+}
+
+.academics-form .org-input:disabled {
+  background: #f7f5f3;
+  border-color: #e7eced;
+  color: #a6b4b8;
+  cursor: not-allowed;
+}
+
+/* En pantallas angostas: una columna de campos y dos de tarjetas. */
+@media (max-width: 768px) {
+  .academics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .academics-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

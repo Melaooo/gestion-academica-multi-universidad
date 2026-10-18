@@ -12,8 +12,10 @@ from rest_framework.test import APIClient
 from accounts.models import Role, RoleAssignment, User
 from accounts.scoping import filter_by_university
 from institutions.models import University
+from organization.models import Faculty, Program
 
 from .models import AcademicPeriod, Course, Section
+from .serializers import CODE_TAKEN
 
 PERIODS_URL = '/api/academics/periods/'
 # Los períodos de prueba son de la universidad de prueba de institutions.
@@ -22,6 +24,7 @@ DEMO_FIXTURES = [
     BACKEND_DIR / 'institutions' / 'fixtures' / 'demo.json',
     BACKEND_DIR / 'academics' / 'fixtures' / 'demo.json',
 ]
+COURSES_URL = '/api/academics/courses/'
 PASSWORD = 'clave-segura-123'
 
 
@@ -37,8 +40,17 @@ def create_period(university, year=2026, term=AcademicPeriod.Term.SECOND, **fiel
     )
 
 
-def create_course(university, code='ICC4204', name='Introducción a la Ingeniería de Software', **fields):
-    return Course.objects.create(university=university, code=code, name=name, **fields)
+def create_program(university, name='Ingeniería Civil en Computación', faculty_name='Facultad de Ingeniería'):
+    # get_or_create: varios cursos de la misma universidad comparten su carrera por defecto.
+    faculty, _ = Faculty.objects.get_or_create(university=university, name=faculty_name)
+    program, _ = Program.objects.get_or_create(faculty=faculty, name=name)
+    return program
+
+
+def create_course(university, code='ICC4204', name='Introducción a la Ingeniería de Software', program=None, **fields):
+    # El curso queda en `program` o, si no se indica, en la carrera por defecto de la universidad.
+    program = program or create_program(university)
+    return Course.objects.create(program=program, code=code, name=name, **fields)
 
 
 def add_user(university, name, role):
@@ -154,6 +166,7 @@ class AcademicPeriodModelTests(TestCase):
 class CourseModelTests(TestCase):
     def setUp(self):
         self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.program = create_program(self.prueba)
 
     def test_guarda_la_sigla_en_mayusculas_y_sin_espacios_en_los_extremos(self):
         course = create_course(self.prueba, code=' icc4204 ')
@@ -161,25 +174,31 @@ class CourseModelTests(TestCase):
         self.assertEqual(course.code, 'ICC4204')
 
     def test_clean_normaliza_la_sigla(self):
-        course = Course(university=self.prueba, code=' icc4204 ', name='Introducción a la Ingeniería de Software')
+        course = Course(program=self.program, code=' icc4204 ', name='Introducción a la Ingeniería de Software')
 
         course.full_clean()
 
         self.assertEqual(course.code, 'ICC4204')
 
-    def test_exige_la_universidad(self):
+    def test_exige_la_carrera(self):
         course = Course(code='ICC4204', name='Introducción a la Ingeniería de Software')
 
         with self.assertRaises(ValidationError) as error:
             course.full_clean()
 
-        self.assertEqual(list(error.exception.message_dict), ['university'])
+        self.assertEqual(list(error.exception.message_dict), ['program'])
 
-    def test_se_crea_activo(self):
+    def test_se_crea_activo_en_su_carrera(self):
         course = create_course(self.prueba)
 
         self.assertTrue(course.is_active)
-        self.assertEqual(list(self.prueba.courses.all()), [course])
+        self.assertEqual(list(self.program.courses.all()), [course])
+
+    def test_no_se_puede_borrar_una_carrera_con_cursos(self):
+        create_course(self.prueba)
+
+        with self.assertRaises(ProtectedError):
+            self.program.delete()
 
     def test_se_muestra_con_sigla_y_nombre(self):
         course = Course(code='ICC4204', name='Introducción a la Ingeniería de Software')
@@ -188,23 +207,24 @@ class CourseModelTests(TestCase):
 
 
 class CourseUniqueCodeTests(TestCase):
-    """La sigla no se repite dentro de una universidad, ni con un curso desactivado."""
+    """La sigla no se repite dentro de una carrera, ni con un curso desactivado (E2-05)."""
 
     def setUp(self):
         self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.program = create_program(self.prueba)
         create_course(self.prueba)
 
-    def test_la_base_de_datos_rechaza_la_misma_sigla_en_la_misma_universidad(self):
+    def test_la_base_de_datos_rechaza_la_misma_sigla_en_la_misma_carrera(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             create_course(self.prueba, name='Otro nombre')
 
     def test_full_clean_informa_la_sigla_repetida_aunque_cambien_mayusculas_y_espacios(self):
-        course = Course(university=self.prueba, code=' icc4204', name='Otro nombre')
+        course = Course(program=self.program, code=' icc4204', name='Otro nombre')
 
         with self.assertRaises(ValidationError) as error:
             course.full_clean()
 
-        self.assertIn('Ya existe un curso con esa sigla en esta universidad.', error.exception.messages)
+        self.assertIn('Ya existe un curso con esa sigla en esta carrera.', error.exception.messages)
 
     def test_la_sigla_de_un_curso_desactivado_no_se_libera(self):
         Course.objects.update(is_active=False)
@@ -212,16 +232,23 @@ class CourseUniqueCodeTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             create_course(self.prueba, name='Otro nombre')
 
+    def test_se_puede_repetir_la_sigla_en_otra_carrera_de_la_misma_universidad(self):
+        otra_carrera = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        course = Course(program=otra_carrera, code='ICC4204', name='Introducción a la Ingeniería de Software')
+
+        course.full_clean()
+        course.save()
+
     def test_se_puede_repetir_la_sigla_en_otra_universidad(self):
         otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
-        course = Course(university=otra, code='ICC4204', name='Introducción a la Ingeniería de Software')
+        course = Course(program=create_program(otra), code='ICC4204', name='Introducción a la Ingeniería de Software')
 
         course.full_clean()
         course.save()
 
 
 class CourseScopingTests(TestCase):
-    """Los cursos se filtran por su universidad."""
+    """Los cursos se filtran por la universidad de la facultad de su carrera."""
 
     def test_cada_universidad_ve_solo_sus_cursos(self):
         prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
@@ -1100,3 +1127,370 @@ class DemoFixtureTests(TestCase):
         self.load()
 
         self.assertEqual(AcademicPeriod.objects.count(), 2)
+
+
+def course_url(course):
+    return f'{COURSES_URL}{course.pk}/'
+
+
+class CourseApiTestCase(TestCase):
+    """
+    Base de los tests de la API de cursos (E2-05).
+
+    Por defecto la sesión es del SuperAdmin, que indica la carrera en el body. Los
+    tests del Admin de Carrera inician sesión con `add_program_admin`.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.program = create_program(self.prueba)
+        self.otra_program = create_program(self.otra, name='Ingeniería Comercial', faculty_name='Facultad de Economía')
+        self.superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=self.superadmin, role=Role.SUPERADMIN)
+        self.client.force_login(self.superadmin)
+
+    def add_program_admin(self, program, name='jefe'):
+        university = program.faculty.university
+        user = User.objects.create_user(f'{name}@{university.domain}', PASSWORD, university=university)
+        RoleAssignment.objects.create(user=user, role=Role.PROGRAM_ADMIN, program=program)
+        return user
+
+    def create(self, **body):
+        # Por defecto crea ICC4204 en la carrera de la Universidad de Prueba; None quita el campo del body.
+        values = {
+            'code': 'ICC4204',
+            'name': 'Introducción a la Ingeniería de Software',
+            'program': self.program.pk,
+        }
+        values.update(body)
+        values = {key: value for key, value in values.items() if value is not None}
+        return self.client.post(COURSES_URL, values, format='json')
+
+
+class CoursePermissionTests(CourseApiTestCase):
+    """Solo el Admin de Carrera y el SuperAdmin crean y consultan cursos."""
+
+    def setUp(self):
+        super().setUp()
+        self.course = create_course(self.prueba)
+
+    def requests(self):
+        return [
+            ('post', COURSES_URL),
+            ('get', course_url(self.course)),
+        ]
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+
+    def test_rechaza_a_usuarios_sin_el_rol(self):
+        for role in (Role.UNIVERSITY_ADMIN, Role.PROFESSOR, Role.STUDENT):
+            self.client.force_login(add_user(self.prueba, role.value, role))
+            for method, url in self.requests():
+                with self.subTest(role=role, method=method, url=url):
+                    self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+
+    def test_un_usuario_sin_el_rol_no_crea_cursos(self):
+        self.client.force_login(add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN))
+
+        self.create(code='ICC9999')
+
+        self.assertFalse(Course.objects.filter(code='ICC9999').exists())
+
+    def test_permite_al_superadmin(self):
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertNotEqual(getattr(self.client, method)(url).status_code, 403)
+
+    def test_permite_al_admin_de_carrera(self):
+        self.client.force_login(self.add_program_admin(self.program))
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertNotEqual(getattr(self.client, method)(url).status_code, 403)
+
+
+class CreateCourseTests(CourseApiTestCase):
+    """E2-05 · Crear curso."""
+
+    def test_el_superadmin_crea_un_curso_activo_en_la_carrera_indicada(self):
+        response = self.create(program=self.otra_program.pk)
+
+        self.assertEqual(response.status_code, 201)
+        course = Course.objects.get()
+        self.assertEqual(
+            response.json(),
+            {
+                'id': course.pk,
+                'code': 'ICC4204',
+                'name': 'Introducción a la Ingeniería de Software',
+                'is_active': True,
+                'program': {'id': self.otra_program.pk, 'name': 'Ingeniería Comercial'},
+                'faculty': {'id': self.otra_program.faculty_id, 'name': 'Facultad de Economía'},
+                'university': {'id': self.otra.pk, 'name': 'Otra Universidad'},
+            },
+        )
+        self.assertEqual(course.program, self.otra_program)
+        self.assertTrue(course.is_active)
+
+    def test_normaliza_la_sigla(self):
+        response = self.create(code=' icc4204 ')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['code'], 'ICC4204')
+        self.assertEqual(Course.objects.get().code, 'ICC4204')
+
+    def test_ignora_is_active_y_university_del_body(self):
+        response = self.create(is_active=False, university=self.otra.pk)
+
+        self.assertEqual(response.status_code, 201)
+        course = Course.objects.get()
+        self.assertTrue(course.is_active)
+        self.assertEqual(course.program, self.program)
+
+    def test_no_permite_una_sigla_repetida_en_la_misma_carrera(self):
+        self.create()
+
+        response = self.create(name='Otro nombre')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'code': [CODE_TAKEN]})
+        self.assertEqual(Course.objects.filter(program=self.program).count(), 1)
+
+    def test_no_permite_la_sigla_repetida_aunque_venga_en_minusculas_y_con_espacios(self):
+        self.create()
+
+        response = self.create(code=' icc4204 ', name='Otro nombre')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'code': [CODE_TAKEN]})
+
+    def test_no_permite_la_sigla_de_un_curso_desactivado(self):
+        create_course(self.prueba, is_active=False)
+
+        response = self.create(name='Otro nombre')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'code': [CODE_TAKEN]})
+
+    def test_permite_la_misma_sigla_en_otra_carrera_de_la_misma_universidad(self):
+        self.create()
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+
+        response = self.create(program=industrial.pk)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Course.objects.filter(code='ICC4204').count(), 2)
+
+    def test_permite_la_misma_sigla_en_otra_universidad(self):
+        self.create()
+
+        response = self.create(program=self.otra_program.pk)
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_informa_la_sigla_y_el_nombre_si_faltan(self):
+        response = self.create(code=None, name=None)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'code', 'name'})
+        self.assertFalse(Course.objects.exists())
+
+    def test_rechaza_una_sigla_o_un_nombre_en_blanco(self):
+        response = self.create(code='   ', name='')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'code', 'name'})
+
+    def test_rechaza_una_sigla_de_mas_de_20_caracteres(self):
+        response = self.create(code='A' * 21)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('code', response.json())
+
+    def test_el_superadmin_debe_indicar_la_carrera(self):
+        response = self.create(program=None)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('program', response.json())
+        self.assertFalse(Course.objects.exists())
+
+    def test_el_superadmin_recibe_404_con_una_carrera_inexistente(self):
+        response = self.create(program=999)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La carrera no existe.'})
+        self.assertFalse(Course.objects.exists())
+
+    def test_el_superadmin_recibe_400_con_una_carrera_que_no_es_un_numero(self):
+        response = self.create(program='abc')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('program', response.json())
+
+    def test_no_crea_en_una_universidad_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+        self.assertFalse(Course.objects.exists())
+
+    def test_no_crea_en_una_facultad_desactivada(self):
+        self.program.faculty.is_active = False
+        self.program.faculty.save()
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La facultad está desactivada.'})
+        self.assertFalse(Course.objects.exists())
+
+    def test_no_crea_en_una_carrera_desactivada(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La carrera está desactivada.'})
+        self.assertFalse(Course.objects.exists())
+
+    def test_el_curso_creado_sirve_para_crear_secciones_en_los_periodos_de_la_universidad(self):
+        period = create_period(self.prueba)
+
+        response = self.create()
+
+        course = Course.objects.get(pk=response.json()['id'])
+        section = Section(course=course, academic_period=period, number=1)
+        section.full_clean()
+        section.save()
+
+
+class CourseDetailTests(CourseApiTestCase):
+    """Detalle de un curso, que muestra la pantalla posterior a crearlo (E2-05)."""
+
+    def test_muestra_los_datos_del_curso_con_su_carrera_facultad_y_universidad(self):
+        course = create_course(self.prueba)
+
+        response = self.client.get(course_url(course))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                'id': course.pk,
+                'code': 'ICC4204',
+                'name': 'Introducción a la Ingeniería de Software',
+                'is_active': True,
+                'program': {'id': self.program.pk, 'name': 'Ingeniería Civil en Computación'},
+                'faculty': {'id': self.program.faculty_id, 'name': 'Facultad de Ingeniería'},
+                'university': {'id': self.prueba.pk, 'name': 'Universidad de Prueba'},
+            },
+        )
+
+    def test_muestra_un_curso_desactivado_con_su_estado(self):
+        course = create_course(self.prueba, is_active=False)
+
+        response = self.client.get(course_url(course))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_active'])
+
+    def test_el_superadmin_ve_cursos_de_cualquier_universidad(self):
+        course = create_course(self.otra, program=self.otra_program)
+
+        response = self.client.get(course_url(course))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['university']['id'], self.otra.pk)
+
+    def test_responde_404_si_el_curso_no_existe(self):
+        response = self.client.get(f'{COURSES_URL}999/')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
+
+
+class ProgramAdminCourseTests(CourseApiTestCase):
+    """E2-05 como Admin de Carrera: crea y ve solo los cursos de su carrera (criterios 1 a 3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def test_crea_el_curso_en_su_carrera_sin_indicarla(self):
+        response = self.create(program=None)
+
+        self.assertEqual(response.status_code, 201)
+        course = Course.objects.get()
+        self.assertEqual(course.program, self.program)
+        self.assertEqual(response.json()['faculty'], {'id': self.program.faculty_id, 'name': 'Facultad de Ingeniería'})
+
+    def test_no_crea_cursos_en_otra_carrera_aunque_la_envie(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+
+        for program in (industrial, self.otra_program):
+            with self.subTest(program=program.name):
+                response = self.create(code=f'X{program.pk}', program=program.pk)
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(Course.objects.get(pk=response.json()['id']).program, self.program)
+        self.assertFalse(Course.objects.exclude(program=self.program).exists())
+
+    def test_no_permite_una_sigla_repetida_en_su_carrera(self):
+        self.create()
+
+        response = self.create(name='Otro nombre')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'code': [CODE_TAKEN]})
+
+    def test_no_crea_si_su_carrera_esta_desactivada(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La carrera está desactivada.'})
+        self.assertFalse(Course.objects.exists())
+
+    def test_no_crea_si_su_facultad_esta_desactivada(self):
+        self.program.faculty.is_active = False
+        self.program.faculty.save()
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La facultad está desactivada.'})
+
+    def test_ve_el_detalle_de_un_curso_de_su_carrera(self):
+        course = create_course(self.prueba, program=self.program)
+
+        response = self.client.get(course_url(course))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], course.pk)
+
+    def test_no_ve_cursos_de_otra_carrera_de_su_universidad(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        course = create_course(self.prueba, program=industrial)
+
+        response = self.client.get(course_url(course))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
+
+    def test_no_ve_cursos_de_otra_universidad(self):
+        course = create_course(self.otra, program=self.otra_program)
+
+        response = self.client.get(course_url(course))
+
+        self.assertEqual(response.status_code, 404)

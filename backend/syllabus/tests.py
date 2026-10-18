@@ -11,6 +11,7 @@ from academics.models import AcademicPeriod, Course, Section
 from accounts.models import Role, RoleAssignment, User
 from accounts.scoping import filter_by_university
 from institutions.models import University
+from organization.models import Faculty, Program
 
 from .models import ProposalStatus, ScheduleEntry, SectionStructure, StructureUnit
 from .services import ProposalConflict, approve, open_structure, reject, submit
@@ -37,8 +38,11 @@ def create_section(university, number=1, professor=None):
             'end_date': date(2026, 12, 11),
         },
     )
+    # El curso pertenece a una carrera (E2-05); la universidad se alcanza por su facultad.
+    faculty, _ = Faculty.objects.get_or_create(university=university, name='Facultad de Ingeniería')
+    program, _ = Program.objects.get_or_create(faculty=faculty, name='Ingeniería Civil en Computación')
     course, _ = Course.objects.get_or_create(
-        university=university,
+        program=program,
         code='ICC4204',
         defaults={'name': 'Introducción a la Ingeniería de Software'},
     )

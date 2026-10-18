@@ -11,8 +11,8 @@ class AcademicPeriodAdmin(admin.ModelAdmin):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ['code', 'name', 'is_active', 'university']
-    list_filter = ['is_active', 'university']
+    list_display = ['code', 'name', 'is_active', 'program']
+    list_filter = ['is_active', 'program', 'program__faculty__university']
     search_fields = ['code', 'name']
 
 
