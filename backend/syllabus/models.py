@@ -17,6 +17,8 @@ class ProposalStatus(models.TextChoices):
 # Una propuesta abierta todavía no está aprobada: el profesor la edita o espera la revisión.
 OPEN_STATUSES = [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.REJECTED]
 
+OPEN_PROPOSAL_EXISTS = 'La sección ya tiene una propuesta abierta.'
+
 
 class Proposal(models.Model):
     """
@@ -89,7 +91,7 @@ class SectionStructure(Proposal):
                 fields=['section'],
                 condition=models.Q(status__in=OPEN_STATUSES),
                 name='syllabus_sectionstructure_una_abierta_por_seccion',
-                violation_error_message='La sección ya tiene una propuesta abierta.',
+                violation_error_message=OPEN_PROPOSAL_EXISTS,
             ),
             models.UniqueConstraint(
                 fields=['section'],

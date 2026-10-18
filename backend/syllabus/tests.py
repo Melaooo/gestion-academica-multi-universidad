@@ -1,4 +1,5 @@
 from datetime import date
+from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -12,6 +13,7 @@ from accounts.scoping import filter_by_university
 from institutions.models import University
 
 from .models import ProposalStatus, ScheduleEntry, SectionStructure, StructureUnit
+from .services import ProposalConflict, approve, open_structure, reject, submit
 
 REJECTION_REASON = 'Faltan las fechas de las evaluaciones.'
 
@@ -426,3 +428,318 @@ class SectionStructureScopingTests(SyllabusTestCase):
         RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
 
         self.assertCountEqual(self.visible_structures(superadmin), [self.structure, other_structure])
+
+
+class OpenStructureServiceTests(SyllabusTestCase):
+    """Abrir una propuesta crea un borrador; si hay una versión vigente, parte de una copia suya."""
+
+    def approved_structure(self):
+        # Versión vigente con dos unidades y dos filas de cronograma, una de ellas sin unidad.
+        current = create_structure(self.section, ProposalStatus.APPROVED)
+        requirements = StructureUnit.objects.create(
+            structure=current, order=1, title='Requisitos', description='Levantamiento y especificación.'
+        )
+        StructureUnit.objects.create(structure=current, order=2, title='Diseño')
+        ScheduleEntry.objects.create(structure=current, date=date(2026, 8, 12), activity='Introducción al curso')
+        ScheduleEntry.objects.create(
+            structure=current, date=date(2026, 8, 19), activity='Historias de usuario', unit=requirements
+        )
+        return current
+
+    def test_sin_version_vigente_crea_un_borrador_vacio(self):
+        structure = open_structure(self.section)
+
+        self.assertEqual(structure.section, self.section)
+        self.assertEqual(structure.status, ProposalStatus.DRAFT)
+        self.assertFalse(structure.units.exists())
+        self.assertFalse(structure.schedule.exists())
+
+    def test_con_version_vigente_copia_sus_unidades_y_su_cronograma(self):
+        self.approved_structure()
+
+        structure = open_structure(self.section)
+
+        self.assertEqual(structure.status, ProposalStatus.DRAFT)
+        self.assertEqual(
+            list(structure.units.values_list('order', 'title', 'description')),
+            [(1, 'Requisitos', 'Levantamiento y especificación.'), (2, 'Diseño', '')],
+        )
+        self.assertEqual(
+            list(structure.schedule.values_list('date', 'activity', 'unit__order')),
+            [(date(2026, 8, 12), 'Introducción al curso', None), (date(2026, 8, 19), 'Historias de usuario', 1)],
+        )
+
+    def test_la_copia_no_comparte_unidades_ni_filas_con_la_version_vigente(self):
+        current = self.approved_structure()
+
+        structure = open_structure(self.section)
+
+        copied_entry = structure.schedule.get(activity='Historias de usuario')
+        self.assertEqual(copied_entry.unit.structure, structure)
+        self.assertEqual(current.units.count(), 2)
+        self.assertEqual(current.schedule.count(), 2)
+
+    def test_la_version_vigente_sigue_vigente(self):
+        current = self.approved_structure()
+
+        open_structure(self.section)
+        current.refresh_from_db()
+
+        self.assertEqual(current.status, ProposalStatus.APPROVED)
+
+    def test_no_abre_otra_si_la_seccion_ya_tiene_una_propuesta_abierta(self):
+        for status in [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.REJECTED]:
+            with self.subTest(status=status):
+                existing = create_structure(self.section, status)
+
+                with self.assertRaisesMessage(ProposalConflict, 'La sección ya tiene una propuesta abierta.'):
+                    open_structure(self.section)
+
+                existing.delete()
+
+    def test_no_abre_en_una_seccion_desactivada(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        with self.assertRaisesMessage(ProposalConflict, 'La sección está desactivada.'):
+            open_structure(self.section)
+
+        self.assertFalse(SectionStructure.objects.exists())
+
+    def test_si_otra_solicitud_abre_al_mismo_tiempo_responde_el_mismo_conflicto(self):
+        # Simula la carrera: el chequeo previo no alcanza a ver la otra propuesta, pero la base de datos sí.
+        create_structure(self.section)
+
+        with mock.patch('syllabus.services._has_open_proposal', return_value=False):
+            with self.assertRaisesMessage(ProposalConflict, 'La sección ya tiene una propuesta abierta.'):
+                open_structure(self.section)
+
+        self.assertEqual(SectionStructure.objects.count(), 1)
+
+
+class SubmitServiceTests(SyllabusTestCase):
+    """Se envía a revisión un borrador o una rechazada, con al menos una unidad y una fila de cronograma."""
+
+    def complete_structure(self, status=ProposalStatus.DRAFT):
+        structure = create_structure(self.section, status)
+        unit = StructureUnit.objects.create(structure=structure, order=1, title='Requisitos')
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 8, 12), activity='Clase', unit=unit)
+        return structure
+
+    def test_envia_un_borrador_completo(self):
+        structure = self.complete_structure()
+
+        submitted = submit(structure, self.professor)
+
+        self.assertEqual(submitted.status, ProposalStatus.IN_REVIEW)
+        self.assertEqual(submitted.submitted_by, self.professor)
+        self.assertIsNotNone(submitted.submitted_at)
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
+
+    def test_reenvia_una_propuesta_rechazada_y_conserva_el_motivo(self):
+        structure = self.complete_structure(ProposalStatus.REJECTED)
+
+        submitted = submit(structure, self.professor)
+
+        self.assertEqual(submitted.status, ProposalStatus.IN_REVIEW)
+        self.assertEqual(submitted.rejection_reason, REJECTION_REASON)
+
+    def test_no_envia_una_propuesta_sin_unidades(self):
+        structure = create_structure(self.section)
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 8, 12), activity='Clase')
+
+        with self.assertRaisesMessage(ProposalConflict, 'la propuesta necesita al menos una unidad y una fila'):
+            submit(structure, self.professor)
+
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.DRAFT)
+
+    def test_no_envia_una_propuesta_sin_cronograma(self):
+        structure = create_structure(self.section)
+        StructureUnit.objects.create(structure=structure, order=1, title='Requisitos')
+
+        with self.assertRaisesMessage(ProposalConflict, 'la propuesta necesita al menos una unidad y una fila'):
+            submit(structure, self.professor)
+
+    def test_no_envia_una_propuesta_en_revision_aprobada_ni_reemplazada(self):
+        for status in [ProposalStatus.IN_REVIEW, ProposalStatus.APPROVED, ProposalStatus.SUPERSEDED]:
+            with self.subTest(status=status):
+                structure = self.complete_structure(status)
+
+                with self.assertRaisesMessage(ProposalConflict, 'Solo se puede enviar una propuesta en borrador o rechazada.'):
+                    submit(structure, self.professor)
+
+                structure.delete()
+
+    def test_no_envia_en_una_seccion_desactivada(self):
+        structure = self.complete_structure()
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        with self.assertRaisesMessage(ProposalConflict, 'La sección está desactivada.'):
+            submit(structure, self.professor)
+
+
+class ApproveServiceTests(SyllabusTestCase):
+    """Aprobar una propuesta en revisión la deja vigente, y la vigente anterior pasa al historial."""
+
+    def setUp(self):
+        super().setUp()
+        # Los servicios no revisan roles: cualquier usuario sirve para registrar quién revisó.
+        self.reviewer = User.objects.create_user('revisor@prueba.cl', university=self.prueba)
+
+    def test_aprueba_una_propuesta_en_revision(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        approved = approve(structure, self.reviewer)
+
+        self.assertEqual(approved.status, ProposalStatus.APPROVED)
+        self.assertEqual(approved.reviewed_by, self.reviewer)
+        self.assertIsNotNone(approved.reviewed_at)
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.APPROVED)
+
+    def test_la_version_vigente_anterior_pasa_a_reemplazada(self):
+        previous = create_structure(self.section, ProposalStatus.APPROVED)
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        approve(structure, self.reviewer)
+        previous.refresh_from_db()
+
+        self.assertEqual(previous.status, ProposalStatus.SUPERSEDED)
+
+    def test_el_historial_se_conserva(self):
+        oldest = create_structure(self.section, ProposalStatus.SUPERSEDED)
+        create_structure(self.section, ProposalStatus.APPROVED)
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        approve(structure, self.reviewer)
+        oldest.refresh_from_db()
+
+        self.assertEqual(oldest.status, ProposalStatus.SUPERSEDED)
+        self.assertEqual(self.section.structures.filter(status=ProposalStatus.SUPERSEDED).count(), 2)
+
+    def test_no_aprueba_una_propuesta_que_no_esta_en_revision(self):
+        for status in [ProposalStatus.DRAFT, ProposalStatus.REJECTED, ProposalStatus.APPROVED, ProposalStatus.SUPERSEDED]:
+            with self.subTest(status=status):
+                structure = create_structure(self.section, status)
+
+                with self.assertRaisesMessage(ProposalConflict, 'Solo se puede aprobar o rechazar una propuesta en revisión.'):
+                    approve(structure, self.reviewer)
+
+                structure.refresh_from_db()
+                self.assertEqual(structure.status, status)
+                structure.delete()
+
+    def test_si_no_se_puede_aprobar_la_version_vigente_no_cambia(self):
+        current = create_structure(self.section, ProposalStatus.APPROVED)
+        draft = create_structure(self.section)
+
+        with self.assertRaises(ProposalConflict):
+            approve(draft, self.reviewer)
+
+        current.refresh_from_db()
+        self.assertEqual(current.status, ProposalStatus.APPROVED)
+
+
+class RejectServiceTests(SyllabusTestCase):
+    """Rechazar una propuesta en revisión exige un motivo y no toca la versión vigente."""
+
+    def setUp(self):
+        super().setUp()
+        self.reviewer = User.objects.create_user('revisor@prueba.cl', university=self.prueba)
+
+    def test_rechaza_una_propuesta_en_revision_con_su_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        rejected = reject(structure, self.reviewer, REJECTION_REASON)
+
+        self.assertEqual(rejected.status, ProposalStatus.REJECTED)
+        self.assertEqual(rejected.rejection_reason, REJECTION_REASON)
+        self.assertEqual(rejected.reviewed_by, self.reviewer)
+        self.assertIsNotNone(rejected.reviewed_at)
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.REJECTED)
+
+    def test_quita_los_espacios_sobrantes_del_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        rejected = reject(structure, self.reviewer, f'  {REJECTION_REASON}\n')
+
+        self.assertEqual(rejected.rejection_reason, REJECTION_REASON)
+
+    def test_exige_un_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        for reason in ['', '   ', None]:
+            with self.subTest(reason=reason):
+                with self.assertRaises(ValidationError) as error:
+                    reject(structure, self.reviewer, reason)
+
+                self.assertEqual(error.exception.message_dict, {'reason': ['El motivo de rechazo es obligatorio.']})
+
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
+
+    def test_un_nuevo_rechazo_reemplaza_el_motivo_anterior(self):
+        # Una propuesta ya rechazada una vez, corregida y reenviada.
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW, rejection_reason='Falta el cronograma.')
+
+        rejected = reject(structure, self.reviewer, REJECTION_REASON)
+
+        self.assertEqual(rejected.rejection_reason, REJECTION_REASON)
+
+    def test_no_rechaza_una_propuesta_que_no_esta_en_revision(self):
+        for status in [ProposalStatus.DRAFT, ProposalStatus.REJECTED, ProposalStatus.APPROVED, ProposalStatus.SUPERSEDED]:
+            with self.subTest(status=status):
+                structure = create_structure(self.section, status)
+
+                with self.assertRaisesMessage(ProposalConflict, 'Solo se puede aprobar o rechazar una propuesta en revisión.'):
+                    reject(structure, self.reviewer, REJECTION_REASON)
+
+                structure.delete()
+
+    def test_la_version_vigente_no_cambia_al_rechazar(self):
+        current = create_structure(self.section, ProposalStatus.APPROVED)
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        reject(structure, self.reviewer, REJECTION_REASON)
+        current.refresh_from_db()
+
+        self.assertEqual(current.status, ProposalStatus.APPROVED)
+
+
+class ProposalCycleTests(SyllabusTestCase):
+    """El ciclo completo de una estructura, desde el primer borrador hasta un cambio aprobado."""
+
+    def setUp(self):
+        super().setUp()
+        self.reviewer = User.objects.create_user('revisor@prueba.cl', university=self.prueba)
+
+    def add_unit(self, structure, title):
+        # Lo que el profesor guarda en el borrador; el endpoint para guardar llega con la API del profesor.
+        unit = StructureUnit.objects.create(structure=structure, order=structure.units.count() + 1, title=title)
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 8, 12), activity=f'Clase de {title}', unit=unit)
+
+    def test_de_un_borrador_a_un_cambio_aprobado(self):
+        first = open_structure(self.section)
+        self.add_unit(first, 'Requisitos')
+        submit(first, self.professor)
+        reject(first, self.reviewer, 'Falta la unidad de diseño.')
+
+        # El profesor corrige la misma propuesta y la vuelve a enviar.
+        self.add_unit(first, 'Diseño')
+        submit(first, self.professor)
+        approve(first, self.reviewer)
+
+        # Un cambio sobre lo aprobado parte de una copia de la versión vigente.
+        change = open_structure(self.section)
+        self.assertEqual(list(change.units.values_list('title', flat=True)), ['Requisitos', 'Diseño'])
+        submit(change, self.professor)
+        approve(change, self.reviewer)
+
+        first.refresh_from_db()
+        change.refresh_from_db()
+        self.assertEqual(first.status, ProposalStatus.SUPERSEDED)
+        self.assertEqual(change.status, ProposalStatus.APPROVED)
