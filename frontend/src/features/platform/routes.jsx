@@ -6,6 +6,7 @@ import MyUniversityPage from "./MyUniversityPage";
 import NewUniversityAdminPage from "./NewUniversityAdminPage";
 import NewUniversityPage from "./NewUniversityPage";
 import RootRedirect from "./RootRedirect";
+import SuperadminShell from "./SuperadminShell";
 import SuperadminArea from "./SuperadminArea";
 import SuperadminLoginPage from "./SuperadminLoginPage";
 import SuperadminPage from "./SuperadminPage";
@@ -24,17 +25,23 @@ export const platformRoutes = [
       { path: "mi-universidad", element: <MyUniversityPage /> },
     ],
   },
-  { path: "superadmin/login", element: <SuperadminLoginPage /> },
   {
-    path: "superadmin",
-    element: <SuperadminArea />,
+    element: <SuperadminShell />,
+    handle: { standaloneLayout: true },
     children: [
-      { index: true, element: <SuperadminPage /> },
-      { path: "universidades", element: <UniversitiesPage /> },
-      { path: "universidades/nueva", element: <NewUniversityPage /> },
-      { path: "universidades/:id", element: <UniversityPage /> },
-      { path: "universidades/:id/editar", element: <EditUniversityPage /> },
-      { path: "universidades/:id/administradores/nuevo", element: <NewUniversityAdminPage /> },
+      { path: "superadmin/login", element: <SuperadminLoginPage /> },
+      {
+        path: "superadmin",
+        element: <SuperadminArea />,
+        children: [
+          { index: true, element: <SuperadminPage /> },
+          { path: "universidades", element: <UniversitiesPage /> },
+          { path: "universidades/nueva", element: <NewUniversityPage /> },
+          { path: "universidades/:id", element: <UniversityPage /> },
+          { path: "universidades/:id/editar", element: <EditUniversityPage /> },
+          { path: "universidades/:id/administradores/nuevo", element: <NewUniversityAdminPage /> },
+        ],
+      },
     ],
   },
 ];

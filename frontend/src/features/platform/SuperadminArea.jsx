@@ -1,6 +1,8 @@
-import { Navigate, Outlet, useOutletContext } from "react-router-dom";
+import { Navigate, useOutletContext } from "react-router-dom";
 
 import { isSuperadmin } from "./session";
+import SuperadminApiProvider from "./hooks/SuperadminApiProvider";
+import SuperadminLayout from "./components/SuperadminLayout";
 
 // Área de administración de la plataforma: solo entra un SuperAdmin. Las pantallas
 // del área reciben la misma sesión con useOutletContext().
@@ -11,5 +13,5 @@ export default function SuperadminArea() {
     return <Navigate to="/superadmin/login" replace />;
   }
 
-  return <Outlet context={context} />;
+  return <SuperadminApiProvider><SuperadminLayout /></SuperadminApiProvider>;
 }

@@ -1,64 +1,27 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import AdminRegistrationForm from "./components/AdminRegistrationForm";
+import { adminError } from "./components/adminErrors";
+import { Alert, Button, LoadingState, PageHeader } from "./components/ui";
+import useUniversityResource from "./hooks/useUniversityResource";
 
-import { apiFetch } from "../../api/client";
+function Registration({ id }) {
+  const { data: university, error, retry } = useUniversityResource(`/api/institutions/universities/${id}/`);
+  const back = `/superadmin/universidades/${id}`;
+  return (
+    <section className="sa-universities bo-editor-page">
+      <title>Registrar administrador · Berliné</title>
+      <Link className="bo-back" to={back}>← Detalle de universidad</Link>
+      {!university && !error && <LoadingState>Cargando universidad…</LoadingState>}
+      {error && <div className="bo-form-card sa-state-panel"><Alert>{adminError(error, "No se pudo cargar la universidad.")}</Alert><Button variant="quiet" onClick={retry}>Reintentar</Button></div>}
+      {university && (university.is_active ? <AdminRegistrationForm university={university} /> : <>
+        <PageHeader eyebrow="Gestión institucional" title="Registrar administrador" />
+        <div className="bo-form-card sa-state-panel"><h2>{university.name} está desactivada</h2><p>Reactiva la universidad antes de registrar nuevos administradores.</p><Link className="bo-btn bo-btn--primary" to={back}>Volver al detalle</Link></div>
+      </>)}
+    </section>
+  );
+}
 
-// Registro de un Admin de Universidad con su correo y una contraseña inicial (E1-07).
 export default function NewUniversityAdminPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const universityUrl = `/api/institutions/universities/${id}/`;
-  const universityPath = `/superadmin/universidades/${id}`;
-  const [university, setUniversity] = useState(null);
-  // Errores de la API: uno por campo, o un detail general.
-  const [errors, setErrors] = useState({});
-  const [sending, setSending] = useState(false);
-
-  useEffect(() => {
-    apiFetch(universityUrl)
-      .then(setUniversity)
-      .catch(() => setErrors({ detail: "No se pudo cargar la universidad." }));
-  }, [universityUrl]);
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setSending(true);
-    setErrors({});
-    try {
-      await apiFetch(`${universityUrl}admins/`, {
-        method: "POST",
-        body: { email: form.get("email"), password: form.get("password") },
-      });
-      navigate(universityPath);
-    } catch (err) {
-      setErrors(err.data ?? { detail: "No se pudo registrar el administrador." });
-      setSending(false);
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit}>
-      <h2>Registrar administrador{university && ` de ${university.name}`}</h2>
-      <p>
-        <label>
-          Correo{" "}
-          <input name="email" type="email" placeholder={university ? `nombre@${university.domain}` : ""} required />
-        </label>
-      </p>
-      {errors.email && <p role="alert">{errors.email.join(" ")}</p>}
-      <p>
-        <label>
-          Contraseña inicial <input name="password" type="password" autoComplete="new-password" required />
-        </label>
-      </p>
-      <p>El administrador inicia sesión con esta contraseña; compártela por un medio seguro.</p>
-      {errors.password && <p role="alert">{errors.password.join(" ")}</p>}
-      {errors.detail && <p role="alert">{errors.detail}</p>}
-      <button type="submit" disabled={sending}>
-        Registrar
-      </button>{" "}
-      <Link to={universityPath}>Cancelar</Link>
-    </form>
-  );
+  return <Registration key={id} id={id} />;
 }

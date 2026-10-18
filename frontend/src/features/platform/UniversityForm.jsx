@@ -4,8 +4,8 @@ import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 
 // Formulario para editar una universidad: nombre y dominio (E1-05) y roles de apoyo
-// (E1-09). Lo usan el Admin de Universidad y el SuperAdmin; onSaved recibe la
-// universidad guardada.
+// (E1-09). Lo usa el Admin de Universidad; SuperAdmin usa UniversityEditor.
+// onSaved recibe la universidad guardada.
 export default function UniversityForm({ university, onSaved, cancelTo }) {
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
