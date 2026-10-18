@@ -12,6 +12,7 @@ from .models import (
 )
 
 SECTION_INACTIVE = 'La sección está desactivada.'
+NOT_EDITABLE = 'Solo se puede editar una propuesta en borrador o rechazada.'
 NOT_SUBMITTABLE = 'Solo se puede enviar una propuesta en borrador o rechazada.'
 INCOMPLETE = 'Para enviarla, la propuesta necesita al menos una unidad y una fila en el cronograma.'
 NOT_IN_REVIEW = 'Solo se puede aprobar o rechazar una propuesta en revisión.'
@@ -49,6 +50,57 @@ def open_structure(section):
         # Otra solicitud abrió una propuesta al mismo tiempo y la restricción de una
         # sola propuesta abierta la detuvo.
         raise ProposalConflict(OPEN_PROPOSAL_EXISTS) from error
+    return structure
+
+
+def check_editable(structure):
+    """
+    Revisa que la propuesta se pueda editar: en borrador o rechazada, y con su sección
+    activa. Si no, lanza ProposalConflict.
+
+    La vista la llama antes de validar los datos, para que una propuesta que no se
+    puede editar responda 409 aunque los datos traigan errores. replace_content la
+    vuelve a llamar con la fila bloqueada, por si el estado cambió entremedio.
+    """
+    if structure.status not in (ProposalStatus.DRAFT, ProposalStatus.REJECTED):
+        raise ProposalConflict(NOT_EDITABLE)
+    if not structure.section.is_active:
+        raise ProposalConflict(SECTION_INACTIVE)
+
+
+def replace_content(structure, units, schedule):
+    """
+    Guarda el contenido completo de la propuesta: reemplaza sus unidades y su cronograma.
+
+    Acepta una propuesta incompleta, porque el contenido completo se exige al enviarla.
+    Una propuesta rechazada sigue rechazada hasta que se vuelve a enviar.
+
+    `units` es una lista de dicts con `title` y `description`; el número de cada unidad
+    es su posición, desde 1. `schedule` es una lista de dicts con `date`, `activity` y
+    `unit`, que es el número de una unidad de la lista o None. Los datos llegan ya
+    validados por StructureContentSerializer. Devuelve la propuesta actualizada.
+    """
+    with transaction.atomic():
+        structure = _locked(structure)
+        check_editable(structure)
+
+        structure.schedule.all().delete()
+        structure.units.all().delete()
+        # bulk_create: la misma cantidad de consultas sin importar cuántas filas se guarden.
+        new_units = StructureUnit.objects.bulk_create(
+            StructureUnit(structure=structure, order=number, title=unit['title'], description=unit['description'])
+            for number, unit in enumerate(units, start=1)
+        )
+        ScheduleEntry.objects.bulk_create(
+            ScheduleEntry(
+                structure=structure,
+                date=entry['date'],
+                activity=entry['activity'],
+                unit=new_units[entry['unit'] - 1] if entry['unit'] else None,
+            )
+            for entry in schedule
+        )
+        structure.save(update_fields=['updated_at'])
     return structure
 
 

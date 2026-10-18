@@ -20,6 +20,11 @@ OPEN_STATUSES = [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.
 OPEN_PROPOSAL_EXISTS = 'La sección ya tiene una propuesta abierta.'
 
 
+def date_outside_period_message(period):
+    """Error de una fecha del cronograma que cae fuera del período de la sección."""
+    return f'La fecha debe estar dentro del período: del {period.start_date} al {period.end_date}.'
+
+
 class Proposal(models.Model):
     """
     Base de lo que aprueba el Admin de Carrera: la estructura de la sección y el
@@ -183,8 +188,6 @@ class ScheduleEntry(models.Model):
         if self.date is not None:
             period = self.structure.section.academic_period
             if not (period.start_date <= self.date <= period.end_date):
-                errors['date'] = [
-                    f'La fecha debe estar dentro del período: del {period.start_date} al {period.end_date}.'
-                ]
+                errors['date'] = [date_outside_period_message(period)]
         if errors:
             raise ValidationError(errors)

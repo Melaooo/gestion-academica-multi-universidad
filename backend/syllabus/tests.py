@@ -1,11 +1,13 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from unittest import mock
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from academics.models import AcademicPeriod, Course, Section
 from accounts.models import Role, RoleAssignment, User
@@ -14,9 +16,23 @@ from institutions.models import University
 from organization.models import Faculty, Program
 
 from .models import ProposalStatus, ScheduleEntry, SectionStructure, StructureUnit
-from .services import ProposalConflict, approve, open_structure, reject, submit
+from .services import ProposalConflict, approve, open_structure, reject, replace_content, submit
 
 REJECTION_REASON = 'Faltan las fechas de las evaluaciones.'
+
+MY_SECTIONS_URL = '/api/syllabus/my-sections/'
+
+
+def section_structures_url(section):
+    return f'/api/syllabus/sections/{section.pk}/structures/'
+
+
+def current_structure_url(section):
+    return f'/api/syllabus/sections/{section.pk}/current-structure/'
+
+
+def structure_url(structure, action=''):
+    return f'/api/syllabus/structures/{structure.pk}/{action}'
 
 
 def add_user(university, name, role):
@@ -747,3 +763,660 @@ class ProposalCycleTests(SyllabusTestCase):
         change.refresh_from_db()
         self.assertEqual(first.status, ProposalStatus.SUPERSEDED)
         self.assertEqual(change.status, ProposalStatus.APPROVED)
+
+
+class SyllabusApiTestCase(SyllabusTestCase):
+    """Base de las pruebas de la API: el profesor de la sección tiene la sesión iniciada."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.client.force_login(self.professor)
+
+
+class MySectionsApiTests(SyllabusApiTestCase):
+    """GET my-sections/: las secciones del profesor, con el estado de su estructura."""
+
+    def test_muestra_las_secciones_del_profesor_con_su_curso_y_su_periodo(self):
+        response = self.client.get(MY_SECTIONS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{
+            'id': self.section.pk,
+            'number': 1,
+            'is_active': True,
+            'course': {
+                'id': self.section.course_id,
+                'code': 'ICC4204',
+                'name': 'Introducción a la Ingeniería de Software',
+            },
+            'period': {
+                'id': self.section.academic_period_id,
+                'code': '2026-20',
+                'start_date': '2026-08-03',
+                'end_date': '2026-12-11',
+            },
+            'current_structure': None,
+            'open_structure': None,
+        }])
+
+    def test_incluye_la_version_vigente_y_la_propuesta_abierta(self):
+        current = create_structure(self.section, ProposalStatus.APPROVED, reviewed_at=timezone.now())
+        proposal = create_structure(self.section, ProposalStatus.REJECTED)
+
+        section = self.client.get(MY_SECTIONS_URL).json()[0]
+
+        self.assertEqual(section['current_structure']['id'], current.pk)
+        self.assertIsNotNone(section['current_structure']['reviewed_at'])
+        self.assertEqual(section['open_structure'], {'id': proposal.pk, 'status': 'rejected'})
+
+    def test_no_muestra_las_versiones_reemplazadas(self):
+        create_structure(self.section, ProposalStatus.SUPERSEDED)
+
+        section = self.client.get(MY_SECTIONS_URL).json()[0]
+
+        self.assertIsNone(section['current_structure'])
+        self.assertIsNone(section['open_structure'])
+
+    def test_incluye_las_secciones_desactivadas(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        section = self.client.get(MY_SECTIONS_URL).json()[0]
+
+        self.assertFalse(section['is_active'])
+
+    def test_no_muestra_las_secciones_de_otros_profesores(self):
+        create_section(self.prueba, number=2, professor=add_user(self.prueba, 'otro.profesor', Role.PROFESSOR))
+        create_section(self.prueba, number=3)
+
+        response = self.client.get(MY_SECTIONS_URL)
+
+        self.assertEqual([section['id'] for section in response.json()], [self.section.pk])
+
+    def test_un_profesor_de_otra_universidad_no_ve_las_secciones_de_esta(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        response = self.client.get(MY_SECTIONS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.client.get(MY_SECTIONS_URL).status_code, 403)
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+
+        self.assertEqual(self.client.get(MY_SECTIONS_URL).status_code, 403)
+
+    def test_la_cantidad_de_consultas_no_crece_con_las_secciones(self):
+        with CaptureQueriesContext(connection) as with_one_section:
+            self.client.get(MY_SECTIONS_URL)
+        for number in [2, 3]:
+            section = create_section(self.prueba, number=number, professor=self.professor)
+            create_structure(section, ProposalStatus.APPROVED)
+            create_structure(section, ProposalStatus.IN_REVIEW)
+
+        with CaptureQueriesContext(connection) as with_three_sections:
+            response = self.client.get(MY_SECTIONS_URL)
+
+        self.assertEqual(len(response.json()), 3)
+        self.assertEqual(len(with_three_sections), len(with_one_section))
+
+
+class CreateStructureApiTests(SyllabusApiTestCase):
+    """POST sections/<id>/structures/: abre una propuesta en borrador."""
+
+    def test_abre_un_borrador_con_el_formato_del_contrato(self):
+        response = self.client.post(section_structures_url(self.section))
+
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertCountEqual(data, [
+            'id', 'section', 'status', 'rejection_reason', 'units', 'schedule',
+            'updated_at', 'submitted_at', 'submitted_by', 'reviewed_at', 'reviewed_by',
+        ])
+        self.assertEqual(data['id'], SectionStructure.objects.get().pk)
+        self.assertEqual(data['section']['id'], self.section.pk)
+        self.assertEqual(data['status'], 'draft')
+        self.assertEqual(data['units'], [])
+        self.assertEqual(data['schedule'], [])
+        for field in ['rejection_reason', 'submitted_at', 'submitted_by', 'reviewed_at', 'reviewed_by']:
+            self.assertIsNone(data[field], field)
+
+    def test_parte_de_una_copia_de_la_version_vigente(self):
+        current = create_structure(self.section, ProposalStatus.APPROVED)
+        unit = StructureUnit.objects.create(structure=current, order=1, title='Requisitos')
+        ScheduleEntry.objects.create(structure=current, date=date(2026, 8, 12), activity='Clase', unit=unit)
+
+        data = self.client.post(section_structures_url(self.section)).json()
+
+        self.assertEqual(data['units'], [{'order': 1, 'title': 'Requisitos', 'description': ''}])
+        self.assertEqual(data['schedule'], [{'date': '2026-08-12', 'activity': 'Clase', 'unit': 1}])
+
+    def test_responde_409_si_ya_hay_una_propuesta_abierta(self):
+        create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        response = self.client.post(section_structures_url(self.section))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La sección ya tiene una propuesta abierta.'})
+
+    def test_responde_409_si_la_seccion_esta_desactivada(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.client.post(section_structures_url(self.section))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La sección está desactivada.'})
+
+    def test_responde_404_si_la_seccion_es_de_otro_profesor(self):
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        other_section = create_section(self.prueba, number=2, professor=other_professor)
+
+        response = self.client.post(section_structures_url(other_section))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La sección no existe.'})
+        self.assertFalse(SectionStructure.objects.exists())
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        response = self.client.post(section_structures_url(self.section))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        response = self.client.post(section_structures_url(self.section))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(SectionStructure.objects.exists())
+
+
+class StructureDetailApiTests(SyllabusApiTestCase):
+    """GET structures/<id>/: el detalle de una propuesta de una sección del profesor."""
+
+    def test_muestra_la_propuesta_con_sus_unidades_su_cronograma_y_su_revision(self):
+        reviewer = User.objects.create_user('revisor@prueba.cl', university=self.prueba)
+        structure = create_structure(
+            self.section,
+            ProposalStatus.REJECTED,
+            submitted_by=self.professor,
+            submitted_at=datetime(2026, 10, 16, 14, 20, tzinfo=UTC),
+            reviewed_by=reviewer,
+            reviewed_at=datetime(2026, 10, 16, 18, 2, tzinfo=UTC),
+        )
+        StructureUnit.objects.create(structure=structure, order=2, title='Diseño')
+        requirements = StructureUnit.objects.create(
+            structure=structure, order=1, title='Requisitos', description='Levantamiento.'
+        )
+        ScheduleEntry.objects.create(
+            structure=structure, date=date(2026, 8, 19), activity='Historias de usuario', unit=requirements
+        )
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 8, 12), activity='Introducción al curso')
+
+        response = self.client.get(structure_url(structure))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'rejected')
+        self.assertEqual(data['rejection_reason'], REJECTION_REASON)
+        self.assertEqual(data['units'], [
+            {'order': 1, 'title': 'Requisitos', 'description': 'Levantamiento.'},
+            {'order': 2, 'title': 'Diseño', 'description': ''},
+        ])
+        self.assertEqual(data['schedule'], [
+            {'date': '2026-08-12', 'activity': 'Introducción al curso', 'unit': None},
+            {'date': '2026-08-19', 'activity': 'Historias de usuario', 'unit': 1},
+        ])
+        # Las fechas con hora salen en la zona horaria de Chile.
+        self.assertEqual(data['submitted_by'], 'profesor@prueba.cl')
+        self.assertEqual(data['submitted_at'], '2026-10-16T11:20:00-03:00')
+        self.assertEqual(data['reviewed_by'], 'revisor@prueba.cl')
+        self.assertEqual(data['reviewed_at'], '2026-10-16T15:02:00-03:00')
+
+    def test_el_profesor_ve_sus_propuestas_en_cualquier_estado(self):
+        for status in ProposalStatus.values:
+            with self.subTest(status=status):
+                structure = create_structure(self.section, status)
+
+                self.assertEqual(self.client.get(structure_url(structure)).status_code, 200)
+
+                structure.delete()
+
+    def test_responde_404_si_la_propuesta_es_de_otro_profesor(self):
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        structure = create_structure(create_section(self.prueba, number=2, professor=other_professor))
+
+        response = self.client.get(structure_url(structure))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La propuesta no existe.'})
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        structure = create_structure(self.section)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        self.assertEqual(self.client.get(structure_url(structure)).status_code, 404)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        structure = create_structure(self.section)
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.client.get(structure_url(structure)).status_code, 403)
+
+    def test_la_cantidad_de_consultas_no_crece_con_el_contenido(self):
+        structure = create_structure(self.section)
+        unit = StructureUnit.objects.create(structure=structure, order=1, title='Unidad 1')
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 8, 12), activity='Clase 1', unit=unit)
+        with CaptureQueriesContext(connection) as with_one_row:
+            self.client.get(structure_url(structure))
+        for number in range(2, 6):
+            unit = StructureUnit.objects.create(structure=structure, order=number, title=f'Unidad {number}')
+            ScheduleEntry.objects.create(
+                structure=structure, date=date(2026, 8, 12 + number), activity=f'Clase {number}', unit=unit
+            )
+
+        with CaptureQueriesContext(connection) as with_five_rows:
+            response = self.client.get(structure_url(structure))
+
+        self.assertEqual(len(response.json()['schedule']), 5)
+        self.assertEqual(len(with_five_rows), len(with_one_row))
+
+
+class SubmitStructureApiTests(SyllabusApiTestCase):
+    """POST structures/<id>/submit/: envía a revisión un borrador o una rechazada ya corregida."""
+
+    def complete_structure(self, status=ProposalStatus.DRAFT, section=None):
+        structure = create_structure(section or self.section, status)
+        unit = StructureUnit.objects.create(structure=structure, order=1, title='Requisitos')
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 8, 12), activity='Clase', unit=unit)
+        return structure
+
+    def test_envia_la_propuesta_a_revision(self):
+        structure = self.complete_structure()
+
+        response = self.client.post(structure_url(structure, 'submit/'))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'in_review')
+        self.assertEqual(data['submitted_by'], 'profesor@prueba.cl')
+        self.assertIsNotNone(data['submitted_at'])
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
+
+    def test_reenvia_una_propuesta_rechazada_y_mantiene_el_motivo(self):
+        structure = self.complete_structure(ProposalStatus.REJECTED)
+
+        response = self.client.post(structure_url(structure, 'submit/'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'in_review')
+        self.assertEqual(response.json()['rejection_reason'], REJECTION_REASON)
+
+    def test_responde_409_si_la_propuesta_esta_incompleta(self):
+        structure = create_structure(self.section)
+
+        response = self.client.post(structure_url(structure, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {
+            'detail': 'Para enviarla, la propuesta necesita al menos una unidad y una fila en el cronograma.',
+        })
+
+    def test_responde_409_si_ya_esta_en_revision(self):
+        structure = self.complete_structure(ProposalStatus.IN_REVIEW)
+
+        response = self.client.post(structure_url(structure, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede enviar una propuesta en borrador o rechazada.'})
+
+    def test_responde_409_si_la_seccion_esta_desactivada(self):
+        structure = self.complete_structure()
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.client.post(structure_url(structure, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La sección está desactivada.'})
+
+    def test_responde_404_si_la_propuesta_es_de_otro_profesor(self):
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        structure = self.complete_structure(section=create_section(self.prueba, number=2, professor=other_professor))
+
+        response = self.client.post(structure_url(structure, 'submit/'))
+
+        self.assertEqual(response.status_code, 404)
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.DRAFT)
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        structure = self.complete_structure()
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        self.assertEqual(self.client.post(structure_url(structure, 'submit/')).status_code, 404)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        structure = self.complete_structure()
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        response = self.client.post(structure_url(structure, 'submit/'))
+
+        self.assertEqual(response.status_code, 403)
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.DRAFT)
+
+    def test_el_profesor_abre_guarda_y_envia_su_estructura_por_la_api(self):
+        structure_id = self.client.post(section_structures_url(self.section)).json()['id']
+        self.client.put(f'/api/syllabus/structures/{structure_id}/', {
+            'units': [{'title': 'Requisitos'}],
+            'schedule': [{'date': '2026-08-12', 'activity': 'Introducción al curso', 'unit': 1}],
+        }, format='json')
+
+        response = self.client.post(f'/api/syllabus/structures/{structure_id}/submit/')
+
+        self.assertEqual(response.status_code, 200)
+        section = self.client.get(MY_SECTIONS_URL).json()[0]
+        self.assertEqual(section['open_structure'], {'id': structure_id, 'status': 'in_review'})
+
+
+class CurrentStructureApiTests(SyllabusApiTestCase):
+    """GET sections/<id>/current-structure/: la versión vigente de la sección."""
+
+    def test_muestra_la_version_vigente(self):
+        current = create_structure(self.section, ProposalStatus.APPROVED)
+        # Una propuesta abierta no reemplaza a la vigente hasta que se aprueba.
+        create_structure(self.section)
+
+        response = self.client.get(current_structure_url(self.section))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], current.pk)
+        self.assertEqual(response.json()['status'], 'approved')
+
+    def test_responde_404_si_la_seccion_no_tiene_version_vigente(self):
+        create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        response = self.client.get(current_structure_url(self.section))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La sección todavía no tiene una estructura aprobada.'})
+
+    def test_responde_404_si_la_seccion_es_de_otro_profesor(self):
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        other_section = create_section(self.prueba, number=2, professor=other_professor)
+        create_structure(other_section, ProposalStatus.APPROVED)
+
+        response = self.client.get(current_structure_url(other_section))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La sección no existe.'})
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        create_structure(self.section, ProposalStatus.APPROVED)
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.client.get(current_structure_url(self.section)).status_code, 403)
+
+
+class ReplaceContentServiceTests(SyllabusTestCase):
+    """Guardar reemplaza todo el contenido de una propuesta en borrador o rechazada."""
+
+    UNITS = [
+        {'title': 'Requisitos', 'description': 'Levantamiento y especificación.'},
+        {'title': 'Diseño', 'description': ''},
+    ]
+    SCHEDULE = [
+        {'date': date(2026, 8, 19), 'activity': 'Historias de usuario', 'unit': 1},
+        {'date': date(2026, 8, 12), 'activity': 'Introducción al curso', 'unit': None},
+    ]
+
+    def test_reemplaza_las_unidades_y_el_cronograma(self):
+        structure = create_structure(self.section)
+        old_unit = StructureUnit.objects.create(structure=structure, order=1, title='Unidad anterior')
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 9, 1), activity='Clase anterior', unit=old_unit)
+
+        replace_content(structure, self.UNITS, self.SCHEDULE)
+
+        self.assertEqual(
+            list(structure.units.values_list('order', 'title', 'description')),
+            [(1, 'Requisitos', 'Levantamiento y especificación.'), (2, 'Diseño', '')],
+        )
+        self.assertEqual(
+            list(structure.schedule.values_list('date', 'activity', 'unit__order')),
+            [(date(2026, 8, 12), 'Introducción al curso', None), (date(2026, 8, 19), 'Historias de usuario', 1)],
+        )
+
+    def test_acepta_una_propuesta_sin_contenido(self):
+        structure = create_structure(self.section)
+        StructureUnit.objects.create(structure=structure, order=1, title='Requisitos')
+
+        replace_content(structure, [], [])
+
+        self.assertFalse(structure.units.exists())
+        self.assertFalse(structure.schedule.exists())
+
+    def test_una_propuesta_rechazada_sigue_rechazada_y_conserva_el_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.REJECTED)
+
+        saved = replace_content(structure, self.UNITS, self.SCHEDULE)
+
+        self.assertEqual(saved.status, ProposalStatus.REJECTED)
+        self.assertEqual(saved.rejection_reason, REJECTION_REASON)
+
+    def test_actualiza_la_fecha_de_modificacion(self):
+        structure = create_structure(self.section)
+        long_ago = datetime(2026, 1, 1, tzinfo=UTC)
+        SectionStructure.objects.filter(pk=structure.pk).update(updated_at=long_ago)
+
+        saved = replace_content(structure, self.UNITS, self.SCHEDULE)
+
+        self.assertGreater(saved.updated_at, long_ago)
+
+    def test_no_edita_una_propuesta_en_revision_aprobada_ni_reemplazada(self):
+        for status in [ProposalStatus.IN_REVIEW, ProposalStatus.APPROVED, ProposalStatus.SUPERSEDED]:
+            with self.subTest(status=status):
+                structure = create_structure(self.section, status)
+                StructureUnit.objects.create(structure=structure, order=1, title='Requisitos')
+
+                with self.assertRaisesMessage(ProposalConflict, 'Solo se puede editar una propuesta en borrador o rechazada.'):
+                    replace_content(structure, self.UNITS, self.SCHEDULE)
+
+                self.assertEqual(list(structure.units.values_list('title', flat=True)), ['Requisitos'])
+                structure.delete()
+
+    def test_no_edita_en_una_seccion_desactivada(self):
+        structure = create_structure(self.section)
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        with self.assertRaisesMessage(ProposalConflict, 'La sección está desactivada.'):
+            replace_content(structure, self.UNITS, self.SCHEDULE)
+
+
+class SaveStructureApiTests(SyllabusApiTestCase):
+    """PUT structures/<id>/: guarda todo el contenido de la propuesta."""
+
+    def setUp(self):
+        super().setUp()
+        self.structure = create_structure(self.section)
+
+    def payload(self, units=None, schedule=None):
+        # Contenido válido; cada test cambia solo lo que quiere probar.
+        if units is None:
+            units = [
+                {'title': 'Requisitos', 'description': 'Levantamiento y especificación.'},
+                {'title': 'Diseño', 'description': ''},
+            ]
+        if schedule is None:
+            schedule = [
+                {'date': '2026-08-19', 'activity': 'Historias de usuario', 'unit': 1},
+                {'date': '2026-08-12', 'activity': 'Introducción al curso', 'unit': None},
+            ]
+        return {'units': units, 'schedule': schedule}
+
+    def put(self, body, structure=None):
+        return self.client.put(structure_url(structure or self.structure), body, format='json')
+
+    def test_guarda_el_contenido_y_devuelve_la_propuesta(self):
+        response = self.put(self.payload())
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'draft')
+        self.assertEqual(data['units'], [
+            {'order': 1, 'title': 'Requisitos', 'description': 'Levantamiento y especificación.'},
+            {'order': 2, 'title': 'Diseño', 'description': ''},
+        ])
+        self.assertEqual(data['schedule'], [
+            {'date': '2026-08-12', 'activity': 'Introducción al curso', 'unit': None},
+            {'date': '2026-08-19', 'activity': 'Historias de usuario', 'unit': 1},
+        ])
+        self.assertEqual(self.structure.units.count(), 2)
+
+    def test_la_descripcion_y_la_unidad_son_opcionales(self):
+        response = self.put(self.payload(
+            units=[{'title': 'Requisitos'}],
+            schedule=[{'date': '2026-08-12', 'activity': 'Clase'}],
+        ))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['units'], [{'order': 1, 'title': 'Requisitos', 'description': ''}])
+        self.assertEqual(response.json()['schedule'], [{'date': '2026-08-12', 'activity': 'Clase', 'unit': None}])
+
+    def test_informa_el_error_de_cada_unidad_en_su_posicion(self):
+        response = self.put(self.payload(units=[{'title': 'Requisitos'}, {'title': '   '}]))
+
+        self.assertEqual(response.status_code, 400)
+        # Solo aparece la posición de la unidad con error.
+        errors = response.json()['units']
+        self.assertEqual(list(errors), ['1'])
+        self.assertIn('title', errors['1'])
+        self.assertFalse(self.structure.units.exists())
+
+    def test_informa_una_fecha_fuera_del_periodo_en_su_fila(self):
+        response = self.put(self.payload(schedule=[
+            {'date': '2026-08-12', 'activity': 'Clase', 'unit': None},
+            {'date': '2026-12-12', 'activity': 'Examen', 'unit': None},
+        ]))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'schedule': {
+            '1': {'date': ['La fecha debe estar dentro del período: del 2026-08-03 al 2026-12-11.']},
+        }})
+
+    def test_informa_una_unidad_que_no_esta_en_la_lista(self):
+        response = self.put(self.payload(
+            units=[{'title': 'Requisitos'}],
+            schedule=[{'date': '2026-08-12', 'activity': 'Clase', 'unit': 2}],
+        ))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'schedule': {'0': {'unit': ['No existe la unidad 2.']}}})
+
+    def test_informa_la_unidad_inexistente_junto_con_los_errores_de_otros_campos(self):
+        response = self.put(self.payload(
+            units=[{'title': ''}],
+            schedule=[{'date': '2026-08-12', 'activity': 'Clase', 'unit': 2}],
+        ))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('title', response.json()['units']['0'])
+        self.assertEqual(response.json()['schedule'], {'0': {'unit': ['No existe la unidad 2.']}})
+
+    def test_una_fila_informa_su_fecha_y_su_unidad_a_la_vez(self):
+        response = self.put(self.payload(
+            units=[{'title': 'Requisitos'}],
+            schedule=[{'date': '2026-12-12', 'activity': 'Examen', 'unit': 3}],
+        ))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'schedule': {'0': {
+            'date': ['La fecha debe estar dentro del período: del 2026-08-03 al 2026-12-11.'],
+            'unit': ['No existe la unidad 3.'],
+        }}})
+
+    def test_exige_las_unidades_y_el_cronograma(self):
+        response = self.put({})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertCountEqual(response.json(), ['units', 'schedule'])
+
+    def test_responde_409_si_la_propuesta_esta_en_revision(self):
+        self.structure.status = ProposalStatus.IN_REVIEW
+        self.structure.save(update_fields=['status'])
+
+        response = self.put(self.payload())
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede editar una propuesta en borrador o rechazada.'})
+
+    def test_responde_409_si_la_seccion_esta_desactivada(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.put(self.payload())
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La sección está desactivada.'})
+
+    def test_responde_409_si_esta_en_revision_aunque_los_datos_tengan_errores(self):
+        self.structure.status = ProposalStatus.IN_REVIEW
+        self.structure.save(update_fields=['status'])
+
+        response = self.put({'units': [{'title': ''}], 'schedule': [{'date': '2030-01-01'}]})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede editar una propuesta en borrador o rechazada.'})
+
+    def test_responde_409_si_la_seccion_esta_desactivada_aunque_los_datos_tengan_errores(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.put({})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La sección está desactivada.'})
+
+    def test_responde_404_si_la_propuesta_es_de_otro_profesor(self):
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        other = create_structure(create_section(self.prueba, number=2, professor=other_professor))
+
+        response = self.put(self.payload(), structure=other)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(other.units.exists())
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.put(self.payload()).status_code, 403)
+
+    def test_la_cantidad_de_consultas_no_crece_con_el_contenido(self):
+        one_unit = [{'title': 'Unidad 1'}]
+        one_row = [{'date': '2026-08-11', 'activity': 'Clase 1', 'unit': 1}]
+        self.put(self.payload(units=one_unit, schedule=one_row))
+        with CaptureQueriesContext(connection) as with_one_row:
+            self.put(self.payload(units=one_unit, schedule=one_row))
+        five_units = [{'title': f'Unidad {number}'} for number in range(1, 6)]
+        five_rows = [{'date': f'2026-08-1{number}', 'activity': f'Clase {number}', 'unit': number} for number in range(1, 6)]
+
+        with CaptureQueriesContext(connection) as with_five_rows:
+            response = self.put(self.payload(units=five_units, schedule=five_rows))
+
+        self.assertEqual(len(response.json()['schedule']), 5)
+        self.assertEqual(len(with_five_rows), len(with_one_row))
