@@ -35,7 +35,8 @@ function sectionsSummary(sections) {
 
 // Detalle de un curso (E2-05), como la pantalla "05 Curso creado y asignado" del
 // mockup (J1). Si se llega recién creado (nota `created` en la navegación), muestra
-// el aviso de éxito y el botón para crear otro.
+// el aviso de éxito y el botón para crear otro; si se vuelve de editarlo (nota `edited`,
+// E2-07), el aviso de que se editó. El botón "Editar" solo aparece si el curso está activo.
 // Las tarjetas y el período muestran la sección 1, que es a la que se llega después de
 // crear un curso con sus secciones (E2-11).
 export default function CourseDetailPage() {
@@ -48,6 +49,7 @@ export default function CourseDetailPage() {
   // El traspaso es del Admin de Carrera: la API responde 403 al SuperAdmin, que sí puede ver el curso.
   const canTransfer = session.user.roles.includes("program_admin");
   const justCreated = location.state?.created;
+  const justEdited = location.state?.edited;
   const firstSection = course?.sections.find((section) => section.number === 1);
   // Activo si el curso y su sección 1 lo están; un curso sin secciones depende solo de sí mismo.
   const isActive = course?.is_active && (!firstSection || firstSection.is_active);
@@ -84,6 +86,11 @@ export default function CourseDetailPage() {
             <p className="academics-success-text">{sectionsSummary(course.sections)}</p>
           </div>
         )}
+        {course && justEdited && (
+          <div className="academics-success" role="status">
+            <h3 className="academics-success-title">Curso editado.</h3>
+          </div>
+        )}
         {course && (
           <>
             {/* TODO: los "—" que quedan son datos que todavía no existen: el material, los
@@ -114,9 +121,14 @@ export default function CourseDetailPage() {
                 <p className="academics-card-hint">{firstSection?.academic_period.code ?? "—"}</p>
               </div>
             </div>
-            <h3 className="org-section-title">
-              Resumen del curso
-            </h3>
+            <div className="academics-section-header">
+              <h3 className="org-section-title">Resumen del curso</h3>
+              {course.is_active && (
+                <Link className="org-btn-small" to={`/cursos/${id}/editar`}>
+                  Editar
+                </Link>
+              )}
+            </div>
             <table className="org-table academics-summary">
               <thead>
                 <tr>

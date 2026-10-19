@@ -19,6 +19,7 @@ from .serializers import (
     AcademicPeriodSerializer,
     CourseDetailSerializer,
     CourseSerializer,
+    CourseUpdateSerializer,
     EnrollmentSerializer,
     NewSectionsSerializer,
     PERIOD_INACTIVE,
@@ -43,6 +44,7 @@ PROGRAM_INACTIVE = 'La carrera está desactivada.'
 PROGRAM_NOT_FOUND = 'La carrera no existe.'
 PERIOD_HAS_SECTIONS = 'No se puede cambiar el año ni el semestre de un período con secciones.'
 COURSE_NOT_FOUND = 'El curso no existe.'
+COURSE_INACTIVE = 'El curso está desactivado.'
 STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
 SECTION_NOT_FOUND = 'La sección no existe.'
 SECTION_INACTIVE = 'La sección está desactivada.'
@@ -247,11 +249,33 @@ def courses(request):
     return Response(CourseDetailSerializer(course).data, status=status.HTTP_201_CREATED)
 
 
-@api_view(['GET'])
+@api_view(['GET', 'PATCH'])
 @permission_classes([HasRole(Role.PROGRAM_ADMIN)])
 def course_detail(request, pk):
-    """Muestra un curso con sus secciones (E2-05, E2-11); lo usa la pantalla posterior a crearlo."""
+    """Muestra un curso con sus secciones (E2-05, E2-11) o edita su nombre (E2-07)."""
     course = _get_or_404(_visible_courses(request), COURSE_NOT_FOUND, pk=pk)
+
+    if request.method == 'PATCH':
+        return _edit_course(request, course)
+    return Response(CourseDetailSerializer(course).data)
+
+
+def _edit_course(request, course):
+    """Edita el nombre de un curso (E2-07); no se puede si él o algo sobre él está desactivado."""
+    program = course.program
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    # Igual que con las carreras: un curso desactivado no se edita.
+    if not course.is_active:
+        return Response({'detail': COURSE_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    # Sin contexto: la sigla y la carrera son de solo lectura, así que nadie lo usa.
+    serializer = CourseUpdateSerializer(course, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    course = serializer.save()
     return Response(CourseDetailSerializer(course).data)
 
 

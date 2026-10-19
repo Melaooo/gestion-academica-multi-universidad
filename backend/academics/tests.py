@@ -1897,6 +1897,182 @@ class ProgramAdminListCoursesTests(CourseApiTestCase):
         self.assertEqual(self.client.get(COURSES_URL).json(), [created])
 
 
+class EditCourseTests(CourseApiTestCase):
+    """E2-07 · Editar curso: solo cambia el nombre; la sigla, la carrera y el estado no."""
+
+    def setUp(self):
+        super().setUp()
+        self.course = create_course(self.prueba, program=self.program)
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def edit(self, course=None, **body):
+        return self.client.patch(course_url(course or self.course), body, format='json')
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+
+        self.assertEqual(self.edit(name='Otro nombre').status_code, 403)
+
+    def test_rechaza_a_usuarios_sin_el_rol(self):
+        faculty_admin = User.objects.create_user('decano@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(user=faculty_admin, role=Role.FACULTY_ADMIN, faculty=self.program.faculty)
+        users = [faculty_admin] + [
+            add_user(self.prueba, role.value, role) for role in (Role.UNIVERSITY_ADMIN, Role.PROFESSOR, Role.STUDENT)
+        ]
+        for user in users:
+            self.client.force_login(user)
+            with self.subTest(user=user.email):
+                self.assertEqual(self.edit(name='Otro nombre').status_code, 403)
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.name, 'Introducción a la Ingeniería de Software')
+
+    def test_edita_el_nombre_de_un_curso_de_su_carrera(self):
+        response = self.edit(name='Ingeniería de Software')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['name'], 'Ingeniería de Software')
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.name, 'Ingeniería de Software')
+
+    def test_al_volver_a_consultar_muestra_los_datos_nuevos(self):
+        edited = self.edit(name='Ingeniería de Software').json()
+
+        self.assertEqual(self.client.get(course_url(self.course)).json(), edited)
+        self.assertEqual(self.client.get(COURSES_URL).json()[0]['name'], 'Ingeniería de Software')
+
+    def test_responde_el_curso_con_sus_secciones(self):
+        Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
+
+        response = self.edit(name='Ingeniería de Software')
+
+        self.assertEqual([section['number'] for section in response.json()['sections']], [1])
+
+    def test_no_edita_cursos_de_otra_carrera_de_su_universidad(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        course = create_course(self.prueba, code='ICC1001', name='Programación', program=industrial)
+
+        response = self.edit(course, name='Otro nombre')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
+        course.refresh_from_db()
+        self.assertEqual(course.name, 'Programación')
+
+    def test_no_edita_cursos_de_otra_universidad(self):
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program)
+
+        response = self.edit(course, name='Otro nombre')
+
+        self.assertEqual(response.status_code, 404)
+        course.refresh_from_db()
+        self.assertEqual(course.name, 'Microeconomía')
+
+    def test_conserva_la_carrera_aunque_se_envie_otra(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+
+        for program in (industrial, self.otra_program):
+            with self.subTest(program=program.name):
+                response = self.edit(name='Ingeniería de Software', program=program.pk)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['program']['id'], self.program.pk)
+                self.course.refresh_from_db()
+                self.assertEqual(self.course.program, self.program)
+
+    def test_ignora_la_sigla_si_se_envia(self):
+        response = self.edit(name='Ingeniería de Software', code='ICC9999')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['code'], 'ICC4204')
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.code, 'ICC4204')
+
+    def test_ignora_la_sigla_aunque_este_repetida(self):
+        # Como la sigla no se valida al editar, una repetida tampoco da error.
+        create_course(self.prueba, code='ICC1001', name='Programación', program=self.program)
+
+        response = self.edit(name='Ingeniería de Software', code='ICC1001')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['code'], 'ICC4204')
+
+    def test_ignora_el_estado_si_se_envia(self):
+        response = self.edit(name='Ingeniería de Software', is_active=False)
+
+        self.assertEqual(response.status_code, 200)
+        self.course.refresh_from_db()
+        self.assertTrue(self.course.is_active)
+
+    def test_rechaza_un_nombre_vacio(self):
+        for name in ('', None):
+            with self.subTest(name=name):
+                response = self.edit(name=name)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('name', response.json())
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.name, 'Introducción a la Ingeniería de Software')
+
+    def test_sin_datos_no_cambia_nada(self):
+        response = self.edit()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['name'], 'Introducción a la Ingeniería de Software')
+
+    def test_no_edita_si_algo_esta_desactivado(self):
+        cases = [
+            (self.prueba, 'La universidad está desactivada.'),
+            (self.program.faculty, 'La facultad está desactivada.'),
+            (self.program, 'La carrera está desactivada.'),
+            (self.course, 'El curso está desactivado.'),
+        ]
+        # El SuperAdmin no depende de una universidad activa para iniciar sesión.
+        self.client.force_login(self.superadmin)
+        for inactive, detail in cases:
+            with self.subTest(detail=detail):
+                inactive.is_active = False
+                inactive.save()
+
+                response = self.edit(name='Otro nombre')
+
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {'detail': detail})
+                inactive.is_active = True
+                inactive.save()
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.name, 'Introducción a la Ingeniería de Software')
+
+    def test_el_admin_de_carrera_recibe_409_si_su_carrera_esta_desactivada(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.edit(name='Otro nombre')
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La carrera está desactivada.'})
+
+    def test_el_superadmin_edita_cursos_de_cualquier_universidad(self):
+        self.client.force_login(self.superadmin)
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program)
+
+        response = self.edit(course, name='Microeconomía I')
+
+        self.assertEqual(response.status_code, 200)
+        course.refresh_from_db()
+        self.assertEqual(course.name, 'Microeconomía I')
+
+    def test_no_modifica_las_secciones_ni_otros_cursos(self):
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
+        other = create_course(self.prueba, code='ICC1001', name='Programación', program=self.program)
+
+        self.edit(name='Ingeniería de Software')
+
+        section.refresh_from_db()
+        self.assertEqual((section.course, section.number, section.capacity), (self.course, 1, 45))
+        other.refresh_from_db()
+        self.assertEqual(other.name, 'Programación')
+
+
 class TeachingStaffMemberModelTests(TestCase):
     """Planta docente de una carrera (E2-09): un profesor no se repite en la misma carrera."""
 

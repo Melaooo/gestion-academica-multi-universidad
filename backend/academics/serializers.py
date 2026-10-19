@@ -315,6 +315,19 @@ class CourseDetailSerializer(CourseSerializer):
         return SectionSerializer(sections, many=True).data
 
 
+class CourseUpdateSerializer(CourseSerializer):
+    """
+    Edición de un curso (E2-07): solo cambia el nombre.
+
+    La sigla identifica al curso y queda de solo lectura, igual que la carrera:
+    si llegan en el body, se ignoran. El estado se cambia con los endpoints de
+    activar y desactivar (E2-08), no editando.
+    """
+
+    class Meta(CourseSerializer.Meta):
+        read_only_fields = ['is_active', 'code']
+
+
 class EnrollmentSerializer(serializers.Serializer):
     """
     Alumno inscrito en una sección (E2-16). Se recibe solo `student` (el id de un usuario).

@@ -2,6 +2,7 @@ import OrgGuard from "../organization/OrgGuard";
 import E3Layout from "../syllabus/E3Layout";
 import CourseDetailPage from "./CourseDetailPage";
 import CoursesPage from "./CoursesPage";
+import EditCoursePage from "./EditCoursePage";
 import EditPeriodPage from "./EditPeriodPage";
 import MySectionsPage from "./MySectionsPage";
 import MySupportSectionsPage from "./MySupportSectionsPage";
@@ -39,6 +40,7 @@ export const academicsRoutes = [
           { path: "cursos", element: <CoursesPage /> },
           { path: "cursos/nuevo", element: <NewCoursePage /> },
           { path: "cursos/:id", element: <CourseDetailPage /> },
+          { path: "cursos/:id/editar", element: <EditCoursePage /> },
           { path: "secciones", element: <SectionsPage /> },
         ],
       },

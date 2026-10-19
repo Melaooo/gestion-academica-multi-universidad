@@ -29,6 +29,18 @@
   margin: 0;
 }
 
+/* Título de sección con una acción a la derecha, como "Resumen del curso" y su botón "Editar" (E2-07). */
+.academics-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 12px;
+}
+
+.academics-section-header .org-section-title {
+  margin: 0;
+}
+
 /* Tarjetas de resumen de "05 Curso creado y asignado" (J1): cuatro en fila. */
 .academics-cards {
   display: grid;

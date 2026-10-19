@@ -228,3 +228,56 @@ describe("CourseDetailPage: la sección 1 (E2-11)", () => {
     expect(screen.getByText("Activo")).toBeTruthy();
   });
 });
+
+describe("CourseDetailPage: editar el curso (E2-07)", () => {
+  it("muestra el botón Editar, que lleva al formulario de edición", async () => {
+    apiFetch.mockResolvedValueOnce(COURSE);
+
+    renderPage();
+
+    expect((await screen.findByRole("link", { name: "Editar" })).getAttribute("href")).toBe("/cursos/12/editar");
+  });
+
+  it("el SuperAdmin también ve el botón Editar", async () => {
+    apiFetch.mockResolvedValueOnce(COURSE);
+
+    renderPage("/cursos/12", ["superadmin"]);
+
+    expect(await screen.findByRole("link", { name: "Editar" })).toBeTruthy();
+  });
+
+  it("oculta Editar si el curso está desactivado", async () => {
+    apiFetch.mockResolvedValueOnce({ ...COURSE, is_active: false });
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: "ICC4204 · Ingeniería de Software" });
+    expect(screen.queryByRole("link", { name: "Editar" })).toBeNull();
+  });
+
+  it("muestra Editar aunque la sección 1 esté desactivada: lo que se edita es el curso", async () => {
+    apiFetch.mockResolvedValueOnce({ ...COURSE, sections: [section(1, { is_active: false })] });
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: "Editar" })).toBeTruthy();
+  });
+
+  it("muestra el aviso al volver de editarlo", async () => {
+    apiFetch.mockResolvedValueOnce(COURSE);
+
+    renderPage({ pathname: "/cursos/12", state: { edited: true } });
+
+    expect(await screen.findByText("Curso editado.")).toBeTruthy();
+    expect(screen.queryByText("Curso creado correctamente")).toBeNull();
+  });
+
+  it("no muestra el aviso de editado si se entra directo por la URL", async () => {
+    apiFetch.mockResolvedValueOnce(COURSE);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: "ICC4204 · Ingeniería de Software" });
+    expect(screen.queryByText("Curso editado.")).toBeNull();
+  });
+});
