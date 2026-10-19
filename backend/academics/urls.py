@@ -9,4 +9,7 @@ urlpatterns = [
     path('periods/<int:pk>/activate/', views.activate_period),
     path('courses/', views.courses),
     path('courses/<int:pk>/', views.course_detail),
+    path('my-program/staff/', views.my_program_staff),
+    path('my-program/staff/candidates/', views.my_program_staff_candidates),
+    path('my-program/staff/<int:pk>/', views.my_program_staff_member),
 ]

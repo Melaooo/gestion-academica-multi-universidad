@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "../../api/client";
+import TeachingStaffSection from "../academics/TeachingStaffSection";
 import OrgTopbar from "./OrgTopbar";
 import "./organization.css";
 
@@ -25,6 +26,7 @@ export default function MyProgramPage() {
         {error && <p className="org-error">{error}</p>}
         {!program && !error && <p className="org-empty">Cargando…</p>}
         {program && <p>Facultad: {program.faculty.name}</p>}
+        {program && <TeachingStaffSection />}
       </div>
     </section>
   );

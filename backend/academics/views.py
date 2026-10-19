@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError, RestrictedError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -8,10 +9,18 @@ from accounts.models import Role
 from accounts.permissions import HasRole
 from accounts.scoping import filter_by_university
 from organization.models import Program
+from organization.permissions import IsProgramAdmin
 from organization.views import _get_or_404, _target_university
+from user_management.services import assignable_users
 
 from .models import AcademicPeriod, Course
-from .serializers import AcademicPeriodSerializer, CourseSerializer
+from .serializers import (
+    AcademicPeriodSerializer,
+    CourseSerializer,
+    STAFF_MEMBER_EXISTS,
+    TeachingStaffMemberSerializer,
+    professor_data,
+)
 
 # Mismos mensajes que organization: lo desactivado no admite nuevas operaciones.
 UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
@@ -22,6 +31,7 @@ PERIOD_NOT_FOUND = 'El período académico no existe.'
 PERIOD_INACTIVE = 'El período académico está desactivado.'
 PERIOD_HAS_SECTIONS = 'No se puede cambiar el año ni el semestre de un período con secciones.'
 COURSE_NOT_FOUND = 'El curso no existe.'
+STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
 
 
 @api_view(['GET', 'POST'])
@@ -174,3 +184,46 @@ def course_detail(request, pk):
     """Muestra un curso (E2-05); lo usa la pantalla posterior a crearlo."""
     course = _get_or_404(_visible_courses(request), COURSE_NOT_FOUND, pk=pk)
     return Response(CourseSerializer(course).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsProgramAdmin])
+def my_program_staff(request):
+    """Lista la planta docente de la carrera del Admin de Carrera o le agrega un profesor (E2-09)."""
+    program = _own_program(request.user)
+
+    if request.method == 'GET':
+        staff = program.teaching_staff.select_related('professor__profile')
+        return Response(TeachingStaffMemberSerializer(staff, many=True).data)
+
+    serializer = TeachingStaffMemberSerializer(data=request.data, context={'program': program})
+    serializer.is_valid(raise_exception=True)
+    try:
+        with transaction.atomic():
+            serializer.save()
+    except IntegrityError as error:
+        # Otro Admin agregó al mismo profesor al mismo tiempo y la restricción de
+        # profesor único por carrera detuvo el segundo insert.
+        raise ValidationError({'professor': [STAFF_MEMBER_EXISTS]}) from error
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsProgramAdmin])
+def my_program_staff_candidates(request):
+    """Profesores de la universidad que se pueden agregar a la planta (E2-09)."""
+    program = _own_program(request.user)
+    candidates = assignable_users(program.faculty.university, Role.PROFESSOR).exclude(
+        teaching_staff__program=program
+    )
+    return Response([professor_data(user) for user in candidates])
+
+
+@api_view(['DELETE'])
+@permission_classes([IsProgramAdmin])
+def my_program_staff_member(request, pk):
+    """Quita un profesor de la planta (E2-10). No toca su cuenta ni sus secciones ya asignadas."""
+    program = _own_program(request.user)
+    member = _get_or_404(program.teaching_staff.all(), STAFF_MEMBER_NOT_FOUND, pk=pk)
+    member.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)

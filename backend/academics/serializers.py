@@ -1,9 +1,13 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import AcademicPeriod, Course
+from accounts.models import Role, User
+from user_management.services import assignable_users
+
+from .models import AcademicPeriod, Course, TeachingStaffMember
 
 CODE_TAKEN = 'Ya existe un curso con esa sigla en esta carrera.'
+STAFF_MEMBER_EXISTS = 'Este profesor ya está en la planta docente de esta carrera.'
 
 
 class AcademicPeriodSerializer(serializers.ModelSerializer):
@@ -115,3 +119,40 @@ class CourseSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data['program'] = self.context['program']
         return super().create(validated_data)
+
+
+class TeachingStaffMemberSerializer(serializers.ModelSerializer):
+    """
+    Profesor de la planta docente de una carrera (E2-09).
+
+    Se recibe solo `professor` (el id de un usuario). La carrera viene del contexto
+    (`context={'program': ...}`), como en CourseSerializer: el Admin de Carrera
+    nunca la elige.
+    """
+
+    professor = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
+
+    class Meta:
+        model = TeachingStaffMember
+        fields = ['id', 'professor']
+
+    def validate_professor(self, user):
+        program = self.context['program']
+        university = program.faculty.university
+        if not assignable_users(university, Role.PROFESSOR).filter(pk=user.pk).exists():
+            raise serializers.ValidationError('Este usuario no es un profesor activo de la universidad.')
+        if TeachingStaffMember.objects.filter(program=program, professor=user).exists():
+            raise serializers.ValidationError(STAFF_MEMBER_EXISTS)
+        return user
+
+    def create(self, validated_data):
+        validated_data['program'] = self.context['program']
+        return super().create(validated_data)
+
+    def to_representation(self, member):
+        return {'id': member.id, 'professor': professor_data(member.professor)}
+
+
+def professor_data(user):
+    """El profesor como lo muestran la planta y los candidatos: id, correo y nombre."""
+    return {'id': user.pk, 'email': user.email, 'full_name': user.profile.full_name}

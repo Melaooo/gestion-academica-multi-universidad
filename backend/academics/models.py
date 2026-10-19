@@ -213,3 +213,43 @@ class Section(models.Model):
                 errors.setdefault('course', []).append('El curso debe ser de la misma universidad que el período académico.')
         if errors:
             raise ValidationError(errors)
+
+
+class TeachingStaffMember(models.Model):
+    """
+    Profesor de la planta docente de una carrera (E2-09 y E2-10).
+
+    Solo los profesores de la planta se podrán asignar a las secciones de la
+    carrera (E2-15). Quitar a un profesor borra esta fila, no su cuenta.
+    """
+
+    program = models.ForeignKey(
+        'organization.Program',
+        on_delete=models.PROTECT,
+        related_name='teaching_staff',
+        verbose_name='carrera',
+    )
+    professor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='teaching_staff',
+        verbose_name='profesor',
+    )
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'program__faculty__university'
+
+    class Meta:
+        verbose_name = 'miembro de la planta docente'
+        verbose_name_plural = 'planta docente'
+        ordering = ['program__name', 'professor__email']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['program', 'professor'],
+                name='academics_teachingstaffmember_profesor_unico_por_carrera',
+                violation_error_message='Este profesor ya está en la planta docente de esta carrera.',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.professor} · {self.program}'

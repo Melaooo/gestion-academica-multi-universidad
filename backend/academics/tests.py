@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from pathlib import Path
+from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -14,9 +15,10 @@ from accounts.models import Role, RoleAssignment, User
 from accounts.scoping import filter_by_university
 from institutions.models import University
 from organization.models import Faculty, Program
+from user_management.models import UserProfile
 
-from .models import AcademicPeriod, Course, Section
-from .serializers import CODE_TAKEN
+from .models import AcademicPeriod, Course, Section, TeachingStaffMember
+from .serializers import CODE_TAKEN, STAFF_MEMBER_EXISTS, TeachingStaffMemberSerializer
 
 PERIODS_URL = '/api/academics/periods/'
 # Los períodos de prueba son de la universidad de prueba de institutions.
@@ -1597,3 +1599,234 @@ class ProgramAdminListCoursesTests(CourseApiTestCase):
         created = self.create(program=None).json()
 
         self.assertEqual(self.client.get(COURSES_URL).json(), [created])
+
+
+class TeachingStaffMemberModelTests(TestCase):
+    """Planta docente de una carrera (E2-09): un profesor no se repite en la misma carrera."""
+
+    def setUp(self):
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.program = create_program(self.prueba, name='Ingeniería Civil')
+        self.professor = add_user(self.prueba, 'profesor', Role.PROFESSOR)
+
+    def test_se_muestra_con_el_correo_del_profesor_y_la_carrera(self):
+        member = TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+
+        self.assertEqual(str(member), 'profesor@prueba.cl · Ingeniería Civil')
+
+    def test_la_base_de_datos_rechaza_el_mismo_profesor_dos_veces_en_la_carrera(self):
+        TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+
+    def test_full_clean_informa_el_profesor_repetido(self):
+        TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+
+        with self.assertRaises(ValidationError):
+            TeachingStaffMember(program=self.program, professor=self.professor).full_clean()
+
+    def test_el_mismo_profesor_puede_estar_en_otra_carrera(self):
+        TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+        other_program = create_program(self.prueba, name='Ingeniería Comercial')
+
+        TeachingStaffMember.objects.create(program=other_program, professor=self.professor)
+
+        self.assertEqual(self.professor.teaching_staff.count(), 2)
+
+    def test_se_filtra_por_la_universidad_de_la_carrera(self):
+        member = TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        own_admin = add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN)
+        other_admin = add_user(otra, 'admin', Role.UNIVERSITY_ADMIN)
+        visible = TeachingStaffMember.objects.all()
+
+        self.assertEqual(list(filter_by_university(visible, own_admin)), [member])
+        self.assertEqual(list(filter_by_university(visible, other_admin)), [])
+
+
+STAFF_URL = '/api/academics/my-program/staff/'
+CANDIDATES_URL = '/api/academics/my-program/staff/candidates/'
+
+
+class TeachingStaffApiTests(TestCase):
+    """
+    Planta docente por la API (E2-09 y E2-10): el Admin de Carrera agrega y quita
+    profesores registrados en su universidad, solo en su propia carrera.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.program = create_program(self.prueba, name='Ingeniería Civil')
+        self.other_program = create_program(self.prueba, name='Ingeniería Comercial')
+        self.jefe = User.objects.create_user('jefe@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(user=self.jefe, role=Role.PROGRAM_ADMIN, program=self.program)
+        self.client.force_login(self.jefe)
+        self.professor = self.registered(self.prueba, 'ana', Role.PROFESSOR, rut='11111111-1')
+
+    def registered(self, university, name, role, rut, **fields):
+        # Un usuario como el que deja E1-25 (registrar usuario): con perfil y su rol.
+        user = User.objects.create_user(f'{name}@{university.domain}', PASSWORD, university=university, **fields)
+        RoleAssignment.objects.create(user=user, role=role)
+        UserProfile.objects.create(user=user, full_name=name.title(), nationality='Chilena', rut=rut, address='Calle 1')
+        return user
+
+    def add(self, user):
+        return self.client.post(STAFF_URL, {'professor': user.pk}, format='json')
+
+    def staff_ids(self):
+        return list(TeachingStaffMember.objects.filter(program=self.program).values_list('professor_id', flat=True))
+
+    def test_agrega_un_profesor_a_la_planta_de_su_carrera(self):
+        response = self.add(self.professor)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.staff_ids(), [self.professor.pk])
+        self.assertEqual(response.json()['professor']['email'], 'ana@prueba.cl')
+
+    def test_la_planta_muestra_al_profesor_con_su_nombre(self):
+        TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+
+        response = self.client.get(STAFF_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)
+        member = response.json()[0]
+        self.assertIn('id', member)
+        self.assertEqual(member['professor']['id'], self.professor.pk)
+        self.assertEqual(member['professor']['email'], 'ana@prueba.cl')
+        self.assertEqual(member['professor']['full_name'], 'Ana')
+
+    def test_la_planta_no_muestra_profesores_de_otra_carrera(self):
+        TeachingStaffMember.objects.create(program=self.other_program, professor=self.professor)
+
+        response = self.client.get(STAFF_URL)
+
+        self.assertEqual(response.json(), [])
+
+    def test_no_agrega_un_usuario_sin_rol_de_profesor(self):
+        student = self.registered(self.prueba, 'beto', Role.STUDENT, rut='22222222-2')
+
+        response = self.add(student)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('professor', response.json())
+        self.assertEqual(self.staff_ids(), [])
+
+    def test_no_agrega_un_profesor_de_otra_universidad(self):
+        foreign = self.registered(self.otra, 'carla', Role.PROFESSOR, rut='33333333-3')
+
+        response = self.add(foreign)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('professor', response.json())
+
+    def test_no_agrega_un_profesor_con_la_cuenta_desactivada(self):
+        inactive = self.registered(self.prueba, 'dora', Role.PROFESSOR, rut='44444444-4', is_active=False)
+
+        response = self.add(inactive)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('professor', response.json())
+
+    def test_no_agrega_un_usuario_que_no_existe(self):
+        response = self.client.post(STAFF_URL, {'professor': 999999}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('professor', response.json())
+
+    def test_no_agrega_dos_veces_al_mismo_profesor(self):
+        self.add(self.professor)
+
+        response = self.add(self.professor)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.staff_ids(), [self.professor.pk])
+
+    def test_responde_400_si_otro_admin_agrega_al_mismo_profesor_al_mismo_tiempo(self):
+        TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+
+        # Simula la carrera: la validación no ve la fila del otro Admin y es el
+        # UniqueConstraint el que detiene el insert.
+        with mock.patch.object(TeachingStaffMemberSerializer, 'validate_professor', lambda serializer, user: user):
+            response = self.add(self.professor)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'professor': [STAFF_MEMBER_EXISTS]})
+        self.assertEqual(self.staff_ids(), [self.professor.pk])
+
+    def test_el_mismo_profesor_puede_estar_en_la_planta_de_otra_carrera(self):
+        TeachingStaffMember.objects.create(program=self.other_program, professor=self.professor)
+
+        response = self.add(self.professor)
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_los_candidatos_son_los_profesores_activos_de_la_universidad_que_no_estan_en_la_planta(self):
+        in_staff = self.registered(self.prueba, 'eva', Role.PROFESSOR, rut='55555555-5')
+        TeachingStaffMember.objects.create(program=self.program, professor=in_staff)
+        self.registered(self.prueba, 'beto', Role.STUDENT, rut='22222222-2')
+        self.registered(self.prueba, 'dora', Role.PROFESSOR, rut='44444444-4', is_active=False)
+        self.registered(self.otra, 'carla', Role.PROFESSOR, rut='33333333-3')
+
+        response = self.client.get(CANDIDATES_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([c['email'] for c in response.json()], ['ana@prueba.cl'])
+        self.assertEqual(response.json()[0]['full_name'], 'Ana')
+        self.assertEqual(response.json()[0]['id'], self.professor.pk)
+
+    def test_quita_un_profesor_de_la_planta_sin_borrar_su_cuenta(self):
+        member = TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+
+        response = self.client.delete(f'{STAFF_URL}{member.pk}/')
+
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(self.staff_ids(), [])
+        self.assertTrue(User.objects.filter(pk=self.professor.pk, is_active=True).exists())
+
+    def test_un_profesor_quitado_vuelve_a_ser_candidato(self):
+        member = TeachingStaffMember.objects.create(program=self.program, professor=self.professor)
+        self.client.delete(f'{STAFF_URL}{member.pk}/')
+
+        response = self.client.get(CANDIDATES_URL)
+
+        self.assertEqual([c['email'] for c in response.json()], ['ana@prueba.cl'])
+
+    def test_no_quita_un_profesor_de_la_planta_de_otra_carrera(self):
+        member = TeachingStaffMember.objects.create(program=self.other_program, professor=self.professor)
+
+        response = self.client.delete(f'{STAFF_URL}{member.pk}/')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(TeachingStaffMember.objects.filter(pk=member.pk).exists())
+
+    def test_solo_el_admin_de_carrera_usa_la_planta(self):
+        others = [
+            add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN),
+            self.professor,
+        ]
+        superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        others.append(superadmin)
+
+        for user in others:
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(STAFF_URL).status_code, 403, user.email)
+            self.assertEqual(self.add(self.professor).status_code, 403, user.email)
+            self.assertEqual(self.client.get(CANDIDATES_URL).status_code, 403, user.email)
+
+    def test_sin_sesion_no_se_usa_la_planta(self):
+        self.client.logout()
+
+        self.assertEqual(self.client.get(STAFF_URL).status_code, 403)
+
+    def test_con_la_carrera_desactivada_no_se_usa_la_planta(self):
+        self.program.is_active = False
+        self.program.save()
+
+        self.assertEqual(self.client.get(STAFF_URL).status_code, 403)
+        self.assertEqual(self.add(self.professor).status_code, 403)
