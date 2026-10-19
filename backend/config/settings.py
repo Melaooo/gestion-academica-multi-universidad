@@ -6,6 +6,7 @@ Ver .env.example en la raíz del repositorio.
 """
 
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -101,6 +102,15 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
+
+# Al correr las pruebas, un hasher rápido: PBKDF2 tarda ~0,3 s por contraseña
+# y multiplica el tiempo de la suite. PBKDF2 queda en la lista para que las
+# contraseñas de los fixtures demo se sigan validando.
+if sys.argv[1:2] == ['test']:
+    PASSWORD_HASHERS = [
+        'django.contrib.auth.hashers.MD5PasswordHasher',
+        'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    ]
 
 
 LANGUAGE_CODE = 'es-cl'
