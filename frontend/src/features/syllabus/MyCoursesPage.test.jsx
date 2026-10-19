@@ -1,8 +1,11 @@
 import { cleanup, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as api from "./api";
 import MyCoursesPage from "./MyCoursesPage";
 import { renderE3, section } from "./testUtils";
+
+vi.mock("./api", () => ({ getMyCourses: vi.fn() }));
 
 const SOFTWARE = section({
   current_structure: { id: 4, reviewed_at: "2026-09-01T12:00:00-03:00" },
@@ -19,25 +22,56 @@ function renderPage(context) {
 }
 
 function card(code) {
-  return screen.getByText(new RegExp(code)).closest("a");
+  return screen.getByText(new RegExp(`${code} ·`)).closest("a");
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
 
 describe("MyCoursesPage: profesor (E3-04, E3-10)", () => {
-  it("muestra el estado del cronograma de cada curso", () => {
+  it("muestra el estado del syllabus y del cronograma de cada curso, y avisa los que no tienen syllabus", async () => {
+    api.getMyCourses.mockResolvedValue([
+      { id: 2, code: "ICC4204", current_syllabus: { id: 1, reviewed_at: "2026-09-01T12:00:00-03:00" }, open_syllabus: null },
+      { id: 5, code: "ICC2304", current_syllabus: null, open_syllabus: null },
+    ]);
+
     renderPage({ sections: [SOFTWARE, DATABASES] });
 
+    expect(await screen.findByText("Tienes un curso sin syllabus")).toBeTruthy();
+    expect(api.getMyCourses).toHaveBeenCalledTimes(1);
     expect(within(card("ICC4204")).getByText("Activo")).toBeTruthy();
+    expect(within(card("ICC4204")).getByText("Syllabus: Aprobado")).toBeTruthy();
     expect(within(card("ICC4204")).getByText("Cronograma: Aprobado")).toBeTruthy();
     expect(within(card("ICC2304")).getByText("Por completar")).toBeTruthy();
+    expect(within(card("ICC2304")).getByText("Syllabus: Pendiente")).toBeTruthy();
     expect(within(card("ICC2304")).getByText("Cronograma: Rechazada")).toBeTruthy();
-    expect(card("ICC4204").getAttribute("href")).toBe("/mis-cursos/7/cronograma");
+    expect(card("ICC4204").getAttribute("href")).toBe("/mis-cursos/7/syllabus");
     // Quien tiene otro rol además de Profesor vuelve al inicio por el breadcrumb.
     expect(screen.getByRole("link", { name: "Inicio" }).getAttribute("href")).toBe("/inicio");
   });
 
+  it("muestra el syllabus en revisión con su estado", async () => {
+    api.getMyCourses.mockResolvedValue([{ id: 2, current_syllabus: null, open_syllabus: { id: 3, status: "in_review" } }]);
+
+    renderPage({ sections: [SOFTWARE] });
+
+    expect(await screen.findByText("Syllabus: En revisión")).toBeTruthy();
+    expect(screen.queryByText(/sin syllabus/)).toBeNull();
+  });
+
+  it("avisa si no se pudo cargar el estado del syllabus, para no confundirlo con un curso sin syllabus", async () => {
+    api.getMyCourses.mockRejectedValue(new Error("500"));
+
+    renderPage({ sections: [SOFTWARE] });
+
+    expect(await screen.findByText("No se pudo cargar el estado del syllabus de tus cursos.")).toBeTruthy();
+    expect(within(card("ICC4204")).getByText("Syllabus: —")).toBeTruthy();
+  });
+
   it("avisa si no tiene secciones o si no se pudieron cargar", () => {
+    api.getMyCourses.mockResolvedValue([]);
     renderPage({ sections: [] });
     expect(screen.getByText("No tienes secciones asignadas.")).toBeTruthy();
     cleanup();

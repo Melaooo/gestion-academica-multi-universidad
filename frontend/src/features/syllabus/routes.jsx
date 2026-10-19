@@ -2,6 +2,7 @@ import { Navigate } from "react-router-dom";
 
 import OrgGuard from "../organization/OrgGuard";
 import CourseSchedulePage from "./CourseSchedulePage";
+import CourseSyllabusPage from "./CourseSyllabusPage";
 import E3Layout from "./E3Layout";
 import MyCoursesPage from "./MyCoursesPage";
 import ReviewQueuePage from "./ReviewQueuePage";
@@ -9,8 +10,8 @@ import ReviewStructurePage from "./ReviewStructurePage";
 
 // Rutas de syllabus, cronograma y aprobación (E3). Se agregan al router en src/router.jsx.
 // Todas usan el marco del Figma (E3Layout) en vez del encabezado de App:
-// - Profesor: Mis cursos y, dentro de cada curso, su Cronograma.
-// - Admin de Carrera: Syllabus por aprobar, con las propuestas de cronograma.
+// - Profesor: Mis cursos y, dentro de cada curso, Syllabus y Cronograma.
+// - Admin de Carrera: Syllabus por aprobar, con las propuestas de syllabus y de cronograma.
 // La API responde 403 a cualquier otro rol, incluido el SuperAdmin.
 export const syllabusRoutes = [
   {
@@ -21,7 +22,8 @@ export const syllabusRoutes = [
         element: <OrgGuard roles={["professor"]} allowSuperadmin={false} />,
         children: [
           { path: "mis-cursos", element: <MyCoursesPage /> },
-          { path: "mis-cursos/:sectionId", element: <Navigate to="cronograma" replace /> },
+          { path: "mis-cursos/:sectionId", element: <Navigate to="syllabus" replace /> },
+          { path: "mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> },
           { path: "mis-cursos/:sectionId/cronograma", element: <CourseSchedulePage /> },
         ],
       },

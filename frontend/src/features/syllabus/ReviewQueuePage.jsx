@@ -3,21 +3,42 @@ import { Link } from "react-router-dom";
 
 import OrgTopbar from "../organization/OrgTopbar";
 import "../organization/organization.css";
-import { approveStructure, getReviewableStructures, getStructureForReview, rejectStructure } from "./api";
+import {
+  approveStructure,
+  approveSyllabus,
+  getReviewableStructures,
+  getReviewableSyllabi,
+  getStructureForReview,
+  getSyllabusForReview,
+  rejectStructure,
+  rejectSyllabus,
+  syllabusFileUrl,
+} from "./api";
 import ReviewActions, { useReview } from "./ReviewActions";
 import { StatusBadge, formatDate } from "./statuses";
 import "./syllabus.css";
 
-const KIND_LABEL = { structure: "Cronograma" };
+const KIND_LABEL = { syllabus: "Syllabus", structure: "Cronograma" };
 
 // "1 unidad", "2 unidades".
 function plural(count, one, many) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-// Las propuestas pendientes como filas de la tabla, ordenadas por fecha de envío.
-function toItems(structures) {
+// Las propuestas pendientes de los dos tipos como filas de una sola tabla, con una etiqueta
+// por tipo (E3-07), ordenadas por fecha de envío.
+function toItems(syllabi, structures) {
   return [
+    ...syllabi.map((s) => ({
+      key: `syllabus-${s.id}`,
+      kind: "syllabus",
+      id: s.id,
+      course: s.course,
+      where: "Todo el curso",
+      submitted_at: s.submitted_at,
+      submitted_by: s.submitted_by,
+      status: s.status,
+    })),
     ...structures.map((s) => ({
       key: `structure-${s.id}`,
       kind: "structure",
@@ -31,38 +52,54 @@ function toItems(structures) {
   ].sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
 }
 
-// Chequeos que el sistema sí puede hacer (Figma: "Revisión automática").
-function checksFor(item, structure) {
-  if (!structure) return [];
-  const { start_date, end_date } = structure.section.period;
+// Chequeos que el sistema sí puede hacer (Figma: "Revisión automática"). El contenido del PDF
+// lo revisa el Admin de Carrera a mano.
+function checksFor(item, detail) {
+  if (!detail) return [];
+  if (item.kind === "syllabus") return [{ label: "PDF adjunto", ok: Boolean(detail.file) }];
+  const { start_date, end_date } = detail.section.period;
   return [
-    { label: "Tiene unidades", ok: structure.units.length > 0 },
-    { label: "Tiene actividades", ok: structure.schedule.length > 0 },
-    { label: "Fechas dentro del período", ok: structure.schedule.every((e) => e.date >= start_date && e.date <= end_date) },
+    { label: "Tiene unidades", ok: detail.units.length > 0 },
+    { label: "Tiene actividades", ok: detail.schedule.length > 0 },
+    { label: "Fechas dentro del período", ok: detail.schedule.every((e) => e.date >= start_date && e.date <= end_date) },
   ];
 }
 
 // Syllabus por aprobar (Figma J2 · 03), del Admin de Carrera (E3-07, E3-08 y E3-09): los
-// contadores por estado, las propuestas de cronograma pendientes de su carrera y la revisión
-// de la elegida.
+// contadores por estado, las propuestas de syllabus y de cronograma pendientes de su carrera
+// y la revisión de la elegida.
 export default function ReviewQueuePage() {
   const [items, setItems] = useState(null);
-  // Cuántas propuestas de su carrera hay aprobadas (vigentes) y rechazadas (por corregir).
-  const [counts, setCounts] = useState({ approved: 0, rejected: 0 });
+  // Cuántas propuestas de su carrera hay en cada estado, por tipo: { in_review, approved, rejected },
+  // cada uno { syllabus, structure }. Las aprobadas son las vigentes: un cambio aprobado reemplaza
+  // a la versión anterior, así que no suma otra.
+  const [counts, setCounts] = useState(null);
   const [error, setError] = useState(null);
   const [selectedKey, setSelectedKey] = useState(null);
-  // Detalle del cronograma elegido, para sus chequeos (el resumen de la lista no trae el contenido).
-  const [structure, setStructure] = useState(null);
+  // Detalle de la propuesta elegida: la lista no trae el contenido, el PDF ni los motivos.
+  const [detail, setDetail] = useState(null);
 
   const load = useCallback(async () => {
-    try {
-      const structures = await getReviewableStructures();
-      const count = (status) => structures.filter((s) => s.status === status).length;
-      setItems(toItems(structures.filter((s) => s.status === "in_review")));
-      setCounts({ approved: count("approved"), rejected: count("rejected") });
-    } catch {
+    const [syllabi, structures] = await Promise.allSettled([getReviewableSyllabi(), getReviewableStructures()]);
+    if (syllabi.status === "rejected" && structures.status === "rejected") {
       setError("No se pudieron cargar las propuestas pendientes.");
+      return;
     }
+    // Si falla solo una lista, se muestra la otra, pero se avisa: si no, parecería que no hay nada.
+    setError(
+      syllabi.status === "rejected"
+        ? "No se pudieron cargar los syllabus. La tabla y los contadores muestran solo los cronogramas."
+        : structures.status === "rejected"
+          ? "No se pudieron cargar los cronogramas. La tabla y los contadores muestran solo los syllabus."
+          : null,
+    );
+    const pending = (list) => (list.value ?? []).filter((p) => p.status === "in_review");
+    // null para el tipo cuya lista no se pudo cargar: el contador lo muestra como "—".
+    const countIn = (list, status) =>
+      list.status === "fulfilled" ? list.value.filter((p) => p.status === status).length : null;
+    const count = (status) => ({ syllabus: countIn(syllabi, status), structure: countIn(structures, status) });
+    setItems(toItems(pending(syllabi), pending(structures)));
+    setCounts({ in_review: count("in_review"), approved: count("approved"), rejected: count("rejected") });
   }, []);
 
   const review = useReview({
@@ -83,9 +120,10 @@ export default function ReviewQueuePage() {
   const selected = items?.find((item) => item.key === selectedKey) ?? null;
 
   useEffect(() => {
-    setStructure(null);
-    if (selected?.kind !== "structure") return;
-    getStructureForReview(selected.id).then(setStructure, () => {});
+    setDetail(null);
+    if (!selected) return;
+    const request = selected.kind === "syllabus" ? getSyllabusForReview : getStructureForReview;
+    request(selected.id).then(setDetail, () => {});
   }, [selected?.kind, selected?.id]);
 
   function select(item) {
@@ -93,7 +131,6 @@ export default function ReviewQueuePage() {
     review.setMessage(null);
     setSelectedKey(item.key);
   }
-
 
   return (
     <section className="org-page">
@@ -108,21 +145,9 @@ export default function ReviewQueuePage() {
         {items && (
           <>
             <div className="org-stats syl-stats">
-              <div className="org-stat">
-                <p className="org-stat-label">Pendientes</p>
-                <p className="org-stat-value syl-stat-pending">{items.length}</p>
-                <p className="org-stat-caption">por revisar</p>
-              </div>
-              <div className="org-stat">
-                <p className="org-stat-label">Aprobados</p>
-                <p className="org-stat-value">{counts.approved}</p>
-                <p className="org-stat-caption">versiones vigentes</p>
-              </div>
-              <div className="org-stat">
-                <p className="org-stat-label">Rechazados</p>
-                <p className="org-stat-value syl-stat-rejected">{counts.rejected}</p>
-                <p className="org-stat-caption">con observaciones</p>
-              </div>
+              <Counter label="Pendientes" what="por revisar" count={counts.in_review} tone="syl-stat-pending" />
+              <Counter label="Aprobados" what="vigentes" count={counts.approved} />
+              <Counter label="Rechazados" what="por corregir" count={counts.rejected} tone="syl-stat-rejected" />
             </div>
             {items.length === 0 ? (
               <p className="org-empty">No hay propuestas pendientes de revisión.</p>
@@ -168,7 +193,7 @@ export default function ReviewQueuePage() {
                 </table>
               </div>
             )}
-            {selected && <ReviewCard item={selected} structure={structure} review={review} />}
+            {selected && <ReviewCard item={selected} detail={detail} review={review} />}
           </>
         )}
       </div>
@@ -176,9 +201,27 @@ export default function ReviewQueuePage() {
   );
 }
 
+// Contador de un estado (Figma: Pendientes, Aprobados, Rechazados), con cuántos son de cada tipo:
+// un curso tiene un syllabus y cada sección su cronograma, así que el total puede pasar del
+// número de cursos.
+function Counter({ label, what, count, tone }) {
+  const syllabi = count.syllabus === null ? "— syllabus" : `${count.syllabus} syllabus`;
+  const structures = count.structure === null ? "— cronogramas" : plural(count.structure, "cronograma", "cronogramas");
+  return (
+    <div className="org-stat">
+      <p className="org-stat-label">{label}</p>
+      <p className={`org-stat-value${tone ? ` ${tone}` : ""}`}>{(count.syllabus ?? 0) + (count.structure ?? 0)}</p>
+      <p className="org-stat-caption">
+        {what}: {syllabi} · {structures}
+      </p>
+    </div>
+  );
+}
+
 // Tarjeta de revisión de la propuesta elegida (Figma: debajo de la tabla).
-function ReviewCard({ item, structure, review }) {
-  const checks = checksFor(item, structure);
+function ReviewCard({ item, detail, review }) {
+  const isSyllabus = item.kind === "syllabus";
+  const checks = checksFor(item, detail);
 
   return (
     <div className="syl-review-card">
@@ -189,10 +232,16 @@ function ReviewCard({ item, structure, review }) {
         {KIND_LABEL[item.kind]} · {item.where} · enviado el {formatDate(item.submitted_at)} por {item.submitted_by}
       </p>
       {review.errors.detail && <p className="org-error">{review.errors.detail}</p>}
-      {item.rejection_reason && (
+      {detail?.rejection_reason && (
         <div className="syl-rejection">
           <strong>Motivo del rechazo anterior</strong>
-          {item.rejection_reason}
+          {detail.rejection_reason}
+        </div>
+      )}
+      {/* E3-12: un cambio sobre el syllabus vigente trae su motivo, para revisarlo junto al PDF. */}
+      {detail?.change_reason && (
+        <div className="syl-notice">
+          <strong>Motivo del cambio:</strong> {detail.change_reason}
         </div>
       )}
       {checks.length > 0 && (
@@ -208,23 +257,36 @@ function ReviewCard({ item, structure, review }) {
         </>
       )}
       <p>
-        <Link className="org-link" to={`/coordinacion/cronogramas/${item.id}`}>
-          Ver cronograma completo
-          {structure && ` (${plural(structure.units.length, "unidad", "unidades")}, ${plural(structure.schedule.length, "actividad", "actividades")})`}
-        </Link>
+        {isSyllabus ? (
+          detail?.file && (
+            <a className="org-link" href={syllabusFileUrl(detail.file)} target="_blank" rel="noreferrer">
+              Abrir PDF: {detail.file.name}
+            </a>
+          )
+        ) : (
+          <Link className="org-link" to={`/coordinacion/cronogramas/${item.id}`}>
+            Ver cronograma completo
+            {detail &&
+              ` (${plural(detail.units.length, "unidad", "unidades")}, ${plural(detail.schedule.length, "actividad", "actividades")})`}
+          </Link>
+        )}
       </p>
       <ReviewActions
         review={review}
-        approveText="¿Aprobar el cronograma? Pasará a ser la versión vigente y lo verán los alumnos de la sección."
+        approveText={
+          isSyllabus
+            ? "¿Aprobar el syllabus? Pasará a ser la versión vigente del curso y la verán sus alumnos."
+            : "¿Aprobar el cronograma? Pasará a ser la versión vigente y lo verán los alumnos de la sección."
+        }
         onApprove={() =>
           review.run(
-            () => approveStructure(item.id),
+            () => (isSyllabus ? approveSyllabus(item.id) : approveStructure(item.id)),
             `${KIND_LABEL[item.kind]} de ${item.course.code} aprobado.`,
           )
         }
         onReject={() =>
           review.reject(
-            (reason) => rejectStructure(item.id, reason),
+            (reason) => (isSyllabus ? rejectSyllabus(item.id, reason) : rejectStructure(item.id, reason)),
             `${KIND_LABEL[item.kind]} de ${item.course.code} rechazado. El profesor verá el motivo.`,
           )
         }

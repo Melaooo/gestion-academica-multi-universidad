@@ -10,6 +10,11 @@ vi.mock("./api", () => ({
   getStructureForReview: vi.fn(),
   approveStructure: vi.fn(),
   rejectStructure: vi.fn(),
+  getReviewableSyllabi: vi.fn(),
+  getSyllabusForReview: vi.fn(),
+  approveSyllabus: vi.fn(),
+  rejectSyllabus: vi.fn(),
+  syllabusFileUrl: (file) => `http://api${file.url}`,
 }));
 
 const SECTION = section();
@@ -19,6 +24,19 @@ const STRUCTURE_SUMMARY = {
   status: "in_review",
   submitted_at: "2026-10-16T11:20:00-03:00",
   submitted_by: "profesor@prueba.cl",
+};
+const SYLLABUS_SUMMARY = {
+  id: 3,
+  course: { id: 5, code: "ICC2304", name: "Bases de Datos", is_active: true },
+  status: "in_review",
+  submitted_at: "2026-10-17T09:00:00-03:00",
+  submitted_by: "profesor@prueba.cl",
+};
+const SYLLABUS = {
+  ...SYLLABUS_SUMMARY,
+  file: { name: "Syllabus_ICC2304.pdf", size: 1200, url: "/api/syllabus/syllabi/3/file/" },
+  change_reason: "Se agrega una evaluación.",
+  rejection_reason: "Falta la bibliografía.",
 };
 const STRUCTURE = {
   ...STRUCTURE_SUMMARY,
@@ -32,9 +50,11 @@ function renderPage() {
   });
 }
 
-function mockQueue(structures = [STRUCTURE_SUMMARY]) {
+function mockQueue(structures = [STRUCTURE_SUMMARY], syllabi = []) {
   api.getReviewableStructures.mockResolvedValue(structures);
   api.getStructureForReview.mockResolvedValue(STRUCTURE);
+  api.getReviewableSyllabi.mockResolvedValue(syllabi);
+  api.getSyllabusForReview.mockResolvedValue(SYLLABUS);
 }
 
 afterEach(() => {
@@ -63,11 +83,12 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     const stats = [...document.querySelectorAll(".org-stat")].map((card) => [
       card.querySelector(".org-stat-label").textContent,
       card.querySelector(".org-stat-value").textContent,
+      card.querySelector(".org-stat-caption").textContent,
     ]);
     expect(stats).toEqual([
-      ["Pendientes", "1"],
-      ["Aprobados", "2"],
-      ["Rechazados", "1"],
+      ["Pendientes", "1", "por revisar: 0 syllabus · 1 cronograma"],
+      ["Aprobados", "2", "vigentes: 0 syllabus · 2 cronogramas"],
+      ["Rechazados", "1", "por corregir: 0 syllabus · 1 cronograma"],
     ]);
     expect(api.getReviewableStructures).toHaveBeenCalledWith();
     expect(document.querySelector(".org-breadcrumb").textContent).toBe("Inicio / Cursos / Syllabus");
@@ -135,9 +156,83 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
 
   it("avisa si no se pudieron cargar", async () => {
     api.getReviewableStructures.mockRejectedValue(new Error("500"));
+    api.getReviewableSyllabi.mockRejectedValue(new Error("500"));
 
     renderPage();
 
     expect(await screen.findByText("No se pudieron cargar las propuestas pendientes.")).toBeTruthy();
+  });
+
+  it("junta syllabus y cronogramas en una tabla con su tipo, y los cuenta juntos", async () => {
+    mockQueue(
+      [STRUCTURE_SUMMARY, { ...STRUCTURE_SUMMARY, id: 10, status: "approved" }],
+      [SYLLABUS_SUMMARY, { ...SYLLABUS_SUMMARY, id: 4, status: "approved" }, { ...SYLLABUS_SUMMARY, id: 5, status: "rejected" }],
+    );
+
+    renderPage();
+
+    const rows = (await screen.findAllByRole("row")).slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[1].textContent)).toEqual(["Cronograma", "Syllabus"]);
+    expect(within(rows[1]).getByText("Todo el curso")).toBeTruthy();
+    // Un curso tiene su syllabus y cada sección su cronograma: el total se separa por tipo.
+    const stats = [...document.querySelectorAll(".org-stat")].map(
+      (card) => `${card.querySelector(".org-stat-value").textContent} (${card.querySelector(".org-stat-caption").textContent})`,
+    );
+    expect(stats).toEqual([
+      "2 (por revisar: 1 syllabus · 1 cronograma)",
+      "2 (vigentes: 1 syllabus · 1 cronograma)",
+      "1 (por corregir: 1 syllabus · 0 cronogramas)",
+    ]);
+  });
+
+  it("revisa un syllabus: su PDF, el motivo del cambio y el rechazo anterior, y lo aprueba", async () => {
+    mockQueue([], [SYLLABUS_SUMMARY]);
+    api.approveSyllabus.mockResolvedValue({ ...SYLLABUS, status: "approved" });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar syllabus de ICC2304" }));
+
+    expect(await screen.findByText("PDF adjunto ✓")).toBeTruthy();
+    expect(api.getSyllabusForReview).toHaveBeenCalledWith(3);
+    expect(screen.getByRole("link", { name: "Abrir PDF: Syllabus_ICC2304.pdf" }).getAttribute("href")).toBe(
+      "http://api/api/syllabus/syllabi/3/file/",
+    );
+    expect(screen.getByText("Se agrega una evaluación.")).toBeTruthy();
+    expect(screen.getByText("Falta la bibliografía.")).toBeTruthy();
+
+    mockQueue([], []);
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar propuesta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, aprobar" }));
+
+    expect(await screen.findByText("Syllabus de ICC2304 aprobado.")).toBeTruthy();
+    expect(api.approveSyllabus).toHaveBeenCalledWith(3);
+  });
+
+  it("rechaza un syllabus con motivo", async () => {
+    mockQueue([], [SYLLABUS_SUMMARY]);
+    api.rejectSyllabus.mockResolvedValue({ ...SYLLABUS, status: "rejected" });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar syllabus de ICC2304" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar con observaciones" }));
+    fireEvent.change(screen.getByLabelText("Motivo del rechazo"), { target: { value: "Falta la bibliografía." } });
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar propuesta" }));
+
+    expect(await screen.findByText(/Syllabus de ICC2304 rechazado/)).toBeTruthy();
+    expect(api.rejectSyllabus).toHaveBeenCalledWith(3, "Falta la bibliografía.");
+  });
+
+  it("muestra lo que sí cargó si una de las listas falla", async () => {
+    api.getReviewableSyllabi.mockRejectedValue(new Error("500"));
+    api.getReviewableStructures.mockResolvedValue([STRUCTURE_SUMMARY]);
+
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Revisar cronograma de ICC4204" })).toBeTruthy();
+    expect(
+      screen.getByText("No se pudieron cargar los syllabus. La tabla y los contadores muestran solo los cronogramas."),
+    ).toBeTruthy();
+    // El tipo que falló se cuenta como "—", no como 0.
+    expect(document.querySelector(".org-stat-caption").textContent).toBe("por revisar: — syllabus · 1 cronograma");
   });
 });

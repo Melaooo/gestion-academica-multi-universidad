@@ -20,6 +20,7 @@ function renderLayout(path, appSession, setSession = vi.fn()) {
             element: <E3Layout />,
             children: [
               { path: "/mis-cursos", element: <p>Pantalla</p> },
+              { path: "/mis-cursos/:sectionId/syllabus", element: <p>Pantalla</p> },
               { path: "/mis-cursos/:sectionId/cronograma", element: <p>Pantalla</p> },
               { path: "/coordinacion/por-aprobar", element: <p>Pantalla</p> },
               { path: "/cursos", element: <p>Pantalla</p> },
@@ -68,6 +69,15 @@ describe("E3Layout (marco del Figma)", () => {
     expect(await within(panel()).findByText("ICC4204 · Introducción a la Ingeniería de Software")).toBeTruthy();
     expect(within(panel()).getByRole("link", { name: "Cronograma" }).className).toContain("is-active");
     expect(within(panel()).queryByRole("link", { name: "Notas" })).toBeNull();
+  });
+
+  it("el panel del curso incluye el syllabus", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos/7/syllabus", session(["professor"]));
+
+    expect((await within(panel()).findByRole("link", { name: "Syllabus" })).className).toContain("is-active");
+    expect(within(panel()).getByRole("link", { name: "Cronograma" }).getAttribute("href")).toBe("/mis-cursos/7/cronograma");
   });
 
   it("al Admin de Carrera le muestra la coordinación de su carrera", () => {

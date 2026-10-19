@@ -51,6 +51,7 @@ function panelFor(role, session, sections, sectionId) {
       eyebrow: section ? `Curso ${section.period.code}` : "Curso",
       title: section ? `${section.course.code} · ${section.course.name}` : "…",
       items: [
+        { label: "Syllabus", to: `${base}/syllabus` },
         { label: "Cronograma", to: `${base}/cronograma` },
         ...COURSE_SOON.map((label) => ({ label, disabled: true })),
       ],

@@ -8,10 +8,12 @@ function getCookie(name) {
 }
 
 // Envía la cookie de sesión en cada solicitud y, en las que modifican datos,
-// el token CSRF que exige Django.
+// el token CSRF que exige Django. Un `body` FormData (por ejemplo, para subir un archivo) va
+// tal cual, en multipart/form-data: su Content-Type lo pone el navegador, con el separador.
 export async function apiFetch(path, { method = "GET", body } = {}) {
   const headers = {};
-  if (body !== undefined) {
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) {
     headers["Content-Type"] = "application/json";
   }
   if (method !== "GET") {
@@ -22,7 +24,7 @@ export async function apiFetch(path, { method = "GET", body } = {}) {
     method,
     headers,
     credentials: "include",
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || isForm ? body : JSON.stringify(body),
   });
 
   if (!response.ok) {

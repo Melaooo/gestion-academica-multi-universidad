@@ -52,3 +52,70 @@ export function approveStructure(id) {
 export function rejectStructure(id, reason) {
   return apiFetch(`${BASE}/structures/${id}/reject/`, { method: "POST", body: { reason } });
 }
+
+// ---------- Syllabus del curso (un PDF): profesor ----------
+
+// Los cursos del profesor, con su versión vigente y su propuesta abierta de syllabus:
+// { id, code, name, is_active, current_syllabus: {id, reviewed_at} | null, open_syllabus: {id, status} | null }.
+export function getMyCourses() {
+  return apiFetch(`${BASE}/my-courses/`);
+}
+
+export function getSyllabus(id) {
+  return apiFetch(`${BASE}/syllabi/${id}/`);
+}
+
+export function getCurrentSyllabus(courseId) {
+  return apiFetch(`${BASE}/courses/${courseId}/current-syllabus/`);
+}
+
+// La versión vigente y la propuesta abierta del syllabus de `courseId`, completas: { current, open }.
+export async function getSyllabusState(courseId) {
+  const summary = (await getMyCourses()).find((c) => c.id === courseId);
+  const [current, open] = await Promise.all([
+    summary?.current_syllabus ? getCurrentSyllabus(courseId) : null,
+    summary?.open_syllabus ? getSyllabus(summary.open_syllabus.id) : null,
+  ]);
+  return { current, open };
+}
+
+// Abre una propuesta en borrador. Si el curso tiene versión vigente, parte con una copia de su PDF.
+export function openSyllabus(courseId) {
+  return apiFetch(`${BASE}/courses/${courseId}/syllabi/`, { method: "POST" });
+}
+
+// Guarda el motivo del cambio y, si viene, un PDF nuevo (multipart). Sin `file`, el PDF queda igual.
+export function saveSyllabus(id, { file, changeReason = "" }) {
+  const form = new FormData();
+  form.append("change_reason", changeReason);
+  if (file) form.append("file", file);
+  return apiFetch(`${BASE}/syllabi/${id}/`, { method: "PUT", body: form });
+}
+
+export function submitSyllabus(id) {
+  return apiFetch(`${BASE}/syllabi/${id}/submit/`, { method: "POST" });
+}
+
+// El enlace para abrir el PDF: `file.url` es una ruta de la API, con el mismo prefijo que las llamadas.
+export function syllabusFileUrl(file) {
+  return `${import.meta.env.VITE_API_URL ?? ""}${file.url}`;
+}
+
+// ---------- Syllabus del curso: Admin de Carrera ----------
+
+// Los syllabus de su carrera, menos los borradores: { id, course, status, submitted_at, submitted_by }.
+// Sin filtro, para contar cuántos hay en cada estado. El PDF y el motivo del cambio están en el detalle.
+export function getReviewableSyllabi() {
+  return apiFetch(`${BASE}/syllabi/`);
+}
+
+// El mismo detalle que ve el profesor, con `file` y `change_reason`.
+export const getSyllabusForReview = getSyllabus;
+
+export function approveSyllabus(id) {
+  return apiFetch(`${BASE}/syllabi/${id}/approve/`, { method: "POST" });
+}
+
+export function rejectSyllabus(id, reason) {
+  return apiFetch(`${BASE}/syllabi/${id}/reject/`, { method: "POST", body: { reason } });
+}
