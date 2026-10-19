@@ -19,13 +19,16 @@ from .serializers import (
     MyCourseSerializer,
     MySectionSerializer,
     ReviewStructureSerializer,
+    ReviewSyllabusSerializer,
     StructureContentSerializer,
     StructureSerializer,
     SyllabusContentSerializer,
     SyllabusSerializer,
 )
 from .services import (
+    COURSE_INACTIVE,
     NOT_IN_REVIEW,
+    SECTION_INACTIVE,
     ProposalConflict,
     approve,
     check_editable,
@@ -98,7 +101,7 @@ def _visible_structures(user):
 
 
 def _reviewable_structures_with_program(user):
-    # Para aprobar o rechazar: con la carrera, su facultad y su universidad, que se revisan antes.
+    # Para aprobar o rechazar: con la sección, su carrera, su facultad y su universidad, que se revisan antes.
     return _reviewable_structures(user).select_related('section__course__program__faculty__university')
 
 
@@ -114,6 +117,80 @@ def _check_program_active(program):
         raise ProposalConflict(FACULTY_INACTIVE)
     if not program.is_active:
         raise ProposalConflict(PROGRAM_INACTIVE)
+
+
+def _check_reviewable(proposal):
+    """
+    Lo desactivado no admite operaciones nuevas: una propuesta no se revisa si están desactivadas
+    la universidad, la facultad o la carrera del curso, ni la sección de la estructura o el curso
+    del syllabus, igual que no se abre, guarda ni envía. Lanza ProposalConflict con el mensaje del
+    primero que encuentra, en ese orden.
+    """
+    if isinstance(proposal, CourseSyllabus):
+        _check_program_active(proposal.course.program)
+        if not proposal.course.is_active:
+            raise ProposalConflict(COURSE_INACTIVE)
+    else:
+        _check_program_active(proposal.section.course.program)
+        if not proposal.section.is_active:
+            raise ProposalConflict(SECTION_INACTIVE)
+
+
+def _reviewable_syllabi(user):
+    """Como _reviewable_structures, pero con los syllabus de los cursos de su carrera."""
+    syllabi = filter_by_university(CourseSyllabus.objects.filter(status__in=REVIEWABLE_STATUSES), user)
+    if user.has_role(Role.SUPERADMIN):
+        return syllabi
+    programs = user.role_assignments.filter(role=Role.PROGRAM_ADMIN).values('program')
+    return syllabi.filter(course__program__in=programs)
+
+
+def _visible_syllabi(user):
+    """
+    Las propuestas de syllabus que ve quien pide en detalle: todas las de los cursos donde
+    tiene una sección el profesor, en cualquier estado, y las que revisa el Admin de Carrera.
+    """
+    reviewable = _reviewable_syllabi(user).values('pk')
+    return filter_by_university(
+        CourseSyllabus.objects.filter(Q(course__in=_professor_courses(user)) | Q(pk__in=reviewable)).select_related(
+            'course', 'submitted_by', 'reviewed_by'
+        ),
+        user,
+    )
+
+
+def _reviewable_syllabi_with_program(user):
+    # Para aprobar o rechazar: con el curso, su carrera, su facultad y su universidad, que se revisan antes.
+    return _reviewable_syllabi(user).select_related('course__program__faculty__university')
+
+
+def _review_queue(proposals, request):
+    """
+    Lo que lista el Admin de Carrera: filtrado por ?status= si viene, y de la más antigua a
+    la más nueva según su envío. Las que no tienen fecha de envío van al final.
+    """
+    requested_status = request.query_params.get('status')
+    if requested_status is not None:
+        if requested_status not in REVIEWABLE_STATUSES:
+            raise ValidationError({'status': [INVALID_STATUS_FILTER]})
+        proposals = proposals.filter(status=requested_status)
+    return proposals.order_by(F('submitted_at').asc(nulls_last=True), 'id')
+
+
+def _reject_with_reason(proposal, request):
+    """
+    Rechaza la propuesta con el motivo de la solicitud ({"reason": "..."}). El estado va
+    antes que el motivo: si ya no está en revisión, lanza ProposalConflict aunque falte el
+    motivo, y el servicio lo vuelve a revisar con la fila bloqueada. Un motivo vacío, o que
+    no es texto, responde 400 en `reason`.
+    """
+    if proposal.status != ProposalStatus.IN_REVIEW:
+        raise ProposalConflict(NOT_IN_REVIEW)
+    reason = request.data.get('reason')
+    try:
+        reject(proposal, request.user, reason if isinstance(reason, str) else None)
+    except DjangoValidationError as error:
+        raise ValidationError(error.message_dict) from error
 
 
 def _professor_sections(user):
@@ -210,13 +287,7 @@ def structure_list(request):
     structures = _reviewable_structures(request.user).select_related(
         'section__course', 'section__academic_period', 'submitted_by'
     )
-    requested_status = request.query_params.get('status')
-    if requested_status is not None:
-        if requested_status not in REVIEWABLE_STATUSES:
-            raise ValidationError({'status': [INVALID_STATUS_FILTER]})
-        structures = structures.filter(status=requested_status)
-    structures = structures.order_by(F('submitted_at').asc(nulls_last=True), 'id')
-    return Response(ReviewStructureSerializer(structures, many=True).data)
+    return Response(ReviewStructureSerializer(_review_queue(structures, request), many=True).data)
 
 
 @api_view(['GET', 'PUT'])
@@ -272,7 +343,7 @@ def approve_structure(request, pk):
     """
     structure = _get_or_404(_reviewable_structures_with_program(request.user), STRUCTURE_NOT_FOUND, pk=pk)
     try:
-        _check_program_active(structure.section.course.program)
+        _check_reviewable(structure)
         approve(structure, request.user)
     except ProposalConflict as error:
         return _conflict(error)
@@ -288,18 +359,12 @@ def reject_structure(request, pk):
     el profesor ve para corregirla (E3-09). Body: {"reason": "..."}.
     """
     structure = _get_or_404(_reviewable_structures_with_program(request.user), STRUCTURE_NOT_FOUND, pk=pk)
-    reason = request.data.get('reason')
     try:
-        # La carrera y el estado van antes que el motivo: si no se puede rechazar, responde
-        # 409 aunque falte el motivo. El servicio revisa el estado de nuevo con la fila bloqueada.
-        _check_program_active(structure.section.course.program)
-        if structure.status != ProposalStatus.IN_REVIEW:
-            raise ProposalConflict(NOT_IN_REVIEW)
-        reject(structure, request.user, reason if isinstance(reason, str) else None)
+        # Lo desactivado va primero: responde 409 aunque falte el motivo.
+        _check_reviewable(structure)
+        _reject_with_reason(structure, request)
     except ProposalConflict as error:
         return _conflict(error)
-    except DjangoValidationError as error:
-        raise ValidationError(error.message_dict) from error
     structure = _visible_structures(request.user).get(pk=pk)
     return Response(StructureSerializer(structure).data)
 
@@ -334,6 +399,17 @@ def my_courses(request):
     return Response(MyCourseSerializer(courses, many=True).data)
 
 
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def syllabus_list(request):
+    """
+    Las propuestas de syllabus de los cursos de la carrera del Admin de Carrera, de la más
+    antigua a la más nueva según su envío (E3-07). Con ?status=in_review, las que le toca revisar.
+    """
+    syllabi = _reviewable_syllabi(request.user).select_related('course', 'submitted_by')
+    return Response(ReviewSyllabusSerializer(_review_queue(syllabi, request), many=True).data)
+
+
 @api_view(['POST'])
 @permission_classes([HasRole(Role.PROFESSOR)])
 def course_syllabi(request, pk):
@@ -349,17 +425,22 @@ def course_syllabi(request, pk):
 
 
 @api_view(['GET', 'PUT'])
-@permission_classes([HasRole(Role.PROFESSOR)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.PROGRAM_ADMIN)])
 def syllabus_detail(request, pk):
     """
-    Muestra una propuesta de syllabus de un curso del profesor, en cualquier estado, o
-    la guarda (PUT, en multipart/form-data) mientras está en borrador o rechazada: el
+    Muestra una propuesta de syllabus: a los profesores del curso, en cualquier estado, y
+    al Admin de Carrera de su carrera, salvo los borradores (E3-07). Los profesores también
+    la guardan (PUT, en multipart/form-data) mientras está en borrador o rechazada: el
     motivo del cambio y, si viene, un PDF nuevo (E3-03 y E3-11).
     """
-    syllabus = _get_or_404(_professor_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
     if request.method == 'GET':
+        syllabus = _get_or_404(_visible_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
         return Response(SyllabusSerializer(syllabus).data)
 
+    # Guardar es solo de los profesores del curso: el Admin de Carrera revisa, no edita.
+    if not request.user.has_role(Role.PROFESSOR):
+        raise PermissionDenied()
+    syllabus = _get_or_404(_professor_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
     _check_teaches(request.user, syllabus.course)
     serializer = SyllabusContentSerializer(data=request.data)
     try:
@@ -374,10 +455,13 @@ def syllabus_detail(request, pk):
 
 
 @api_view(['GET'])
-@permission_classes([HasRole(Role.PROFESSOR)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.PROGRAM_ADMIN)])
 def syllabus_file(request, pk):
-    """El PDF de una propuesta de syllabus de un curso del profesor, para abrirlo en el navegador."""
-    syllabus = _get_or_404(_professor_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
+    """
+    El PDF de una propuesta de syllabus, para abrirlo en el navegador. Lo descargan los
+    mismos que ven la propuesta: los profesores del curso y el Admin de Carrera que la revisa.
+    """
+    syllabus = _get_or_404(_visible_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
     if not syllabus.pdf_size:
         raise NotFound(NO_PDF)
     return FileResponse(io.BytesIO(bytes(syllabus.pdf)), content_type='application/pdf', filename=syllabus.pdf_name)
@@ -394,6 +478,41 @@ def submit_syllabus(request, pk):
     except ProposalConflict as error:
         return _conflict(error)
     syllabus = _professor_syllabi(request.user).get(pk=pk)
+    return Response(SyllabusSerializer(syllabus).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def approve_syllabus(request, pk):
+    """
+    Aprueba una propuesta de syllabus en revisión de la carrera del Admin de Carrera: pasa
+    a ser la versión vigente del curso, y la anterior pasa al historial (E3-08 y E3-12).
+    """
+    syllabus = _get_or_404(_reviewable_syllabi_with_program(request.user), SYLLABUS_NOT_FOUND, pk=pk)
+    try:
+        _check_reviewable(syllabus)
+        approve(syllabus, request.user)
+    except ProposalConflict as error:
+        return _conflict(error)
+    syllabus = _visible_syllabi(request.user).get(pk=pk)
+    return Response(SyllabusSerializer(syllabus).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def reject_syllabus(request, pk):
+    """
+    Rechaza una propuesta de syllabus en revisión de la carrera del Admin de Carrera, con
+    un motivo que ven los profesores del curso para corregirla (E3-09). Body: {"reason": "..."}.
+    """
+    syllabus = _get_or_404(_reviewable_syllabi_with_program(request.user), SYLLABUS_NOT_FOUND, pk=pk)
+    try:
+        # Lo desactivado va primero: responde 409 aunque falte el motivo.
+        _check_reviewable(syllabus)
+        _reject_with_reason(syllabus, request)
+    except ProposalConflict as error:
+        return _conflict(error)
+    syllabus = _visible_syllabi(request.user).get(pk=pk)
     return Response(SyllabusSerializer(syllabus).data)
 
 

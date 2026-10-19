@@ -283,6 +283,23 @@ class SyllabusSerializer(serializers.ModelSerializer):
         return syllabus.reviewed_by and syllabus.reviewed_by.email
 
 
+class ReviewSyllabusSerializer(serializers.ModelSerializer):
+    """
+    Propuesta de syllabus en la lista del Admin de Carrera: su curso, su estado y quién la
+    envió y cuándo (E3-07). El detalle completo, con el PDF, está en syllabi/<id>/.
+    """
+
+    course = CourseSerializer(read_only=True)
+    submitted_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CourseSyllabus
+        fields = ['id', 'course', 'status', 'submitted_at', 'submitted_by']
+
+    def get_submitted_by(self, syllabus):
+        return syllabus.submitted_by and syllabus.submitted_by.email
+
+
 class SyllabusContentSerializer(serializers.Serializer):
     """
     Lo que guarda el profesor (PUT, en multipart/form-data): el motivo del cambio y, si

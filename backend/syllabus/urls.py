@@ -14,7 +14,10 @@ urlpatterns = [
     path('structures/<int:pk>/submit/', views.submit_structure),
     path('courses/<int:pk>/syllabi/', views.course_syllabi),
     path('courses/<int:pk>/current-syllabus/', views.current_syllabus),
+    path('syllabi/', views.syllabus_list),
     path('syllabi/<int:pk>/', views.syllabus_detail),
+    path('syllabi/<int:pk>/approve/', views.approve_syllabus),
+    path('syllabi/<int:pk>/reject/', views.reject_syllabus),
     path('syllabi/<int:pk>/submit/', views.submit_syllabus),
     path('syllabi/<int:pk>/file/', views.syllabus_file, name='syllabus-file'),
 ]

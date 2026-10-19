@@ -1693,8 +1693,9 @@ class ApproveStructureApiTests(StructureReviewApiTestCase):
         structure.refresh_from_db()
         self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
 
-    def test_responde_409_si_la_carrera_o_la_facultad_estan_desactivadas(self):
+    def test_responde_409_si_la_seccion_la_carrera_o_la_facultad_estan_desactivadas(self):
         for target, message in [
+            (self.section, 'La sección está desactivada.'),
             (self.program, 'La carrera está desactivada.'),
             (self.program.faculty, 'La facultad está desactivada.'),
         ]:
@@ -1784,8 +1785,9 @@ class RejectStructureApiTests(StructureReviewApiTestCase):
 
         self.assertEqual(self.post_reject(structure, {'reason': REJECTION_REASON}).status_code, 403)
 
-    def test_responde_409_si_la_carrera_o_la_facultad_estan_desactivadas_aunque_falte_el_motivo(self):
+    def test_responde_409_si_la_seccion_la_carrera_o_la_facultad_estan_desactivadas_aunque_falte_el_motivo(self):
         for target, message in [
+            (self.section, 'La sección está desactivada.'),
             (self.program, 'La carrera está desactivada.'),
             (self.program.faculty, 'La facultad está desactivada.'),
         ]:
@@ -2974,3 +2976,424 @@ class SyllabusFileApiTests(SyllabusApiTestCase):
         self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
 
         self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 403)
+
+
+class SyllabusReviewApiTestCase(StructureReviewApiTestCase):
+    """Base de las pruebas de revisión del syllabus: lo mismo que en la estructura, con los cursos."""
+
+    LIST_URL = '/api/syllabus/syllabi/'
+
+    def other_program_course(self):
+        # Un curso de otra carrera, en la misma facultad y universidad.
+        return self.other_program_section().course
+
+
+class SyllabusListApiTests(SyllabusReviewApiTestCase):
+    """GET syllabi/: las propuestas de syllabus de los cursos de la carrera del Admin de Carrera, sin los borradores."""
+
+    def test_lista_las_propuestas_en_revision_con_el_formato_del_contrato(self):
+        syllabus = create_syllabus(
+            self.course,
+            ProposalStatus.IN_REVIEW,
+            submitted_by=self.professor,
+            submitted_at=datetime(2026, 10, 16, 14, 20, tzinfo=UTC),
+            **WITH_PDF,
+        )
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{
+            'id': syllabus.pk,
+            'course': {
+                'id': self.course.pk,
+                'code': 'ICC4204',
+                'name': 'Introducción a la Ingeniería de Software',
+                'is_active': True,
+            },
+            'status': 'in_review',
+            # Las fechas con hora salen en la zona horaria de Chile.
+            'submitted_at': '2026-10-16T11:20:00-03:00',
+            'submitted_by': 'profesor@prueba.cl',
+        }])
+
+    def test_ordena_de_la_mas_antigua_a_la_mas_nueva(self):
+        newest = create_syllabus(self.course, ProposalStatus.IN_REVIEW, submitted_at=datetime(2026, 10, 17, tzinfo=UTC))
+        other_course = create_course_like(self.course, 'ICC5130')
+        oldest = create_syllabus(other_course, ProposalStatus.IN_REVIEW, submitted_at=datetime(2026, 10, 15, tzinfo=UTC))
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual([item['id'] for item in response.json()], [oldest.pk, newest.pk])
+
+    def test_sin_filtro_muestra_todas_menos_los_borradores(self):
+        create_syllabus(self.course)
+        approved = create_syllabus(self.course, ProposalStatus.APPROVED)
+        rejected = create_syllabus(create_course_like(self.course, 'ICC5130'), ProposalStatus.REJECTED)
+
+        response = self.client.get(self.LIST_URL)
+
+        self.assertCountEqual([item['id'] for item in response.json()], [approved.pk, rejected.pk])
+
+    def test_filtra_por_estado(self):
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        approved = create_syllabus(self.course, ProposalStatus.APPROVED)
+
+        response = self.client.get(self.LIST_URL, {'status': 'approved'})
+
+        self.assertEqual([item['id'] for item in response.json()], [approved.pk])
+
+    def test_rechaza_un_estado_que_no_se_puede_filtrar(self):
+        response = self.client.get(self.LIST_URL, {'status': 'draft'})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {
+            'status': ['Solo se puede filtrar por in_review, approved, rejected o superseded.'],
+        })
+
+    def test_no_muestra_las_propuestas_de_otra_carrera(self):
+        create_syllabus(self.other_program_course(), ProposalStatus.IN_REVIEW)
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual(response.json(), [])
+
+    def test_un_admin_de_carrera_de_otra_universidad_no_ve_las_de_esta(self):
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_program_admin(create_section(otra).course.program))
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    def test_el_superadmin_ve_las_de_todas_las_carreras(self):
+        mine = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        other = create_syllabus(self.other_program_course(), ProposalStatus.IN_REVIEW)
+        superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        self.client.force_login(superadmin)
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertCountEqual([item['id'] for item in response.json()], [mine.pk, other.pk])
+
+    def test_rechaza_al_profesor_y_al_alumno(self):
+        for user in [self.professor, add_user(self.prueba, 'alumno', Role.STUDENT)]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.client.get(self.LIST_URL).status_code, 403)
+
+    def test_no_lee_los_pdf_para_armar_la_lista(self):
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        with CaptureQueriesContext(connection) as queries:
+            self.client.get(self.LIST_URL)
+
+        self.assertFalse(any('."pdf"' in query['sql'] for query in queries))
+
+    def test_la_cantidad_de_consultas_no_crece_con_las_propuestas(self):
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW, submitted_by=self.professor)
+        with CaptureQueriesContext(connection) as with_one:
+            self.client.get(self.LIST_URL)
+        for code in ['ICC5130', 'ICC5140']:
+            course = create_course_like(self.course, code)
+            create_syllabus(course, ProposalStatus.IN_REVIEW, submitted_by=self.professor)
+
+        with CaptureQueriesContext(connection) as with_three:
+            response = self.client.get(self.LIST_URL)
+
+        self.assertEqual(len(response.json()), 3)
+        self.assertEqual(len(with_three), len(with_one))
+
+
+class SyllabusReviewDetailApiTests(SyllabusReviewApiTestCase):
+    """GET syllabi/<id>/ y su PDF para el Admin de Carrera: lo mismo que ve el profesor, sin los borradores."""
+
+    def test_ve_el_detalle_de_una_propuesta_de_su_carrera(self):
+        syllabus = create_syllabus(
+            self.course,
+            ProposalStatus.IN_REVIEW,
+            change_reason='Se agregan las pruebas automatizadas.',
+            submitted_by=self.professor,
+            **WITH_PDF,
+        )
+
+        response = self.client.get(syllabus_url(syllabus))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'in_review')
+        self.assertEqual(data['change_reason'], 'Se agregan las pruebas automatizadas.')
+        self.assertEqual(data['submitted_by'], 'profesor@prueba.cl')
+        self.assertEqual(data['file']['name'], 'syllabus-icc4204.pdf')
+
+    def test_ve_las_propuestas_en_revision_aprobadas_rechazadas_y_reemplazadas(self):
+        for proposal_status in [
+            ProposalStatus.IN_REVIEW, ProposalStatus.APPROVED, ProposalStatus.REJECTED, ProposalStatus.SUPERSEDED,
+        ]:
+            with self.subTest(status=proposal_status):
+                syllabus = create_syllabus(self.course, proposal_status)
+
+                self.assertEqual(self.client.get(syllabus_url(syllabus)).status_code, 200)
+
+                syllabus.delete()
+
+    def test_no_ve_los_borradores(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+
+        response = self.client.get(syllabus_url(syllabus))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La propuesta no existe.'})
+
+    def test_responde_404_si_la_propuesta_es_de_otra_carrera(self):
+        syllabus = create_syllabus(self.other_program_course(), ProposalStatus.IN_REVIEW)
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus)).status_code, 404)
+
+    def test_descarga_el_pdf_para_revisarlo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        response = self.client.get(syllabus_url(syllabus, 'file/'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertEqual(response.getvalue(), PDF_CONTENT)
+
+    def test_no_descarga_el_pdf_de_un_borrador(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 404)
+
+    def test_no_puede_guardar_la_propuesta(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.REJECTED)
+
+        response = self.client.put(
+            syllabus_url(syllabus), {'change_reason': 'Otro motivo.', 'file': pdf_upload()}, format='multipart'
+        )
+
+        self.assertEqual(response.status_code, 403)
+        syllabus.refresh_from_db()
+        self.assertIsNone(syllabus.pdf_size)
+
+    def test_un_profesor_no_ve_las_propuestas_en_revision_de_cursos_donde_no_tiene_secciones(self):
+        # Ver lo de la carrera es del Admin de Carrera: el profesor sigue viendo solo lo de sus cursos.
+        syllabus = create_syllabus(self.other_program_course(), ProposalStatus.IN_REVIEW, **WITH_PDF)
+        self.client.force_login(self.professor)
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus)).status_code, 404)
+        self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 404)
+
+
+class ApproveSyllabusApiTests(SyllabusReviewApiTestCase):
+    """POST syllabi/<id>/approve/: la propuesta en revisión pasa a ser el syllabus vigente del curso."""
+
+    def test_aprueba_una_propuesta_en_revision(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        response = self.client.post(syllabus_url(syllabus, 'approve/'))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'approved')
+        self.assertEqual(data['reviewed_by'], 'admin.carrera@prueba.cl')
+        self.assertIsNotNone(data['reviewed_at'])
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.APPROVED)
+
+    def test_la_version_vigente_anterior_pasa_a_reemplazada(self):
+        previous = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        self.client.post(syllabus_url(syllabus, 'approve/'))
+        previous.refresh_from_db()
+
+        self.assertEqual(previous.status, ProposalStatus.SUPERSEDED)
+
+    def test_el_profesor_ve_la_version_aprobada_como_vigente(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+        self.client.post(syllabus_url(syllabus, 'approve/'))
+        self.client.force_login(self.professor)
+
+        response = self.client.get(current_syllabus_url(self.course))
+
+        self.assertEqual(response.json()['id'], syllabus.pk)
+
+    def test_responde_409_si_ya_no_esta_en_revision(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.REJECTED)
+
+        response = self.client.post(syllabus_url(syllabus, 'approve/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede aprobar o rechazar una propuesta en revisión.'})
+
+    def test_responde_404_a_un_borrador_y_a_una_propuesta_de_otra_carrera(self):
+        draft = create_syllabus(self.course)
+        other = create_syllabus(self.other_program_course(), ProposalStatus.IN_REVIEW)
+
+        for syllabus in [draft, other]:
+            with self.subTest(syllabus=syllabus.pk):
+                self.assertEqual(self.client.post(syllabus_url(syllabus, 'approve/')).status_code, 404)
+
+        other.refresh_from_db()
+        self.assertEqual(other.status, ProposalStatus.IN_REVIEW)
+
+    def test_el_superadmin_tambien_puede_aprobar(self):
+        syllabus = create_syllabus(self.other_program_course(), ProposalStatus.IN_REVIEW)
+        superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        self.client.force_login(superadmin)
+
+        self.assertEqual(self.client.post(syllabus_url(syllabus, 'approve/')).status_code, 200)
+
+    def test_rechaza_al_profesor(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        self.client.force_login(self.professor)
+
+        response = self.client.post(syllabus_url(syllabus, 'approve/'))
+
+        self.assertEqual(response.status_code, 403)
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.IN_REVIEW)
+
+    def test_responde_409_si_el_curso_la_carrera_o_la_facultad_estan_desactivados(self):
+        for target, message in [
+            (self.course, 'El curso está desactivado.'),
+            (self.program, 'La carrera está desactivada.'),
+            (self.program.faculty, 'La facultad está desactivada.'),
+        ]:
+            with self.subTest(message=message):
+                syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+                self.set_active(target, False)
+
+                response = self.client.post(syllabus_url(syllabus, 'approve/'))
+
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {'detail': message})
+                syllabus.refresh_from_db()
+                self.assertEqual(syllabus.status, ProposalStatus.IN_REVIEW)
+                self.set_active(target, True)
+                syllabus.delete()
+
+    def test_el_superadmin_no_aprueba_en_una_universidad_desactivada(self):
+        # El resto de las cuentas de una universidad desactivada ni siquiera inicia sesión.
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        self.login_superadmin()
+        self.set_active(self.prueba, False)
+
+        response = self.client.post(syllabus_url(syllabus, 'approve/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+
+    def test_el_ciclo_completo_por_la_api(self):
+        # El profesor abre, sube y envía el syllabus; el Admin de Carrera lo ve pendiente y lo aprueba.
+        self.client.force_login(self.professor)
+        syllabus_id = self.client.post(course_syllabi_url(self.course)).json()['id']
+        url = f'/api/syllabus/syllabi/{syllabus_id}/'
+        self.client.put(url, {'change_reason': '', 'file': pdf_upload()}, format='multipart')
+        self.client.post(f'{url}submit/')
+
+        self.client.force_login(self.program_admin)
+        pending = self.client.get(self.LIST_URL, {'status': 'in_review'}).json()
+        self.client.post(f'{url}approve/')
+
+        self.assertEqual([item['id'] for item in pending], [syllabus_id])
+        self.client.force_login(self.professor)
+        course = self.client.get(MY_COURSES_URL).json()[0]
+        self.assertEqual(course['current_syllabus']['id'], syllabus_id)
+        self.assertIsNone(course['open_syllabus'])
+
+
+class RejectSyllabusApiTests(SyllabusReviewApiTestCase):
+    """POST syllabi/<id>/reject/: la propuesta en revisión vuelve a los profesores del curso con un motivo."""
+
+    def post_reject(self, syllabus, body):
+        return self.client.post(syllabus_url(syllabus, 'reject/'), body, format='json')
+
+    def test_rechaza_una_propuesta_en_revision_con_su_motivo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        response = self.post_reject(syllabus, {'reason': REJECTION_REASON})
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'rejected')
+        self.assertEqual(data['rejection_reason'], REJECTION_REASON)
+        self.assertEqual(data['reviewed_by'], 'admin.carrera@prueba.cl')
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.REJECTED)
+
+    def test_exige_el_motivo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+
+        for body in [{}, {'reason': ''}, {'reason': '   '}, {'reason': None}, {'reason': 5}]:
+            with self.subTest(body=body):
+                response = self.post_reject(syllabus, body)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {'reason': ['El motivo de rechazo es obligatorio.']})
+
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.IN_REVIEW)
+
+    def test_responde_409_si_ya_no_esta_en_revision_aunque_falte_el_motivo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.APPROVED)
+
+        response = self.post_reject(syllabus, {})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede aprobar o rechazar una propuesta en revisión.'})
+
+    def test_el_profesor_ve_el_rechazo_y_su_motivo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+        self.post_reject(syllabus, {'reason': REJECTION_REASON})
+        self.client.force_login(self.professor)
+
+        data = self.client.get(syllabus_url(syllabus)).json()
+
+        self.assertEqual(data['status'], 'rejected')
+        self.assertEqual(data['rejection_reason'], REJECTION_REASON)
+
+    def test_responde_404_si_es_de_otra_carrera(self):
+        syllabus = create_syllabus(self.other_program_course(), ProposalStatus.IN_REVIEW)
+
+        self.assertEqual(self.post_reject(syllabus, {'reason': REJECTION_REASON}).status_code, 404)
+
+    def test_rechaza_al_profesor(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        self.client.force_login(self.professor)
+
+        self.assertEqual(self.post_reject(syllabus, {'reason': REJECTION_REASON}).status_code, 403)
+
+    def test_responde_409_si_el_curso_la_carrera_o_la_facultad_estan_desactivados_aunque_falte_el_motivo(self):
+        for target, message in [
+            (self.course, 'El curso está desactivado.'),
+            (self.program, 'La carrera está desactivada.'),
+            (self.program.faculty, 'La facultad está desactivada.'),
+        ]:
+            with self.subTest(message=message):
+                syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+                self.set_active(target, False)
+
+                response = self.post_reject(syllabus, {})
+
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {'detail': message})
+                syllabus.refresh_from_db()
+                self.assertEqual(syllabus.status, ProposalStatus.IN_REVIEW)
+                self.set_active(target, True)
+                syllabus.delete()
+
+    def test_el_superadmin_no_rechaza_en_una_universidad_desactivada(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        self.login_superadmin()
+        self.set_active(self.prueba, False)
+
+        response = self.post_reject(syllabus, {'reason': REJECTION_REASON})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
