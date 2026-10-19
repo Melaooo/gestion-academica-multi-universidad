@@ -264,3 +264,54 @@ class TeachingStaffMember(models.Model):
 
     def __str__(self):
         return f'{self.professor} · {self.program}'
+
+
+class Enrollment(models.Model):
+    """
+    Inscripción de un alumno en una sección (E2-16 y E2-17).
+
+    Solo registra que el alumno pertenece a la sección dentro de la plataforma; no es
+    una toma de ramos. Desinscribir lo desactiva (`is_active=False`) en vez de borrar
+    la fila, para conservar el historial; inscribirlo de nuevo la reactiva. No se puede
+    borrar una sección ni un usuario que tenga inscripciones.
+    """
+
+    section = models.ForeignKey(
+        Section,
+        on_delete=models.PROTECT,
+        related_name='enrollments',
+        verbose_name='sección',
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='enrollments',
+        verbose_name='alumno',
+    )
+    is_active = models.BooleanField('activo', default=True)
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'section__academic_period__university'
+
+    class Meta:
+        verbose_name = 'inscripción'
+        verbose_name_plural = 'inscripciones'
+        ordering = ['student__email']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['student', 'section'],
+                name='academics_enrollment_alumno_unico_por_seccion',
+                violation_error_message='Este alumno ya está inscrito en esta sección.',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.student} · {self.section}'
+
+    def clean(self):
+        super().clean()
+        if not (self.section_id and self.student_id):
+            return
+        # La universidad de la sección es la de su período académico.
+        if self.student.university_id != self.section.academic_period.university_id:
+            raise ValidationError({'student': ['El alumno debe ser de la misma universidad que la sección.']})

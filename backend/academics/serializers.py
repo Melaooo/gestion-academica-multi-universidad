@@ -15,6 +15,7 @@ PROFESSOR_NOT_IN_STAFF = 'Este profesor no pertenece a la planta docente de la c
 MAX_SECTIONS_PER_COURSE = 20
 PERIOD_NOT_FOUND = 'El período académico no existe.'
 PERIOD_INACTIVE = 'El período académico está desactivado.'
+STUDENT_ALREADY_ENROLLED = 'Este alumno ya está inscrito en esta sección.'
 
 
 class AcademicPeriodSerializer(serializers.ModelSerializer):
@@ -157,11 +158,11 @@ class TeachingStaffMemberSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def to_representation(self, member):
-        return {'id': member.id, 'professor': professor_data(member.professor)}
+        return {'id': member.id, 'professor': user_data(member.professor)}
 
 
-def professor_data(user):
-    """El profesor como lo muestran la planta y los candidatos: id, correo y nombre."""
+def user_data(user):
+    """Un usuario como lo muestran la planta, los candidatos y las inscripciones: id, correo y nombre."""
     return {'id': user.pk, 'email': user.email, 'full_name': user.profile.full_name}
 
 
@@ -257,3 +258,21 @@ class CourseDetailSerializer(CourseSerializer):
     def get_sections(self, course):
         sections = course.sections.select_related('academic_period')
         return SectionSerializer(sections, many=True).data
+
+
+class EnrollmentSerializer(serializers.Serializer):
+    """
+    Alumno inscrito en una sección (E2-16). Se recibe solo `student` (el id de un usuario).
+    La sección viene del contexto (`context={'section': ...}`): el Admin de Carrera
+    nunca la elige en el cuerpo.
+    """
+
+    student = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
+
+    def validate_student(self, user):
+        section = self.context['section']
+        university = section.academic_period.university
+        # Solo alumnos registrados de la universidad y con la cuenta activa.
+        if not assignable_users(university, Role.STUDENT).filter(pk=user.pk).exists():
+            raise serializers.ValidationError('Este usuario no es un alumno activo de la universidad.')
+        return user

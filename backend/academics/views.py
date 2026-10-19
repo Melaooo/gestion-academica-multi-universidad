@@ -14,18 +14,20 @@ from organization.permissions import IsProgramAdmin
 from organization.views import _get_or_404, _target_university
 from user_management.services import assignable_users
 
-from .models import AcademicPeriod, Course, Section
+from .models import AcademicPeriod, Course, Enrollment, Section
 from .serializers import (
     AcademicPeriodSerializer,
     CourseDetailSerializer,
     CourseSerializer,
+    EnrollmentSerializer,
     NewSectionsSerializer,
     PERIOD_INACTIVE,
     PERIOD_NOT_FOUND,
     STAFF_MEMBER_EXISTS,
+    STUDENT_ALREADY_ENROLLED,
     SectionProfessorSerializer,
     TeachingStaffMemberSerializer,
-    professor_data,
+    user_data,
 )
 from .services import create_sections
 
@@ -259,7 +261,7 @@ def my_program_staff_candidates(request):
     candidates = assignable_users(program.faculty.university, Role.PROFESSOR).exclude(
         teaching_staff__program=program
     )
-    return Response([professor_data(user) for user in candidates])
+    return Response([user_data(user) for user in candidates])
 
 
 @api_view(['DELETE'])
@@ -290,4 +292,46 @@ def section_professor(request, pk):
 
     section.professor = serializer.validated_data['professor']
     section.save(update_fields=['professor'])
-    return Response({'id': section.pk, 'professor': professor_data(section.professor)})
+    return Response({'id': section.pk, 'professor': user_data(section.professor)})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsProgramAdmin])
+def section_students(request, pk):
+    """
+    Lista los alumnos inscritos en una sección de la carrera o inscribe a uno (E2-16).
+
+    El POST responde 201 tanto si crea la inscripción como si reactiva la de un alumno
+    desinscrito, y 400 si ya estaba inscrito. En una sección desactivada el POST responde
+    409; el GET sigue funcionando. Si lo desactivado es el curso o el período, la sección
+    sigue activa y se puede inscribir (Section.clean), igual que al asignar el profesor.
+    """
+    program = _own_program(request.user)
+    sections = Section.objects.filter(course__program=program).select_related('academic_period__university')
+    section = _get_or_404(sections, SECTION_NOT_FOUND, pk=pk)
+
+    if request.method == 'GET':
+        # Solo las inscripciones activas: el desinscrito no aparece.
+        enrollments = section.enrollments.filter(is_active=True).select_related('student__profile')
+        return Response([{'id': e.pk, 'student': user_data(e.student)} for e in enrollments])
+
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = EnrollmentSerializer(data=request.data, context={'section': section})
+    serializer.is_valid(raise_exception=True)
+    student = serializer.validated_data['student']
+
+    # get_or_create ya cubre dos peticiones al mismo tiempo: la UniqueConstraint decide.
+    enrollment, created = Enrollment.objects.get_or_create(section=section, student=student)
+    if not created:
+        # Si ya estaba activa, error 400 en `student`; si estaba desinscrita, se reactiva
+        # (E2-17 la desactiva) y se responde igual que al crear.
+        if enrollment.is_active:
+            raise ValidationError({'student': [STUDENT_ALREADY_ENROLLED]})
+        enrollment.is_active = True
+        enrollment.save(update_fields=['is_active'])
+    return Response(
+        {'id': enrollment.pk, 'student': user_data(student)},
+        status=status.HTTP_201_CREATED,
+    )

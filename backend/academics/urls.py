@@ -13,4 +13,5 @@ urlpatterns = [
     path('my-program/staff/candidates/', views.my_program_staff_candidates),
     path('my-program/staff/<int:pk>/', views.my_program_staff_member),
     path('sections/<int:pk>/professor/', views.section_professor),
+    path('sections/<int:pk>/students/', views.section_students),
 ]
