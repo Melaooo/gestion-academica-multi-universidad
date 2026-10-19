@@ -27,7 +27,7 @@ function session(roles) {
   return { authenticated: true, user: { email: "jefe@prueba.cl", roles, program: roles.includes("superadmin") ? null : PROGRAM } };
 }
 
-function renderPage(roles = ["program_admin"]) {
+function renderPage(roles = ["program_admin"], entry = "/cursos") {
   const router = createMemoryRouter(
     [
       {
@@ -35,7 +35,7 @@ function renderPage(roles = ["program_admin"]) {
         children: [{ path: "/cursos", element: <CoursesPage /> }],
       },
     ],
-    { initialEntries: ["/cursos"] },
+    { initialEntries: [entry] },
   );
   return render(<RouterProvider router={router} />);
 }
@@ -262,5 +262,25 @@ describe("CoursesPage (E2-06)", () => {
 
     expect(within(stat("CURSOS")).getByText("2")).toBeTruthy();
     expect(within(stat("DESACTIVADOS")).getByText("1")).toBeTruthy();
+  });
+});
+
+describe("CoursesPage: aviso al eliminar un curso (E2-08)", () => {
+  it("muestra el aviso al volver de eliminar un curso", async () => {
+    apiFetch.mockResolvedValueOnce([course()]);
+
+    renderPage(["program_admin"], { pathname: "/cursos", state: { deleted: true } });
+
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByText("Curso eliminado.")).toBeTruthy();
+  });
+
+  it("no muestra el aviso si se entra directo por la URL", async () => {
+    apiFetch.mockResolvedValueOnce([course()]);
+
+    renderPage();
+
+    await screen.findByRole("link", { name: "ICC4204" });
+    expect(screen.queryByText("Curso eliminado.")).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ from accounts.models import Role, RoleAssignment, User
 from accounts.scoping import filter_by_university
 from institutions.models import University
 from organization.models import Faculty, Program
+from syllabus.models import CourseSyllabus
 from user_management.models import UserProfile
 
 from .models import MAX_SECTION_CAPACITY, AcademicPeriod, Course, Enrollment, Section, TeachingStaffMember
@@ -2071,6 +2072,346 @@ class EditCourseTests(CourseApiTestCase):
         self.assertEqual((section.course, section.number, section.capacity), (self.course, 1, 45))
         other.refresh_from_db()
         self.assertEqual(other.name, 'Programación')
+
+
+def deactivate_course_url(course):
+    return f'{course_url(course)}deactivate/'
+
+
+def activate_course_url(course):
+    return f'{course_url(course)}activate/'
+
+
+class CourseStatusPermissionTests(CourseApiTestCase):
+    """E2-08 · Solo el Admin de Carrera y el SuperAdmin desactivan, reactivan y eliminan cursos."""
+
+    def setUp(self):
+        super().setUp()
+        self.course = create_course(self.prueba, program=self.program)
+
+    def requests(self):
+        return [
+            ('post', deactivate_course_url(self.course)),
+            ('post', activate_course_url(self.course)),
+            ('delete', course_url(self.course)),
+        ]
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+        for method, url in self.requests():
+            with self.subTest(method=method, url=url):
+                self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+
+    def test_rechaza_a_usuarios_sin_el_rol(self):
+        faculty_admin = User.objects.create_user('decano@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(user=faculty_admin, role=Role.FACULTY_ADMIN, faculty=self.program.faculty)
+        users = [faculty_admin] + [
+            add_user(self.prueba, role.value, role) for role in (Role.UNIVERSITY_ADMIN, Role.PROFESSOR, Role.STUDENT)
+        ]
+        for user in users:
+            self.client.force_login(user)
+            for method, url in self.requests():
+                with self.subTest(user=user.email, method=method, url=url):
+                    self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+        self.course.refresh_from_db()
+        self.assertTrue(self.course.is_active)
+
+
+class DeactivateCourseTests(CourseApiTestCase):
+    """E2-08 · Desactivar un curso: deja de admitir secciones nuevas, pero las suyas siguen activas."""
+
+    def setUp(self):
+        super().setUp()
+        self.course = create_course(self.prueba, program=self.program)
+        self.section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def deactivate(self, course=None):
+        return self.client.post(deactivate_course_url(course or self.course))
+
+    def test_desactiva_un_curso_de_su_carrera(self):
+        response = self.deactivate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_active'])
+        self.course.refresh_from_db()
+        self.assertFalse(self.course.is_active)
+
+    def test_responde_el_curso_con_sus_secciones(self):
+        response = self.deactivate()
+
+        self.assertEqual([section['number'] for section in response.json()['sections']], [1])
+
+    def test_al_consultar_los_cursos_se_ve_desactivado(self):
+        deactivated = self.deactivate().json()
+
+        self.assertEqual(self.client.get(course_url(self.course)).json(), deactivated)
+        self.assertFalse(self.client.get(COURSES_URL).json()[0]['is_active'])
+
+    def test_no_modifica_otros_cursos_de_la_carrera(self):
+        other = create_course(self.prueba, code='ICC1001', name='Programación', program=self.program)
+
+        self.deactivate()
+
+        other.refresh_from_db()
+        self.assertTrue(other.is_active)
+
+    def test_sus_secciones_siguen_activas(self):
+        self.deactivate()
+
+        self.section.refresh_from_db()
+        self.assertTrue(self.section.is_active)
+
+    def test_no_admite_secciones_nuevas(self):
+        self.deactivate()
+        self.course.refresh_from_db()
+        section = Section(course=self.course, academic_period=self.period, number=2, capacity=45)
+
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(error.exception.message_dict['course'], ['El curso debe estar activo.'])
+
+    def test_un_curso_desactivado_no_se_edita(self):
+        self.deactivate()
+
+        response = self.client.patch(course_url(self.course), {'name': 'Otro nombre'}, format='json')
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'El curso está desactivado.'})
+
+    def test_desactivar_un_curso_ya_desactivado_responde_200(self):
+        self.deactivate()
+
+        response = self.deactivate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_active'])
+
+    def test_desactiva_aunque_su_carrera_este_desactivada(self):
+        self.program.is_active = False
+        self.program.save()
+
+        response = self.deactivate()
+
+        self.assertEqual(response.status_code, 200)
+        self.course.refresh_from_db()
+        self.assertFalse(self.course.is_active)
+
+    def test_no_desactiva_cursos_de_otra_carrera_de_su_universidad(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        course = create_course(self.prueba, code='ICC1001', name='Programación', program=industrial)
+
+        response = self.deactivate(course)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
+        course.refresh_from_db()
+        self.assertTrue(course.is_active)
+
+    def test_no_desactiva_cursos_de_otra_universidad(self):
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program)
+
+        response = self.deactivate(course)
+
+        self.assertEqual(response.status_code, 404)
+        course.refresh_from_db()
+        self.assertTrue(course.is_active)
+
+    def test_el_superadmin_desactiva_cursos_de_cualquier_universidad(self):
+        self.client.force_login(self.superadmin)
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program)
+
+        response = self.deactivate(course)
+
+        self.assertEqual(response.status_code, 200)
+        course.refresh_from_db()
+        self.assertFalse(course.is_active)
+
+
+class ActivateCourseTests(CourseApiTestCase):
+    """E2-08 · Reactivar un curso, si su universidad, su facultad y su carrera están activas."""
+
+    def setUp(self):
+        super().setUp()
+        self.course = create_course(self.prueba, program=self.program, is_active=False)
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def activate(self, course=None):
+        return self.client.post(activate_course_url(course or self.course))
+
+    def test_reactiva_un_curso_de_su_carrera(self):
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['is_active'])
+        self.course.refresh_from_db()
+        self.assertTrue(self.course.is_active)
+
+    def test_responde_el_curso_con_sus_secciones(self):
+        Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
+
+        response = self.activate()
+
+        self.assertEqual([section['number'] for section in response.json()['sections']], [1])
+
+    def test_un_curso_reactivado_se_vuelve_a_editar(self):
+        self.activate()
+
+        response = self.client.patch(course_url(self.course), {'name': 'Ingeniería de Software'}, format='json')
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_reactivar_un_curso_activo_responde_200(self):
+        self.activate()
+
+        response = self.activate()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['is_active'])
+
+    def test_no_reactiva_si_algo_sobre_el_curso_esta_desactivado(self):
+        cases = [
+            (self.prueba, 'La universidad está desactivada.'),
+            (self.program.faculty, 'La facultad está desactivada.'),
+            (self.program, 'La carrera está desactivada.'),
+        ]
+        # El SuperAdmin no depende de una universidad activa para iniciar sesión.
+        self.client.force_login(self.superadmin)
+        for inactive, detail in cases:
+            with self.subTest(detail=detail):
+                inactive.is_active = False
+                inactive.save()
+
+                response = self.activate()
+
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {'detail': detail})
+                inactive.is_active = True
+                inactive.save()
+        self.course.refresh_from_db()
+        self.assertFalse(self.course.is_active)
+
+    def test_no_reactiva_cursos_de_otra_carrera_de_su_universidad(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        course = create_course(self.prueba, code='ICC1001', name='Programación', program=industrial, is_active=False)
+
+        response = self.activate(course)
+
+        self.assertEqual(response.status_code, 404)
+        course.refresh_from_db()
+        self.assertFalse(course.is_active)
+
+    def test_no_reactiva_cursos_de_otra_universidad(self):
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program, is_active=False)
+
+        response = self.activate(course)
+
+        self.assertEqual(response.status_code, 404)
+        course.refresh_from_db()
+        self.assertFalse(course.is_active)
+
+    def test_el_superadmin_reactiva_cursos_de_cualquier_universidad(self):
+        self.client.force_login(self.superadmin)
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program, is_active=False)
+
+        response = self.activate(course)
+
+        self.assertEqual(response.status_code, 200)
+        course.refresh_from_db()
+        self.assertTrue(course.is_active)
+
+
+class DeleteCourseTests(CourseApiTestCase):
+    """E2-08 · Eliminar un curso: solo si está desactivado y no tiene secciones ni syllabus."""
+
+    def setUp(self):
+        super().setUp()
+        # Sin secciones: se crea con el modelo, porque por la API todo curso nace con secciones.
+        self.course = create_course(self.prueba, program=self.program, is_active=False)
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def delete(self, course=None):
+        return self.client.delete(course_url(course or self.course))
+
+    def test_elimina_un_curso_desactivado_sin_datos(self):
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Course.objects.filter(pk=self.course.pk).exists())
+        self.assertEqual(self.client.get(course_url(self.course)).status_code, 404)
+
+    def test_no_elimina_un_curso_activo(self):
+        self.course.is_active = True
+        self.course.save()
+
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Primero hay que desactivar el curso.'})
+        self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
+
+    def test_no_elimina_un_curso_con_secciones(self):
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
+
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'El curso tiene datos asociados; no se puede eliminar.'})
+        self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
+        self.assertTrue(Section.objects.filter(pk=section.pk).exists())
+
+    def test_no_elimina_un_curso_con_syllabus(self):
+        CourseSyllabus.objects.create(course=self.course)
+
+        response = self.delete()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
+
+    def test_un_curso_creado_por_la_api_no_se_puede_eliminar(self):
+        # Al crearlo nacen sus secciones, así que aunque se desactive no se puede borrar.
+        course = Course.objects.get(pk=self.create(code='ICC1001', name='Programación').json()['id'])
+        self.client.post(deactivate_course_url(course))
+
+        response = self.delete(course)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Course.objects.filter(pk=course.pk).exists())
+
+    def test_no_modifica_otros_cursos_de_la_carrera(self):
+        other = create_course(self.prueba, code='ICC1001', name='Programación', program=self.program)
+
+        self.delete()
+
+        other.refresh_from_db()
+        self.assertTrue(other.is_active)
+
+    def test_no_elimina_cursos_de_otra_carrera_de_su_universidad(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        course = create_course(self.prueba, code='ICC1001', name='Programación', program=industrial, is_active=False)
+
+        response = self.delete(course)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Course.objects.filter(pk=course.pk).exists())
+
+    def test_no_elimina_cursos_de_otra_universidad(self):
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program, is_active=False)
+
+        response = self.delete(course)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Course.objects.filter(pk=course.pk).exists())
+
+    def test_el_superadmin_elimina_cursos_de_cualquier_universidad(self):
+        self.client.force_login(self.superadmin)
+        course = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program, is_active=False)
+
+        response = self.delete(course)
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Course.objects.filter(pk=course.pk).exists())
 
 
 class TeachingStaffMemberModelTests(TestCase):

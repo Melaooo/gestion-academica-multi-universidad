@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useOutletContext, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import "../organization/organization.css";
@@ -37,14 +37,21 @@ function sectionsSummary(sections) {
 // mockup (J1). Si se llega recién creado (nota `created` en la navegación), muestra
 // el aviso de éxito y el botón para crear otro; si se vuelve de editarlo (nota `edited`,
 // E2-07), el aviso de que se editó. El botón "Editar" solo aparece si el curso está activo.
-// Las tarjetas y el período muestran la sección 1, que es a la que se llega después de
-// crear un curso con sus secciones (E2-11).
+// Junto a él, el curso se desactiva, se reactiva o se elimina (E2-08); eliminar solo se
+// puede con el curso desactivado y, si la API lo rechaza, se muestra su mensaje.
+// Las tarjetas y el período muestran la sección 1, que es a la que se llega después
+// de crear un curso con sus secciones (E2-11).
 export default function CourseDetailPage() {
   const { id } = useParams();
   const courseUrl = `/api/academics/courses/${id}/`;
   const [course, setCourse] = useState(null);
   const [error, setError] = useState(null);
+  // El mensaje de la API si falla desactivar, reactivar o eliminar; aparte del error de carga.
+  const [actionError, setActionError] = useState(null);
+  // Mientras una acción está en curso, sus botones se deshabilitan para evitar el doble clic.
+  const [busy, setBusy] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const { session } = useOutletContext();
   // El traspaso es del Admin de Carrera: la API responde 403 al SuperAdmin, que sí puede ver el curso.
   const canTransfer = session.user.roles.includes("program_admin");
@@ -66,6 +73,44 @@ export default function CourseDetailPage() {
       ...current,
       sections: current.sections.map((s) => (s.id === sectionId ? { ...s, professor } : s)),
     }));
+  }
+
+  // Pide confirmación si corresponde y muestra el detail de la API si la acción falla.
+  async function run(action, confirmation) {
+    if (confirmation && !window.confirm(confirmation)) {
+      return;
+    }
+    setActionError(null);
+    setBusy(true);
+    try {
+      await action();
+    } catch (err) {
+      setActionError(err.data?.detail ?? "No se pudo completar la acción.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Desactivar y reactivar responden el curso con sus secciones: se reemplaza tal cual.
+  function deactivate() {
+    run(async () => {
+      setCourse(await apiFetch(`${courseUrl}deactivate/`, { method: "POST" }));
+    }, `¿Desactivar ${course.code}? No se podrán crear secciones nuevas; las que ya tiene siguen activas.`);
+  }
+
+  function activate() {
+    run(async () => {
+      setCourse(await apiFetch(`${courseUrl}activate/`, { method: "POST" }));
+    });
+  }
+
+  // Un curso con secciones o syllabus no se puede eliminar: la API responde 409 y su
+  // mensaje queda en la página.
+  function remove() {
+    run(async () => {
+      await apiFetch(courseUrl, { method: "DELETE" });
+      navigate("/cursos", { state: { deleted: true } });
+    }, `¿Eliminar ${course.code}? Esta acción no se puede deshacer.`);
   }
 
   return (
@@ -123,12 +168,33 @@ export default function CourseDetailPage() {
             </div>
             <div className="academics-section-header">
               <h3 className="org-section-title">Resumen del curso</h3>
-              {course.is_active && (
-                <Link className="org-btn-small" to={`/cursos/${id}/editar`}>
-                  Editar
-                </Link>
-              )}
+              <div className="academics-header-actions">
+                {course.is_active && (
+                  <Link className="org-btn-small" to={`/cursos/${id}/editar`}>
+                    Editar
+                  </Link>
+                )}
+                {course.is_active ? (
+                  <button className="org-btn-small" type="button" disabled={busy} onClick={deactivate}>
+                    Desactivar
+                  </button>
+                ) : (
+                  <button className="org-btn-small" type="button" disabled={busy} onClick={activate}>
+                    Reactivar
+                  </button>
+                )}
+                <button
+                  className="org-btn-small-destructive"
+                  type="button"
+                  disabled={busy || course.is_active}
+                  title={course.is_active ? "Primero desactívalo para poder eliminarlo." : undefined}
+                  onClick={remove}
+                >
+                  Eliminar
+                </button>
+              </div>
             </div>
+            {actionError && <p className="org-error">{actionError}</p>}
             <table className="org-table academics-summary">
               <thead>
                 <tr>

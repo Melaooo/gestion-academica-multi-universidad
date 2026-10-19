@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import OrgTopbar from "../organization/OrgTopbar";
@@ -13,8 +13,10 @@ const COURSES_URL = "/api/academics/courses/";
 // El SuperAdmin ve los de todas las universidades, así que además ve la carrera, la
 // facultad y la universidad de cada uno; el Admin de Carrera ve solo los de su carrera.
 // Los desactivados van aparte, al final, para no confundirlos con la oferta vigente.
+// Si se llega después de eliminar un curso (nota `deleted`, E2-08), muestra el aviso.
 export default function CoursesPage() {
   const { session } = useOutletContext();
+  const justDeleted = useLocation().state?.deleted;
   const isSuperadmin = session.user.roles.includes("superadmin");
   const program = session.user.program;
   const [courses, setCourses] = useState(null);
@@ -47,6 +49,11 @@ export default function CoursesPage() {
         title={!isSuperadmin && program ? `Cursos · ${program.name}` : "Cursos"}
       />
       <div className="org-content">
+        {justDeleted && (
+          <div className="academics-success" role="status">
+            <h3 className="academics-success-title">Curso eliminado.</h3>
+          </div>
+        )}
         {courses && (
           <div className="org-stats">
             <div className="org-stat">

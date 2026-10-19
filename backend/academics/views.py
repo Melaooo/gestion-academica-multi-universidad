@@ -45,6 +45,8 @@ PROGRAM_NOT_FOUND = 'La carrera no existe.'
 PERIOD_HAS_SECTIONS = 'No se puede cambiar el año ni el semestre de un período con secciones.'
 COURSE_NOT_FOUND = 'El curso no existe.'
 COURSE_INACTIVE = 'El curso está desactivado.'
+COURSE_STILL_ACTIVE = 'Primero hay que desactivar el curso.'
+COURSE_HAS_DATA = 'El curso tiene datos asociados; no se puede eliminar.'
 STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
 SECTION_NOT_FOUND = 'La sección no existe.'
 SECTION_INACTIVE = 'La sección está desactivada.'
@@ -250,15 +252,27 @@ def courses(request):
     return Response(CourseDetailSerializer(course).data, status=status.HTTP_201_CREATED)
 
 
-@api_view(['GET', 'PATCH'])
+@api_view(['GET', 'PATCH', 'DELETE'])
 @permission_classes([HasRole(Role.PROGRAM_ADMIN)])
 def course_detail(request, pk):
-    """Muestra un curso con sus secciones (E2-05, E2-11) o edita su nombre (E2-07)."""
+    """
+    Muestra un curso con sus secciones (E2-05, E2-11), edita su nombre (E2-07) o lo
+    elimina (E2-08). Solo se elimina si está desactivado y no tiene secciones ni syllabus.
+    """
     course = _get_or_404(_visible_courses(request), COURSE_NOT_FOUND, pk=pk)
 
+    if request.method == 'GET':
+        return Response(CourseDetailSerializer(course).data)
     if request.method == 'PATCH':
         return _edit_course(request, course)
-    return Response(CourseDetailSerializer(course).data)
+
+    if course.is_active:
+        return Response({'detail': COURSE_STILL_ACTIVE}, status=status.HTTP_409_CONFLICT)
+    try:
+        course.delete()
+    except (ProtectedError, RestrictedError):
+        return Response({'detail': COURSE_HAS_DATA}, status=status.HTTP_409_CONFLICT)
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def _edit_course(request, course):
@@ -277,6 +291,33 @@ def _edit_course(request, course):
     serializer = CourseUpdateSerializer(course, data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
     course = serializer.save()
+    return Response(CourseDetailSerializer(course).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def deactivate_course(request, pk):
+    """Desactiva un curso: no admite secciones nuevas, pero las suyas siguen activas (E2-08)."""
+    course = _get_or_404(_visible_courses(request), COURSE_NOT_FOUND, pk=pk)
+    course.is_active = False
+    course.save(update_fields=['is_active'])
+    return Response(CourseDetailSerializer(course).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def activate_course(request, pk):
+    """Reactiva un curso, si su universidad, su facultad y su carrera están activas (E2-08)."""
+    course = _get_or_404(_visible_courses(request), COURSE_NOT_FOUND, pk=pk)
+    program = course.program
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    course.is_active = True
+    course.save(update_fields=['is_active'])
     return Response(CourseDetailSerializer(course).data)
 
 

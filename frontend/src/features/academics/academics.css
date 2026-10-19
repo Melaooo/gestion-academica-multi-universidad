@@ -41,6 +41,13 @@
   margin: 0;
 }
 
+/* Botones junto al título del detalle del curso: Editar, Desactivar o Reactivar y Eliminar (E2-08). */
+.academics-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 /* Tarjetas de resumen de "05 Curso creado y asignado" (J1): cuatro en fila. */
 .academics-cards {
   display: grid;

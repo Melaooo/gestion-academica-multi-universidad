@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
@@ -29,12 +29,20 @@ function summaryValue(field) {
   return screen.getByText(field).closest("tr").lastChild.textContent;
 }
 
+// Reemplaza la lista de cursos: muestra si se llegó con la nota de eliminado (E2-08).
+function CoursesStub() {
+  return <p>{useLocation().state?.deleted ? "Lista de cursos tras eliminar" : "Lista de cursos"}</p>;
+}
+
 function renderPage(entry = "/cursos/12", roles = ["program_admin"]) {
   const router = createMemoryRouter(
     [
       {
         element: <Outlet context={{ session: { authenticated: true, user: { email: "jefe@prueba.cl", roles } } }} />,
-        children: [{ path: "/cursos/:id", element: <CourseDetailPage /> }],
+        children: [
+          { path: "/cursos", element: <CoursesStub /> },
+          { path: "/cursos/:id", element: <CourseDetailPage /> },
+        ],
       },
     ],
     { initialEntries: [entry] },
@@ -279,5 +287,167 @@ describe("CourseDetailPage: editar el curso (E2-07)", () => {
 
     await screen.findByRole("heading", { name: "ICC4204 · Ingeniería de Software" });
     expect(screen.queryByText("Curso editado.")).toBeNull();
+  });
+});
+
+// Un error como los que lanza apiFetch, con el código y el detail de la API.
+function apiError(status, detail) {
+  return Object.assign(new Error(`respondió ${status}`), { status, data: { detail } });
+}
+
+function button(name) {
+  return screen.getByRole("button", { name });
+}
+
+describe("CourseDetailPage: desactivar, reactivar y eliminar el curso (E2-08)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("con el curso activo muestra Desactivar y Eliminar, este último deshabilitado", async () => {
+    apiFetch.mockResolvedValueOnce(COURSE);
+
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Desactivar" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reactivar" })).toBeNull();
+    expect(button("Eliminar").disabled).toBe(true);
+    expect(button("Eliminar").title).toBe("Primero desactívalo para poder eliminarlo.");
+  });
+
+  it("con el curso desactivado muestra Reactivar y Eliminar habilitado", async () => {
+    apiFetch.mockResolvedValueOnce({ ...COURSE, is_active: false });
+
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Reactivar" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Desactivar" })).toBeNull();
+    expect(button("Eliminar").disabled).toBe(false);
+  });
+
+  it("el SuperAdmin también ve los botones", async () => {
+    apiFetch.mockResolvedValueOnce(COURSE);
+
+    renderPage("/cursos/12", ["superadmin"]);
+
+    expect(await screen.findByRole("button", { name: "Desactivar" })).toBeTruthy();
+    expect(button("Eliminar")).toBeTruthy();
+  });
+
+  it("desactivar pide confirmación y muestra el curso desactivado sin Editar", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiFetch.mockResolvedValueOnce(COURSE).mockResolvedValueOnce({ ...COURSE, is_active: false });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar" }));
+
+    expect(await screen.findByText("Desactivado")).toBeTruthy();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/academics/courses/12/deactivate/", { method: "POST" });
+    expect(screen.queryByText("Activo")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Editar" })).toBeNull();
+    expect(button("Reactivar")).toBeTruthy();
+    expect(button("Eliminar").disabled).toBe(false);
+  });
+
+  it("si se cancela la confirmación, no desactiva", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    apiFetch.mockResolvedValueOnce(COURSE);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar" }));
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Activo")).toBeTruthy();
+  });
+
+  it("reactivar vuelve a mostrar el curso activo con Editar, sin pedir confirmación", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    apiFetch.mockResolvedValueOnce({ ...COURSE, is_active: false }).mockResolvedValueOnce(COURSE);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reactivar" }));
+
+    expect(await screen.findByText("Activo")).toBeTruthy();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/academics/courses/12/activate/", { method: "POST" });
+    expect(screen.getByRole("link", { name: "Editar" })).toBeTruthy();
+    expect(button("Desactivar")).toBeTruthy();
+  });
+
+  it("si reactivar falla, muestra el mensaje de la API", async () => {
+    apiFetch
+      .mockResolvedValueOnce({ ...COURSE, is_active: false })
+      .mockRejectedValueOnce(apiError(409, "La carrera está desactivada."));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reactivar" }));
+
+    expect(await screen.findByText("La carrera está desactivada.")).toBeTruthy();
+    expect(screen.getByText("Desactivado")).toBeTruthy();
+  });
+
+  it("eliminar pide confirmación, llama a DELETE y vuelve a la lista con el aviso", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiFetch.mockResolvedValueOnce({ ...COURSE, is_active: false }).mockResolvedValueOnce(null);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Eliminar" }));
+
+    expect(await screen.findByText("Lista de cursos tras eliminar")).toBeTruthy();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/academics/courses/12/", { method: "DELETE" });
+  });
+
+  it("si la API rechaza eliminar, muestra su mensaje y se queda en el detalle", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiFetch
+      .mockResolvedValueOnce({ ...COURSE, is_active: false })
+      .mockRejectedValueOnce(apiError(409, "El curso tiene datos asociados; no se puede eliminar."));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Eliminar" }));
+
+    expect(await screen.findByText("El curso tiene datos asociados; no se puede eliminar.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "ICC4204 · Ingeniería de Software" })).toBeTruthy();
+    expect(screen.queryByText(/Lista de cursos/)).toBeNull();
+  });
+
+  it("si la API no manda detail, muestra un mensaje genérico", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiFetch.mockResolvedValueOnce({ ...COURSE, is_active: false }).mockRejectedValueOnce(new Error("sin red"));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Eliminar" }));
+
+    expect(await screen.findByText("No se pudo completar la acción.")).toBeTruthy();
+  });
+
+  it("si se cancela la confirmación, no elimina", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    apiFetch.mockResolvedValueOnce({ ...COURSE, is_active: false });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Eliminar" }));
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("mientras una acción está en curso, los botones quedan deshabilitados", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    let finish;
+    apiFetch
+      .mockResolvedValueOnce(COURSE)
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar" }));
+    fireEvent.click(button("Desactivar"));
+
+    expect(button("Desactivar").disabled).toBe(true);
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+    finish({ ...COURSE, is_active: false });
+    expect(await screen.findByRole("button", { name: "Reactivar" })).toBeTruthy();
+    expect(button("Reactivar").disabled).toBe(false);
   });
 });
