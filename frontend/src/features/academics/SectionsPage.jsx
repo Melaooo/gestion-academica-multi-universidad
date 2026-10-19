@@ -3,6 +3,8 @@ import { Link, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import OrgTopbar from "../organization/OrgTopbar";
+import SectionProfessorCell from "./SectionProfessorCell";
+import useTeachingStaff from "./useTeachingStaff";
 import "../organization/organization.css";
 
 import "./academics.css";
@@ -64,6 +66,8 @@ export default function SectionsPage() {
   const [error, setError] = useState(null);
   const [periodCode, setPeriodCode] = useState(null);
   const [query, setQuery] = useState("");
+  // La planta docente para asignar profesores (E2-15) es solo del Admin de Carrera.
+  const { staff, error: staffError } = useTeachingStaff(!isSuperadmin);
 
   useEffect(() => {
     Promise.all([apiFetch(SECTIONS_URL), apiFetch(PERIODS_URL)])
@@ -74,6 +78,11 @@ export default function SectionsPage() {
       })
       .catch(() => setError("No se pudieron cargar las secciones."));
   }, []);
+
+  // Después de asignar, la fila muestra al profesor nuevo sin volver a pedir la lista.
+  function handleAssigned(sectionId, professor) {
+    setSections((current) => current.map((s) => (s.id === sectionId ? { ...s, professor } : s)));
+  }
 
   const chips = useMemo(() => (sections && periods ? periodChips(sections, periods) : []), [sections, periods]);
 
@@ -160,14 +169,29 @@ export default function SectionsPage() {
           </div>
         )}
         {error && <p className="org-error">{error}</p>}
+        {staffError && <p className="org-error">{staffError}</p>}
         {visible === null && !error && <p className="org-empty">Cargando…</p>}
         {visible?.length === 0 && <p className="org-empty">{emptyMessage(sections, inPeriod)}</p>}
         {visible?.length > 0 && active.length === 0 && <p className="org-empty">No hay secciones activas que mostrar.</p>}
-        {active.length > 0 && <SectionsTable sections={active} isSuperadmin={isSuperadmin} showPeriod={showPeriod} />}
+        {active.length > 0 && (
+          <SectionsTable
+            sections={active}
+            isSuperadmin={isSuperadmin}
+            showPeriod={showPeriod}
+            staff={staff}
+            onAssigned={handleAssigned}
+          />
+        )}
         {inactive.length > 0 && (
           <>
             <h3 className="org-section-title">Desactivadas</h3>
-            <SectionsTable sections={inactive} isSuperadmin={isSuperadmin} showPeriod={showPeriod} />
+            <SectionsTable
+              sections={inactive}
+              isSuperadmin={isSuperadmin}
+              showPeriod={showPeriod}
+              staff={staff}
+              onAssigned={handleAssigned}
+            />
           </>
         )}
       </div>
@@ -177,9 +201,10 @@ export default function SectionsPage() {
 
 // Una tabla de secciones; las filas de las desactivadas van atenuadas. Cada sección es un
 // único <tr>, para poder agregarle columnas al final sin reestructurar la tabla.
-// TODO (E2-15): botón "Asignar" o "Cambiar" profesor en una última columna.
+// El Admin de Carrera tiene al final la columna Acciones, con el botón "Asignar" o "Cambiar"
+// profesor (E2-15); el SuperAdmin no la ve, porque la planta docente es de cada Admin de Carrera.
 // TODO (E2-16): mostrar los inscritos junto a los cupos cuando se puedan inscribir alumnos.
-function SectionsTable({ sections, isSuperadmin, showPeriod }) {
+function SectionsTable({ sections, isSuperadmin, showPeriod, staff, onAssigned }) {
   return (
     <table className="org-table">
       <thead>
@@ -197,6 +222,7 @@ function SectionsTable({ sections, isSuperadmin, showPeriod }) {
           <th>Profesor</th>
           <th>Cupos</th>
           <th>Estado</th>
+          {!isSuperadmin && <th>Acciones</th>}
         </tr>
       </thead>
       <tbody>
@@ -226,6 +252,15 @@ function SectionsTable({ sections, isSuperadmin, showPeriod }) {
               </span>
               {!section.course.is_active && <span className="org-badge academics-badge-warning">Curso desactivado</span>}
             </td>
+            {!isSuperadmin && (
+              <td>
+                <SectionProfessorCell
+                  section={section}
+                  staff={staff}
+                  onAssigned={(professor) => onAssigned(section.id, professor)}
+                />
+              </td>
+            )}
           </tr>
         ))}
       </tbody>

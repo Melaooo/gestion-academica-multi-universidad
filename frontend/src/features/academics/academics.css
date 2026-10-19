@@ -178,3 +178,12 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Selector de profesor dentro de la celda de una sección (E2-15): más compacto que un formulario. */
+.academics-inline-form {
+  min-width: 220px;
+}
+
+.academics-inline-form .org-actions {
+  margin-top: 8px;
+}

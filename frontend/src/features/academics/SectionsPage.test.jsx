@@ -9,6 +9,7 @@ vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
 const SECTIONS_URL = "/api/academics/sections/";
 const PERIODS_URL = "/api/academics/periods/";
+const STAFF_URL = "/api/academics/my-program/staff/";
 const PROGRAM = { id: 3, name: "Ingeniería Civil" };
 
 // El status lo calcula la API según la fecha de hoy; aquí va fijo.
@@ -37,9 +38,13 @@ function section({ periodData = CURRENT, course: courseFields, ...fields } = {})
   };
 }
 
-// La API responde las secciones y los períodos según la URL pedida.
-function mockApi(sections, periods = [period(CURRENT), period(UPCOMING), period(FINISHED)]) {
-  apiFetch.mockImplementation((url) => Promise.resolve(url === SECTIONS_URL ? sections : periods));
+// La API responde las secciones, la planta docente y los períodos según la URL pedida.
+function mockApi(sections, periods = [period(CURRENT), period(UPCOMING), period(FINISHED)], staff = []) {
+  apiFetch.mockImplementation((url) => {
+    if (url === SECTIONS_URL) return Promise.resolve(sections);
+    if (url === STAFF_URL) return Promise.resolve(staff);
+    return Promise.resolve(periods);
+  });
 }
 
 // Por defecto, un Admin de Carrera con su carrera en la sesión.
@@ -106,7 +111,8 @@ describe("SectionsPage (E2-12)", () => {
     expect(apiFetch).toHaveBeenCalledWith(SECTIONS_URL);
     expect(apiFetch).toHaveBeenCalledWith(PERIODS_URL);
     const cells = within(row("ICC4204")).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(cells).toEqual(["ICC4204", "Ingeniería de Software", "1", "Sin asignar", "40", "Activa"]);
+    // La última celda es la columna Acciones del Admin de Carrera (E2-15).
+    expect(cells).toEqual(["ICC4204", "Ingeniería de Software", "1", "Sin asignar", "40", "Activa", "Asignar"]);
   });
 
   it("la sigla enlaza al detalle del curso", async () => {
@@ -406,5 +412,112 @@ describe("SectionsPage (E2-12)", () => {
     renderPage(["superadmin"]);
 
     expect(await screen.findByRole("heading", { name: "Secciones" })).toBeTruthy();
+  });
+});
+
+const ANA = { id: 3, email: "ana@prueba.cl", full_name: "Ana Rojas" };
+const BETO = { id: 4, email: "beto@prueba.cl", full_name: "Beto Soto" };
+const STAFF = [
+  { id: 7, professor: ANA },
+  { id: 8, professor: BETO },
+];
+
+describe("SectionsPage · asignar profesor (E2-15)", () => {
+  it("al Admin de Carrera le ofrece Asignar o Cambiar en la columna Acciones", async () => {
+    mockApi([section({ id: 1 }), section({ id: 2, number: 2, professor: ANA })], undefined, STAFF);
+
+    renderPage();
+
+    await screen.findByRole("table");
+    expect(screen.getByRole("columnheader", { name: "Acciones" })).toBeTruthy();
+    expect(within(row("ICC4204", 1)).getByRole("button", { name: /Asignar profesor/ })).toBeTruthy();
+    expect(within(row("ICC4204", 2)).getByRole("button", { name: /Cambiar profesor/ })).toBeTruthy();
+  });
+
+  it("pide la planta docente una sola vez", async () => {
+    mockApi([section({ id: 1 }), section({ id: 2, number: 2 })], undefined, STAFF);
+
+    renderPage();
+
+    await screen.findByRole("table");
+    expect(apiFetch.mock.calls.filter(([url]) => url === STAFF_URL)).toHaveLength(1);
+  });
+
+  it("al SuperAdmin no le muestra la columna ni pide la planta", async () => {
+    mockApi([section()], undefined, STAFF);
+
+    renderPage(["superadmin"]);
+
+    await screen.findByRole("table");
+    expect(screen.queryByRole("columnheader", { name: "Acciones" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /profesor de/ })).toBeNull();
+    expect(apiFetch).not.toHaveBeenCalledWith(STAFF_URL);
+  });
+
+  it("en una sección desactivada no ofrece asignar", async () => {
+    mockApi([section({ id: 1 }), section({ id: 2, number: 2, is_active: false })], undefined, STAFF);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Desactivadas" });
+    expect(within(row("ICC4204", 1)).getByRole("button", { name: /Asignar profesor/ })).toBeTruthy();
+    expect(within(row("ICC4204", 2)).queryByRole("button")).toBeNull();
+  });
+
+  it("al asignar, la fila muestra al profesor nuevo y las tarjetas se actualizan", async () => {
+    mockApi([section()], undefined, STAFF);
+    renderPage();
+    await screen.findByRole("table");
+    expect(within(stat("SIN PROFESOR")).getByText("1")).toBeTruthy();
+    expect(within(row("ICC4204")).getByText("Sin asignar")).toBeTruthy();
+    const base = apiFetch.getMockImplementation();
+    apiFetch.mockImplementation((url, options = {}) =>
+      options.method === "PUT" ? Promise.resolve({ id: 1, professor: BETO }) : base(url, options),
+    );
+
+    fireEvent.click(within(row("ICC4204")).getByRole("button", { name: /Asignar profesor/ }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: String(BETO.id) } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(await within(row("ICC4204")).findByText("Beto Soto")).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/1/professor/", {
+      method: "PUT",
+      body: { professor: 4 },
+    });
+    expect(within(row("ICC4204")).queryByText("Sin asignar")).toBeNull();
+    expect(within(stat("SIN PROFESOR")).getByText("0")).toBeTruthy();
+    expect(within(row("ICC4204")).getByRole("button", { name: /Cambiar profesor/ })).toBeTruthy();
+  });
+
+  it("al cambiar, la fila pasa del profesor anterior al nuevo", async () => {
+    mockApi([section({ professor: ANA })], undefined, STAFF);
+    renderPage();
+    await screen.findByRole("table");
+    expect(within(row("ICC4204")).getByText("Ana Rojas")).toBeTruthy();
+    const base = apiFetch.getMockImplementation();
+    apiFetch.mockImplementation((url, options = {}) =>
+      options.method === "PUT" ? Promise.resolve({ id: 1, professor: BETO }) : base(url, options),
+    );
+
+    fireEvent.click(within(row("ICC4204")).getByRole("button", { name: /Cambiar profesor/ }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: String(BETO.id) } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(await within(row("ICC4204")).findByText("Beto Soto")).toBeTruthy();
+    expect(within(row("ICC4204")).queryByText("Ana Rojas")).toBeNull();
+    expect(within(stat("SIN PROFESOR")).getByText("0")).toBeTruthy();
+  });
+
+  it("avisa si no se pudo cargar la planta docente", async () => {
+    apiFetch.mockImplementation((url) =>
+      url === STAFF_URL
+        ? Promise.reject(Object.assign(new Error("500"), { status: 500 }))
+        : Promise.resolve(url === SECTIONS_URL ? [section()] : [period(CURRENT)]),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("No se pudo cargar la planta docente.")).toBeTruthy();
+    expect(within(row("ICC4204")).getByRole("button", { name: /Asignar profesor/ }).disabled).toBe(true);
   });
 });
