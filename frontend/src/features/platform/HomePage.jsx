@@ -7,7 +7,8 @@ import { ROLE_NAMES } from "./session";
 // El Admin de Universidad tiene además los enlaces a su universidad (E1-05 y E1-09), a las
 // facultades, a sus usuarios (E1-25 y E1-26) y a los períodos académicos (E2-01 a E2-04),
 // el Admin de Facultad el enlace a su facultad (E1-20), y el Admin de Carrera el enlace a su
-// carrera (E1-21) y a sus cursos (E2-06).
+// carrera (E1-21) y a sus cursos (E2-06). El Profesor tiene el enlace a sus cursos, con el
+// cronograma de cada uno (E3).
 export default function HomePage() {
   const { session, setSession } = useOutletContext();
   const { email, university, roles, faculty, program } = session.user;
@@ -36,6 +37,11 @@ export default function HomePage() {
       {roles.includes("program_admin") && (
         <nav>
           <Link to="/mi-carrera">Mi carrera{program && `: ${program.name}`}</Link> · <Link to="/cursos">Cursos</Link>
+        </nav>
+      )}
+      {roles.includes("professor") && (
+        <nav>
+          <Link to="/mis-cursos">Mis cursos</Link>
         </nav>
       )}
       <p>

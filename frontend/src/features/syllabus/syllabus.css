@@ -1,0 +1,190 @@
+/* Estilos propios de syllabus y estructura (E3); el resto viene de ../organization/organization.css.
+   Usa los mismos colores que organization.css: los tokens --bo-* solo existen dentro de .bo-app. */
+
+/* Badges de los estados de una propuesta (statuses.jsx). */
+.syl-badge-draft {
+  background: #eceff0;
+  color: #61767e;
+}
+
+.syl-badge-review {
+  background: #fbf0d9;
+  color: #8a6a1f;
+}
+
+.syl-badge-approved {
+  background: #e5f0e5;
+  color: #6b8f70;
+}
+
+.syl-badge-rejected {
+  background: #f7e5de;
+  color: #b05c4a;
+}
+
+/* Resumen de la propuesta: estado, sección y fechas de envío y revisión. */
+.syl-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  color: #61767e;
+}
+
+/* Motivo de rechazo, destacado mientras la propuesta está rechazada. */
+.syl-rejection {
+  background: #f7e5de;
+  color: #8c4535;
+  border-left: 4px solid #b05c4a;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+
+.syl-rejection strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.syl-notice {
+  background: #eef3f4;
+  color: #61767e;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+  font-size: 12.5px;
+}
+
+/* El editor completo. Un fieldset no se angosta bajo su contenido si no lleva min-width: 0. */
+.syl-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+/* Confirmación en la misma página (ConfirmBox). */
+.syl-confirm {
+  background: #fbf0d9;
+  border-left: 4px solid #8a6a1f;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #5c4613;
+}
+
+.syl-confirm p {
+  margin: 0 0 4px;
+}
+
+/* Tablas que se desplazan con poco ancho en vez de cortarse. */
+.syl-scroll {
+  overflow-x: auto;
+}
+
+.syl-table td {
+  vertical-align: top;
+}
+
+.syl-table .org-input {
+  width: 100%;
+  min-width: 140px;
+  box-sizing: border-box;
+}
+
+.syl-table textarea.org-input {
+  resize: vertical;
+}
+
+.syl-table .org-error {
+  margin: 6px 0 0;
+}
+
+.syl-row-actions {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.syl-add {
+  margin: 8px 0 24px;
+}
+
+/* Separación entre la tabla de unidades y la del cronograma (StructureView). */
+.syl-view .org-table {
+  margin-bottom: 24px;
+}
+
+/* ---------- Vistas del Figma (J2) ---------- */
+
+/* Tarjetas de Mis cursos: franja superior terracota si falta algo, slate si está listo. */
+.syl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.syl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #e7eced;
+  border-top: 4px solid #a9816e;
+  border-radius: 8px;
+  color: #17262f;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(23, 38, 47, 0.04);
+}
+
+.syl-card:hover {
+  box-shadow: 0 4px 12px rgba(23, 38, 47, 0.08);
+}
+
+.syl-card.is-ready {
+  border-top-color: #61767e;
+}
+
+.syl-card-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.syl-card-meta,
+.syl-cell-sub {
+  color: #61767e;
+  font-size: 11.5px;
+}
+
+.syl-cell-sub {
+  display: block;
+  margin-top: 2px;
+}
+
+.syl-card-states {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+}
+
+.syl-tone-approved {
+  color: #6b8f70;
+}
+
+.syl-tone-pending,
+.syl-tone-draft,
+.syl-tone-in_review {
+  color: #8a6a1f;
+}
+
+.syl-tone-rejected {
+  color: #b05c4a;
+}
