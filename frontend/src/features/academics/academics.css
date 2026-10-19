@@ -1,4 +1,4 @@
-/* Estilos propios de cursos (E2-05 y E2-06); el resto viene de ../organization/organization.css. */
+/* Estilos propios de cursos (E2-05 y E2-06) y secciones (E2-12); el resto viene de ../organization/organization.css. */
 
 /* Campos en dos columnas, como el mockup "03 Crear curso" (J1). */
 .academics-grid {
@@ -126,6 +126,46 @@
 .academics-row-inactive {
   background: #f7f5f3;
   opacity: 0.6;
+}
+
+/* Chips de período de la lista de secciones (E2-12), como los filtros de "01 Directorio de
+   profesores" (J1): el elegido en tono cobre y los demás en blanco. */
+.academics-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.academics-chip {
+  height: 22px;
+  border: none;
+  border-radius: 11px;
+  background: #fff;
+  color: #61767e;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 0 11px;
+  cursor: pointer;
+}
+
+.academics-chip-selected {
+  background: #f1e8e4;
+  color: #8c6654;
+}
+
+/* Aviso amarillo junto al estado, como "Carga completa" del mismo mockup: la sección sigue
+   activa, pero su curso está desactivado. */
+.academics-badge-warning {
+  background: #f7ebd9;
+  color: #bf8c3d;
+  margin-left: 6px;
+}
+
+/* "Sin asignar" en gris, para distinguirlo del nombre de un profesor. */
+.academics-muted {
+  color: #61767e;
 }
 
 /* En pantallas angostas: una columna de campos y dos de tarjetas. */

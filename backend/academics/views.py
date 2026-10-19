@@ -25,6 +25,7 @@ from .serializers import (
     PERIOD_NOT_FOUND,
     STAFF_MEMBER_EXISTS,
     STUDENT_ALREADY_ENROLLED,
+    SectionListSerializer,
     SectionProfessorSerializer,
     TeachingStaffMemberSerializer,
     user_data,
@@ -41,6 +42,7 @@ COURSE_NOT_FOUND = 'El curso no existe.'
 STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
 SECTION_NOT_FOUND = 'La sección no existe.'
 SECTION_INACTIVE = 'La sección está desactivada.'
+NOT_AN_INTEGER = 'Debe ser un número entero.'
 
 
 class CanViewOrCreatePeriods(BasePermission):
@@ -167,7 +169,7 @@ def _target_program(request):
     try:
         program_id = int(program_id)
     except (TypeError, ValueError):
-        raise ValidationError({'program': ['Debe ser un número entero.']})
+        raise ValidationError({'program': [NOT_AN_INTEGER]})
     return _get_or_404(Program.objects.select_related('faculty__university'), PROGRAM_NOT_FOUND, pk=program_id)
 
 
@@ -177,6 +179,21 @@ def _visible_courses(request):
     if request.user.has_role(Role.SUPERADMIN):
         return courses
     return courses.filter(program=_own_program(request.user))
+
+
+def _visible_sections(request):
+    """
+    Las secciones que puede ver quien pide (E2-12): todas el SuperAdmin; las de los cursos
+    de su carrera el Admin de Carrera. Trae en la misma consulta lo que muestra la lista.
+    """
+    sections = Section.objects.select_related(
+        'course__program__faculty__university',
+        'academic_period',
+        'professor__profile',
+    )
+    if request.user.has_role(Role.SUPERADMIN):
+        return sections
+    return sections.filter(course__program=_own_program(request.user))
 
 
 @api_view(['GET', 'POST'])
@@ -272,6 +289,26 @@ def my_program_staff_member(request, pk):
     member = _get_or_404(program.teaching_staff.all(), STAFF_MEMBER_NOT_FOUND, pk=pk)
     member.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def sections(request):
+    """
+    Lista las secciones de la carrera (E2-12), con su curso, período y profesor. El SuperAdmin
+    ve las de todas las carreras. Se puede filtrar por un período con `?academic_period=<id>`:
+    un id que no es un número entero responde 400, y uno de otra universidad, una lista vacía.
+    El orden es el de Section.Meta: período, curso y número.
+    """
+    sections = _visible_sections(request)
+    param = request.query_params.get('academic_period')
+    if param is not None:
+        try:
+            period_id = int(param)
+        except (TypeError, ValueError):
+            raise ValidationError({'academic_period': [NOT_AN_INTEGER]})
+        sections = sections.filter(academic_period_id=period_id)
+    return Response(SectionListSerializer(sections, many=True).data)
 
 
 @api_view(['PUT'])

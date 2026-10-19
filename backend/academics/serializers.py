@@ -220,16 +220,19 @@ class NewSectionsSerializer(serializers.Serializer):
 
 class SectionSerializer(serializers.ModelSerializer):
     """
-    Sección de un curso, para mostrarla (E2-11): número, cupos, estado y su
-    período, con el código y las fechas que usa el detalle del curso. El
-    profesor se agrega cuando se pueda asignar (E2-15).
+    Sección de un curso, para mostrarla (E2-11): número, cupos, estado, su
+    período, con el código y las fechas que usa el detalle del curso, y el
+    profesor asignado (E2-12, E2-15), o null si todavía no tiene. Quien la use
+    debe traer el período y el profesor con su perfil en la misma consulta
+    (select_related), para no hacer una por cada sección.
     """
 
     academic_period = serializers.SerializerMethodField()
+    professor = serializers.SerializerMethodField()
 
     class Meta:
         model = Section
-        fields = ['id', 'number', 'capacity', 'is_active', 'academic_period']
+        fields = ['id', 'number', 'capacity', 'is_active', 'academic_period', 'professor']
 
     def get_academic_period(self, section):
         academic_period = section.academic_period
@@ -239,6 +242,46 @@ class SectionSerializer(serializers.ModelSerializer):
             'start_date': academic_period.start_date,
             'end_date': academic_period.end_date,
         }
+
+    def get_professor(self, section):
+        if section.professor is None:
+            return None
+        return user_data(section.professor)
+
+
+class SectionListSerializer(SectionSerializer):
+    """
+    Sección para la lista de secciones de la carrera (E2-12).
+
+    Además de lo que muestra el detalle del curso, trae el curso de cada sección,
+    con su estado para avisar si está desactivado, y la carrera y la universidad,
+    que el SuperAdmin ve en columnas aparte. El detalle del curso sigue usando
+    SectionSerializer, porque ahí el curso ya se conoce.
+    """
+
+    course = serializers.SerializerMethodField()
+    program = serializers.SerializerMethodField()
+    university = serializers.SerializerMethodField()
+
+    class Meta(SectionSerializer.Meta):
+        fields = SectionSerializer.Meta.fields + ['course', 'program', 'university']
+
+    def get_course(self, section):
+        course = section.course
+        return {
+            'id': course.id,
+            'code': course.code,
+            'name': course.name,
+            'is_active': course.is_active,
+        }
+
+    def get_program(self, section):
+        program = section.course.program
+        return {'id': program.id, 'name': program.name}
+
+    def get_university(self, section):
+        university = section.course.program.faculty.university
+        return {'id': university.id, 'name': university.name}
 
 
 class CourseDetailSerializer(CourseSerializer):
@@ -256,7 +299,7 @@ class CourseDetailSerializer(CourseSerializer):
         fields = CourseSerializer.Meta.fields + ['sections']
 
     def get_sections(self, course):
-        sections = course.sections.select_related('academic_period')
+        sections = course.sections.select_related('academic_period', 'professor__profile')
         return SectionSerializer(sections, many=True).data
 
 

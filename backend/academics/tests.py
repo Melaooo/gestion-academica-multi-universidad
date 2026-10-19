@@ -29,7 +29,7 @@ from .serializers import (
     TeachingStaffMemberSerializer,
 )
 from .services import create_sections
-from .views import SECTION_INACTIVE
+from .views import NOT_AN_INTEGER, SECTION_INACTIVE
 
 PERIODS_URL = '/api/academics/periods/'
 # Los períodos de prueba son de la universidad de prueba de institutions.
@@ -1519,6 +1519,7 @@ class CreateCourseTests(CourseApiTestCase):
                             'start_date': '2026-08-01',
                             'end_date': '2026-12-31',
                         },
+                        'professor': None,
                     },
                 ],
             },
@@ -2469,8 +2470,15 @@ class ProgramAdminCreateSectionsTests(CourseApiTestCase):
         self.assertFalse(Course.objects.exists())
 
 
+def create_professor(university, name, rut):
+    # Un profesor como el que deja E1-25 (registrar usuario): con perfil y su rol.
+    user = add_user(university, name, Role.PROFESSOR)
+    UserProfile.objects.create(user=user, full_name=name.title(), nationality='Chilena', rut=rut, address='Calle 1')
+    return user
+
+
 class CourseDetailSectionsTests(CourseApiTestCase):
-    """El detalle de un curso muestra sus secciones (E2-11)."""
+    """El detalle de un curso muestra sus secciones (E2-11), con su profesor (E2-12, E2-15)."""
 
     def test_muestra_las_secciones_ordenadas_con_su_periodo(self):
         course = create_course(self.prueba)
@@ -2489,6 +2497,33 @@ class CourseDetailSectionsTests(CourseApiTestCase):
             self.client.get(course_url(course))
         Section.objects.all().delete()
         create_sections(course, self.period, 5, 40)
+
+        with CaptureQueriesContext(connection) as five_sections:
+            self.client.get(course_url(course))
+
+        self.assertEqual(len(five_sections), len(one_section))
+
+    def test_muestra_el_profesor_de_cada_seccion_o_null(self):
+        course = create_course(self.prueba)
+        create_sections(course, self.period, 2, 40)
+        ana = create_professor(self.prueba, 'ana', '11111111-1')
+        Section.objects.filter(number=1).update(professor=ana)
+
+        sections = self.client.get(course_url(course)).json()['sections']
+
+        self.assertEqual(sections[0]['professor'], {'id': ana.pk, 'email': 'ana@prueba.cl', 'full_name': 'Ana'})
+        self.assertIsNone(sections[1]['professor'])
+
+    def test_no_hace_una_consulta_por_cada_profesor(self):
+        course = create_course(self.prueba)
+        ana = create_professor(self.prueba, 'ana', '11111111-1')
+        create_sections(course, self.period, 1, 40)
+        Section.objects.update(professor=ana)
+        with CaptureQueriesContext(connection) as one_section:
+            self.client.get(course_url(course))
+        Section.objects.all().delete()
+        create_sections(course, self.period, 5, 40)
+        Section.objects.update(professor=ana)
 
         with CaptureQueriesContext(connection) as five_sections:
             self.client.get(course_url(course))
@@ -2815,3 +2850,183 @@ class SectionStudentsApiTests(TestCase):
             self.enroll(self.registered(name, rut=f'7000000{index}-1'))
 
         self.assertEqual(queries(), one_student)
+
+
+SECTIONS_URL = '/api/academics/sections/'
+
+
+class ListSectionsTests(CourseApiTestCase):
+    """
+    Consultar las secciones de la carrera (E2-12): el Admin de Carrera ve solo las de su
+    carrera y el SuperAdmin las de todas, con su curso, período, profesor, cupos y estado.
+    """
+
+    def setUp(self):
+        super().setUp()
+        # Dos secciones de la carrera, otra de una carrera hermana de la misma universidad
+        # y otra de otra universidad.
+        self.course = create_course(self.prueba, program=self.program)
+        create_sections(self.course, self.period, 2, 40)
+        self.sibling_program = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        sibling_course = create_course(self.prueba, code='ICI1000', name='Gestión', program=self.sibling_program)
+        create_sections(sibling_course, self.period, 1, 30)
+        otra_course = create_course(self.otra, code='ECO1000', name='Economía', program=self.otra_program)
+        create_sections(otra_course, self.otra_period, 1, 50)
+
+    def login_program_admin(self):
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def listed(self, query=''):
+        return self.client.get(SECTIONS_URL + query).json()
+
+    def codes(self, sections):
+        return [(section['course']['code'], section['number']) for section in sections]
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+
+        self.assertEqual(self.client.get(SECTIONS_URL).status_code, 403)
+
+    def test_rechaza_a_usuarios_sin_el_rol(self):
+        faculty_admin = User.objects.create_user('decano@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(user=faculty_admin, role=Role.FACULTY_ADMIN, faculty=self.program.faculty)
+        users = [faculty_admin] + [
+            add_user(self.prueba, role.value, role)
+            for role in (Role.UNIVERSITY_ADMIN, Role.PROFESSOR, Role.STUDENT)
+        ]
+        for user in users:
+            self.client.force_login(user)
+            with self.subTest(user=user.email):
+                self.assertEqual(self.client.get(SECTIONS_URL).status_code, 403)
+
+    def test_el_admin_de_carrera_ve_solo_las_de_su_carrera(self):
+        self.login_program_admin()
+
+        response = self.client.get(SECTIONS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.codes(response.json()), [('ICC4204', 1), ('ICC4204', 2)])
+
+    def test_el_superadmin_ve_las_de_todas_las_carreras(self):
+        codes = self.codes(self.listed())
+
+        self.assertCountEqual(codes, [('ICC4204', 1), ('ICC4204', 2), ('ICI1000', 1), ('ECO1000', 1)])
+
+    def test_cada_seccion_trae_curso_periodo_cupos_y_estado(self):
+        self.login_program_admin()
+
+        section = self.listed()[0]
+
+        self.assertEqual(
+            section['course'],
+            {
+                'id': self.course.pk,
+                'code': 'ICC4204',
+                'name': 'Introducción a la Ingeniería de Software',
+                'is_active': True,
+            },
+        )
+        self.assertEqual(section['academic_period']['id'], self.period.pk)
+        self.assertEqual(section['academic_period']['code'], '2026-20')
+        self.assertEqual(section['capacity'], 40)
+        self.assertTrue(section['is_active'])
+        self.assertIsNone(section['professor'])
+
+    def test_trae_el_profesor_asignado(self):
+        ana = create_professor(self.prueba, 'ana', '11111111-1')
+        Section.objects.filter(course=self.course, number=2).update(professor=ana)
+        self.login_program_admin()
+
+        sections = self.listed()
+
+        self.assertIsNone(sections[0]['professor'])
+        self.assertEqual(sections[1]['professor'], {'id': ana.pk, 'email': 'ana@prueba.cl', 'full_name': 'Ana'})
+
+    def test_trae_la_carrera_y_la_universidad(self):
+        section = next(s for s in self.listed() if s['course']['code'] == 'ECO1000')
+
+        self.assertEqual(section['program'], {'id': self.otra_program.pk, 'name': 'Ingeniería Comercial'})
+        self.assertEqual(section['university'], {'id': self.otra.pk, 'name': 'Otra Universidad'})
+
+    def test_la_seccion_creada_aparece_en_la_lista(self):
+        # Criterio 4 de E2-11: lo que se crea con el curso se ve al consultar las secciones.
+        self.login_program_admin()
+        self.create(code='ICC9999', name='Taller', section_count=2, capacity=25)
+
+        codes = self.codes(self.listed())
+
+        self.assertIn(('ICC9999', 1), codes)
+        self.assertIn(('ICC9999', 2), codes)
+
+    def test_ordena_por_periodo_curso_y_numero(self):
+        # Section.Meta: el período más reciente primero, luego la sigla y el número.
+        next_period = create_period(self.prueba, year=2027, term=AcademicPeriod.Term.FIRST)
+        create_sections(create_course(self.prueba, code='AAA1000', name='Álgebra', program=self.program), self.period, 1, 40)
+        create_sections(self.course, next_period, 1, 40)
+        self.login_program_admin()
+
+        sections = self.listed()
+
+        self.assertEqual(
+            [(s['academic_period']['code'], s['course']['code'], s['number']) for s in sections],
+            [('2027-10', 'ICC4204', 1), ('2026-20', 'AAA1000', 1), ('2026-20', 'ICC4204', 1), ('2026-20', 'ICC4204', 2)],
+        )
+
+    def test_filtra_por_periodo(self):
+        next_period = create_period(self.prueba, year=2027, term=AcademicPeriod.Term.FIRST)
+        create_sections(self.course, next_period, 3, 40)
+        self.login_program_admin()
+
+        sections = self.listed(f'?academic_period={next_period.pk}')
+
+        self.assertEqual(len(sections), 3)
+        self.assertEqual({s['academic_period']['id'] for s in sections}, {next_period.pk})
+
+    def test_un_periodo_que_no_es_numero_responde_400(self):
+        self.login_program_admin()
+        for value in ('abc', '', '1.5'):
+            with self.subTest(value=value):
+                response = self.client.get(f'{SECTIONS_URL}?academic_period={value}')
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {'academic_period': [NOT_AN_INTEGER]})
+
+    def test_el_periodo_de_otra_universidad_no_muestra_nada_al_admin_de_carrera(self):
+        self.login_program_admin()
+
+        response = self.client.get(f'{SECTIONS_URL}?academic_period={self.otra_period.pk}')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    def test_muestra_las_secciones_desactivadas(self):
+        Section.objects.filter(course=self.course, number=2).update(is_active=False)
+        self.login_program_admin()
+
+        sections = self.listed()
+
+        self.assertEqual([s['is_active'] for s in sections], [True, False])
+
+    def test_muestra_si_el_curso_esta_desactivado(self):
+        # La sección sigue activa, pero su curso ya no admite operaciones nuevas.
+        Course.objects.filter(pk=self.course.pk).update(is_active=False)
+        self.login_program_admin()
+
+        section = self.listed()[0]
+
+        self.assertTrue(section['is_active'])
+        self.assertFalse(section['course']['is_active'])
+
+    def test_no_hace_una_consulta_por_cada_seccion(self):
+        ana = create_professor(self.prueba, 'ana', '11111111-1')
+        Section.objects.update(professor=ana)
+        self.login_program_admin()
+        with CaptureQueriesContext(connection) as two_sections:
+            self.client.get(SECTIONS_URL)
+        create_sections(self.course, create_period(self.prueba, year=2027, term=AcademicPeriod.Term.FIRST), 5, 40)
+        Section.objects.update(professor=ana)
+
+        with CaptureQueriesContext(connection) as seven_sections:
+            self.client.get(SECTIONS_URL)
+
+        self.assertEqual(len(seven_sections), len(two_sections))
