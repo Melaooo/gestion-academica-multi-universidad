@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useOutletContext, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import "../organization/organization.css";
 import OrgTopbar from "../organization/OrgTopbar";
 
 import "./academics.css";
+import SectionsTable from "./SectionsTable";
 
 const MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -43,6 +44,9 @@ export default function CourseDetailPage() {
   const [course, setCourse] = useState(null);
   const [error, setError] = useState(null);
   const location = useLocation();
+  const { session } = useOutletContext();
+  // El traspaso es del Admin de Carrera: la API responde 403 al SuperAdmin, que sí puede ver el curso.
+  const canTransfer = session.user.roles.includes("program_admin");
   const justCreated = location.state?.created;
   const firstSection = course?.sections.find((section) => section.number === 1);
   // Activo si el curso y su sección 1 lo están; un curso sin secciones depende solo de sí mismo.
@@ -53,6 +57,14 @@ export default function CourseDetailPage() {
       .then(setCourse)
       .catch((err) => setError(err.status === 404 ? "El curso no existe." : "No se pudo cargar el curso."));
   }, [courseUrl]);
+
+  // Después de traspasar una sección, solo cambia su profesor: lo demás del curso sigue igual.
+  function handleTransferred(sectionId, professor) {
+    setCourse((current) => ({
+      ...current,
+      sections: current.sections.map((s) => (s.id === sectionId ? { ...s, professor } : s)),
+    }));
+  }
 
   return (
     <section className="org-page">
@@ -75,8 +87,9 @@ export default function CourseDetailPage() {
         {course && (
           <>
             {/* TODO: los "—" que quedan son datos que todavía no existen: el material, los
-                inscritos (siempre 0 hasta que haya inscripciones), el profesor (E2-15) y
-                "Creado por", que no se guarda en ningún modelo. */}
+                inscritos (se muestran siempre 0: aún no se cuentan las inscripciones del curso)
+                y "Creado por", que no se guarda en ningún modelo. El profesor asignado es el
+                de la sección 1. */}
             <div className="academics-cards">
               <div className="academics-card">
                 <p className="academics-card-label">Sigla</p>
@@ -126,7 +139,7 @@ export default function CourseDetailPage() {
                 </tr>
                 <tr>
                   <td>Profesor asignado</td>
-                  <td>—</td>
+                  <td>{firstSection?.professor?.full_name ?? "—"}</td>
                 </tr>
                 <tr>
                   <td>Período</td>
@@ -138,6 +151,16 @@ export default function CourseDetailPage() {
                 </tr>
               </tbody>
             </table>
+            {course.sections.length > 0 && (
+              <>
+                <h3 className="org-section-title">Secciones</h3>
+                <SectionsTable
+                  sections={course.sections}
+                  canTransfer={canTransfer}
+                  onTransferred={handleTransferred}
+                />
+              </>
+            )}
             {justCreated && (
               <div className="org-actions">
                 <Link className="org-btn-secondary" to="/cursos/nuevo">

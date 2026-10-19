@@ -29,11 +29,11 @@ function summaryValue(field) {
   return screen.getByText(field).closest("tr").lastChild.textContent;
 }
 
-function renderPage(entry = "/cursos/12") {
+function renderPage(entry = "/cursos/12", roles = ["program_admin"]) {
   const router = createMemoryRouter(
     [
       {
-        element: <Outlet context={{ session: { authenticated: true, user: { email: "jefe@prueba.cl", roles: ["program_admin"] } } }} />,
+        element: <Outlet context={{ session: { authenticated: true, user: { email: "jefe@prueba.cl", roles } } }} />,
         children: [{ path: "/cursos/:id", element: <CourseDetailPage /> }],
       },
     ],
@@ -173,6 +173,32 @@ describe("CourseDetailPage: la sección 1 (E2-11)", () => {
 
     await screen.findByText("Sección 1");
     expect(summaryValue("Profesor asignado")).toBe("—");
+  });
+
+  it("muestra el profesor de la sección 1 como profesor asignado y lista las secciones", async () => {
+    const ana = { id: 10, email: "ana@prueba.cl", full_name: "Ana Rojas" };
+    apiFetch.mockResolvedValueOnce({ ...COURSE, sections: [section(1, { professor: ana }), section(2)] });
+
+    renderPage();
+
+    await screen.findByText("Sección 1");
+    expect(summaryValue("Profesor asignado")).toBe("Ana Rojas");
+    expect(screen.getByText("Secciones")).toBeTruthy();
+    expect(screen.getByText("Sin profesor")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Traspasar" })).toHaveLength(1);
+  });
+
+  it("el SuperAdmin ve las secciones pero no el traspaso, que es solo del Admin de Carrera", async () => {
+    const ana = { id: 10, email: "ana@prueba.cl", full_name: "Ana Rojas" };
+    apiFetch.mockResolvedValueOnce({ ...COURSE, sections: [section(1, { professor: ana })] });
+
+    renderPage("/cursos/12", ["superadmin"]);
+
+    await screen.findByText("Secciones");
+    // Ana aparece en el resumen (sección 1) y en la tabla de secciones.
+    expect(screen.getAllByRole("cell", { name: "Ana Rojas" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Traspasar" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Traspasar" })).toBeNull();
   });
 
   it("al venir de crearlo, el aviso dice cuántas secciones se crearon y en qué período", async () => {

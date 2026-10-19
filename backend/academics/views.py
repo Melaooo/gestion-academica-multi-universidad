@@ -42,6 +42,8 @@ COURSE_NOT_FOUND = 'El curso no existe.'
 STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
 SECTION_NOT_FOUND = 'La sección no existe.'
 SECTION_INACTIVE = 'La sección está desactivada.'
+SECTION_WITHOUT_PROFESSOR = 'La sección no tiene profesor: asígnale uno en vez de traspasarla.'
+SAME_PROFESSOR = 'La sección ya está a cargo de este profesor.'
 NOT_AN_INTEGER = 'Debe ser un número entero.'
 
 
@@ -330,6 +332,44 @@ def section_professor(request, pk):
     section.professor = serializer.validated_data['professor']
     section.save(update_fields=['professor'])
     return Response({'id': section.pk, 'professor': user_data(section.professor)})
+
+
+@api_view(['POST'])
+@permission_classes([IsProgramAdmin])
+def transfer_section(request, pk):
+    """
+    Traspasa una sección de la carrera a otro profesor de la planta docente (E2-22).
+
+    Solo cambia el profesor responsable. El syllabus, la estructura, las inscripciones y
+    el resto de lo registrado pertenecen a la sección, no al profesor, así que el nuevo
+    profesor sigue con ellos; el anterior deja de verla como suya y de poder modificarla.
+    A diferencia de asignar (E2-15), exige que la sección ya tenga profesor y que sea otro.
+    """
+    program = _own_program(request.user)
+    sections = Section.objects.filter(course__program=program).select_related('professor__profile')
+    section = _get_or_404(sections, SECTION_NOT_FOUND, pk=pk)
+
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if section.professor is None:
+        return Response({'detail': SECTION_WITHOUT_PROFESSOR}, status=status.HTTP_409_CONFLICT)
+
+    serializer = SectionProfessorSerializer(data=request.data, context={'program': program})
+    serializer.is_valid(raise_exception=True)
+    new_professor = serializer.validated_data['professor']
+    previous_professor = section.professor
+    if new_professor.pk == previous_professor.pk:
+        raise ValidationError({'professor': [SAME_PROFESSOR]})
+
+    section.professor = new_professor
+    section.save(update_fields=['professor'])
+    return Response(
+        {
+            'id': section.pk,
+            'professor': user_data(new_professor),
+            'previous_professor': user_data(previous_professor),
+        }
+    )
 
 
 @api_view(['GET', 'POST'])
