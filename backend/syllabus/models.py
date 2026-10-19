@@ -3,6 +3,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 
+from academics.models import Course
+
 
 class ProposalStatus(models.TextChoices):
     """Estados de una propuesta. La API los manda como código y el frontend muestra la etiqueta."""
@@ -18,6 +20,7 @@ class ProposalStatus(models.TextChoices):
 OPEN_STATUSES = [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.REJECTED]
 
 OPEN_PROPOSAL_EXISTS = 'La sección ya tiene una propuesta abierta.'
+OPEN_SYLLABUS_EXISTS = 'El curso ya tiene una propuesta abierta.'
 
 
 def date_outside_period_message(period):
@@ -68,6 +71,77 @@ class Proposal(models.Model):
         abstract = True
 
 
+class CourseSyllabusManager(models.Manager):
+    """Deja el PDF fuera de las consultas: se lee recién cuando se usa, como al descargarlo."""
+
+    def get_queryset(self):
+        return super().get_queryset().defer('pdf')
+
+
+class CourseSyllabus(Proposal):
+    """
+    Syllabus de un curso: el PDF estandarizado con los contenidos y lineamientos
+    académicos que rigen sus secciones (E3-01). El sistema no revisa lo que dice:
+    lo revisa a mano el Admin de Carrera.
+
+    Pertenece al curso y no a un profesor: si cambian los profesores del curso,
+    los nuevos siguen con él. Un curso tiene a lo más una propuesta abierta y una
+    versión vigente. No se puede borrar un curso que tenga syllabus.
+    """
+
+    course = models.ForeignKey(
+        'academics.Course',
+        on_delete=models.PROTECT,
+        related_name='syllabi',
+        verbose_name='curso',
+    )
+    # El PDF se guarda en la base de datos y no en el disco, porque en Render el disco
+    # se borra con cada deploy. Un borrador puede no tenerlo todavía.
+    pdf = models.BinaryField('PDF', null=True, blank=True)
+    pdf_name = models.CharField('nombre del PDF', max_length=255, blank=True)
+    pdf_size = models.PositiveIntegerField('tamaño del PDF en bytes', null=True, blank=True)
+    # Por qué se propone un cambio sobre la versión vigente (E3-12).
+    change_reason = models.TextField('motivo del cambio', blank=True)
+
+    objects = CourseSyllabusManager()
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping. Se arma
+    # desde el del curso para seguirlo si cambia, como cuando el curso pase a ser de
+    # una carrera (E2-05).
+    university_field = f'course__{Course.university_field}'
+
+    class Meta:
+        verbose_name = 'syllabus de curso'
+        verbose_name_plural = 'syllabus de cursos'
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['course'],
+                condition=models.Q(status__in=OPEN_STATUSES),
+                name='syllabus_coursesyllabus_una_abierta_por_curso',
+                violation_error_message=OPEN_SYLLABUS_EXISTS,
+            ),
+            models.UniqueConstraint(
+                fields=['course'],
+                condition=models.Q(status=ProposalStatus.APPROVED),
+                name='syllabus_coursesyllabus_una_vigente_por_curso',
+                violation_error_message='El curso ya tiene una versión vigente.',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status=ProposalStatus.REJECTED) | ~models.Q(rejection_reason=''),
+                name='syllabus_coursesyllabus_rechazada_con_motivo',
+                violation_error_message='Una propuesta rechazada necesita un motivo.',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.course} · {self.get_status_display()}'
+
+    def versions(self):
+        """Las versiones del syllabus de su curso, incluida esta."""
+        return CourseSyllabus.objects.filter(course_id=self.course_id)
+
+
 class SectionStructure(Proposal):
     """
     Estructura de una sección: sus unidades y su cronograma (E3-04).
@@ -113,6 +187,10 @@ class SectionStructure(Proposal):
 
     def __str__(self):
         return f'{self.section} · {self.get_status_display()}'
+
+    def versions(self):
+        """Las versiones de la estructura de su sección, incluida esta."""
+        return SectionStructure.objects.filter(section_id=self.section_id)
 
 
 class StructureUnit(models.Model):

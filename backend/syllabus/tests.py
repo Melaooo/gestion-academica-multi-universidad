@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime
 from unittest import mock
 
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -15,12 +16,28 @@ from accounts.scoping import filter_by_university
 from institutions.models import University
 from organization.models import Faculty, Program
 
-from .models import ProposalStatus, ScheduleEntry, SectionStructure, StructureUnit
-from .services import ProposalConflict, approve, open_structure, reject, replace_content, submit
+from .models import CourseSyllabus, ProposalStatus, ScheduleEntry, SectionStructure, StructureUnit
+from .services import (
+    ProposalConflict,
+    approve,
+    open_structure,
+    open_syllabus,
+    reject,
+    replace_content,
+    save_syllabus,
+    submit,
+)
 
 REJECTION_REASON = 'Faltan las fechas de las evaluaciones.'
 
+# Un PDF mínimo: el sistema no revisa lo que dice el syllabus.
+PDF_CONTENT = b'%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'
+
+# Un syllabus con su PDF ya subido, para crearlo directo en las pruebas.
+WITH_PDF = {'pdf': PDF_CONTENT, 'pdf_name': 'syllabus-icc4204.pdf', 'pdf_size': len(PDF_CONTENT)}
+
 MY_SECTIONS_URL = '/api/syllabus/my-sections/'
+MY_COURSES_URL = '/api/syllabus/my-courses/'
 
 
 def section_structures_url(section):
@@ -33,6 +50,18 @@ def current_structure_url(section):
 
 def structure_url(structure, action=''):
     return f'/api/syllabus/structures/{structure.pk}/{action}'
+
+
+def course_syllabi_url(course):
+    return f'/api/syllabus/courses/{course.pk}/syllabi/'
+
+
+def current_syllabus_url(course):
+    return f'/api/syllabus/courses/{course.pk}/current-syllabus/'
+
+
+def syllabus_url(syllabus, action=''):
+    return f'/api/syllabus/syllabi/{syllabus.pk}/{action}'
 
 
 def add_user(university, name, role):
@@ -75,11 +104,38 @@ def create_structure(section, status=ProposalStatus.DRAFT, **fields):
     return SectionStructure.objects.create(section=section, status=status, **fields)
 
 
+def create_syllabus(course, status=ProposalStatus.DRAFT, **fields):
+    # Una propuesta rechazada siempre lleva motivo.
+    if status == ProposalStatus.REJECTED:
+        fields.setdefault('rejection_reason', REJECTION_REASON)
+    return CourseSyllabus.objects.create(course=course, status=status, **fields)
+
+
+def create_course_like(course, code):
+    """
+    Otro curso de la misma universidad o carrera que `course`, con otra sigla. Lo copia
+    para no depender de cómo se liga un curso a su universidad, que cambia con E2-05.
+    """
+    other = Course.objects.get(pk=course.pk)
+    other.pk = None
+    other._state.adding = True
+    other.code = code
+    other.save()
+    return other
+
+
+def pdf_upload(name='syllabus-icc4204.pdf', content=PDF_CONTENT):
+    """El PDF tal como llega al servidor en una solicitud multipart."""
+    return SimpleUploadedFile(name, content, content_type='application/pdf')
+
+
 class SyllabusTestCase(TestCase):
     def setUp(self):
         self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
         self.professor = add_user(self.prueba, 'profesor', Role.PROFESSOR)
         self.section = create_section(self.prueba, professor=self.professor)
+        # El curso sale de la sección, para que solo create_section sepa cómo se crea un curso.
+        self.course = self.section.course
 
 
 class SectionStructureModelTests(SyllabusTestCase):
@@ -451,6 +507,173 @@ class SectionStructureScopingTests(SyllabusTestCase):
         RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
 
         self.assertCountEqual(self.visible_structures(superadmin), [self.structure, other_structure])
+
+
+class CourseSyllabusModelTests(SyllabusTestCase):
+    """
+    Un syllabus nuevo es un borrador de su curso, sin PDF hasta que el profesor lo sube.
+    Las consultas dejan el PDF fuera. No se borra un curso que tenga syllabus.
+    """
+
+    def test_se_crea_en_borrador_sin_pdf_ni_motivo_del_cambio(self):
+        syllabus = CourseSyllabus.objects.create(course=self.course)
+
+        self.assertEqual(syllabus.status, ProposalStatus.DRAFT)
+        self.assertIsNone(syllabus.pdf)
+        self.assertEqual(syllabus.pdf_name, '')
+        self.assertIsNone(syllabus.pdf_size)
+        self.assertEqual(syllabus.change_reason, '')
+
+    def test_un_borrador_puede_quedar_sin_pdf(self):
+        syllabus = CourseSyllabus(course=self.course)
+
+        syllabus.full_clean()
+        syllabus.save()
+
+    def test_las_consultas_dejan_el_pdf_fuera_hasta_que_se_usa(self):
+        create_syllabus(self.course, **WITH_PDF)
+
+        syllabus = CourseSyllabus.objects.get()
+
+        self.assertIn('pdf', syllabus.get_deferred_fields())
+        self.assertEqual(bytes(syllabus.pdf), PDF_CONTENT)
+
+    def test_queda_asociado_a_su_curso(self):
+        syllabus = CourseSyllabus.objects.create(course=self.course)
+
+        self.assertEqual(list(self.course.syllabi.all()), [syllabus])
+
+    def test_se_muestra_con_su_curso_y_su_estado(self):
+        syllabus = CourseSyllabus.objects.create(course=self.course)
+
+        self.assertEqual(str(syllabus), 'ICC4204 · Introducción a la Ingeniería de Software · Borrador')
+
+    def test_no_se_borra_un_curso_con_syllabus(self):
+        create_syllabus(self.course)
+        # La sección también protege al curso: sin ella, lo único que impide borrarlo es el syllabus.
+        self.section.delete()
+
+        with self.assertRaises(ProtectedError):
+            self.course.delete()
+
+
+class OpenSyllabusTests(SyllabusTestCase):
+    """Un curso tiene a lo más una propuesta de syllabus abierta: en borrador, en revisión o rechazada."""
+
+    def test_la_base_de_datos_rechaza_dos_borradores_en_el_mismo_curso(self):
+        create_syllabus(self.course)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            create_syllabus(self.course)
+
+    def test_no_se_crea_un_borrador_si_hay_una_propuesta_en_revision(self):
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            create_syllabus(self.course)
+
+    def test_no_se_crea_un_borrador_si_hay_una_propuesta_rechazada(self):
+        create_syllabus(self.course, ProposalStatus.REJECTED)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            create_syllabus(self.course)
+
+    def test_full_clean_informa_que_ya_hay_una_propuesta_abierta(self):
+        create_syllabus(self.course)
+        syllabus = CourseSyllabus(course=self.course)
+
+        with self.assertRaises(ValidationError) as error:
+            syllabus.full_clean()
+
+        self.assertIn('El curso ya tiene una propuesta abierta.', error.exception.messages)
+
+    def test_puede_haber_una_propuesta_abierta_una_version_vigente_y_varias_reemplazadas(self):
+        create_syllabus(self.course, ProposalStatus.SUPERSEDED)
+        create_syllabus(self.course, ProposalStatus.SUPERSEDED)
+        create_syllabus(self.course, ProposalStatus.APPROVED)
+        syllabus = CourseSyllabus(course=self.course)
+
+        syllabus.full_clean()
+        syllabus.save()
+
+
+class CurrentSyllabusTests(SyllabusTestCase):
+    """Un curso tiene a lo más una versión vigente del syllabus, que es la aprobada."""
+
+    def test_la_base_de_datos_rechaza_dos_versiones_vigentes_en_el_mismo_curso(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            create_syllabus(self.course, ProposalStatus.APPROVED)
+
+    def test_full_clean_informa_que_ya_hay_una_version_vigente(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED)
+        syllabus = CourseSyllabus(course=self.course, status=ProposalStatus.APPROVED)
+
+        with self.assertRaises(ValidationError) as error:
+            syllabus.full_clean()
+
+        self.assertIn('El curso ya tiene una versión vigente.', error.exception.messages)
+
+
+class SyllabusRejectionReasonTests(SyllabusTestCase):
+    """Un syllabus rechazado siempre tiene motivo."""
+
+    def test_la_base_de_datos_rechaza_un_syllabus_rechazado_sin_motivo(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            CourseSyllabus.objects.create(course=self.course, status=ProposalStatus.REJECTED)
+
+    def test_full_clean_informa_que_falta_el_motivo(self):
+        syllabus = CourseSyllabus(course=self.course, status=ProposalStatus.REJECTED)
+
+        with self.assertRaises(ValidationError) as error:
+            syllabus.full_clean()
+
+        self.assertIn('Una propuesta rechazada necesita un motivo.', error.exception.messages)
+
+
+class CourseSyllabusAdminTests(SyllabusTestCase):
+    def setUp(self):
+        super().setUp()
+        self.syllabus = create_syllabus(self.course)
+        self.client.force_login(User.objects.create_superuser('admin@example.com'))
+
+    def test_las_paginas_del_admin_cargan(self):
+        for url in [
+            '/admin/syllabus/coursesyllabus/',
+            '/admin/syllabus/coursesyllabus/?q=ICC4204',
+            '/admin/syllabus/coursesyllabus/add/',
+            f'/admin/syllabus/coursesyllabus/{self.syllabus.pk}/change/',
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class CourseSyllabusScopingTests(SyllabusTestCase):
+    """Los syllabus se filtran por la universidad de su curso."""
+
+    def setUp(self):
+        super().setUp()
+        self.syllabus = create_syllabus(self.course)
+        self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+    def visible_syllabi(self, user):
+        return list(filter_by_university(CourseSyllabus.objects.all(), user))
+
+    def test_un_usuario_de_la_universidad_ve_el_syllabus(self):
+        self.assertEqual(self.visible_syllabi(self.professor), [self.syllabus])
+
+    def test_un_usuario_de_otra_universidad_no_ve_el_syllabus(self):
+        user = add_user(self.otra, 'profesor', Role.PROFESSOR)
+
+        self.assertEqual(self.visible_syllabi(user), [])
+
+    def test_el_superadmin_ve_todos_los_syllabus(self):
+        other_syllabus = create_syllabus(create_section(self.otra).course)
+        superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+
+        self.assertCountEqual(self.visible_syllabi(superadmin), [self.syllabus, other_syllabus])
 
 
 class OpenStructureServiceTests(SyllabusTestCase):
@@ -1423,3 +1646,917 @@ class SaveStructureApiTests(SyllabusApiTestCase):
 
         self.assertEqual(len(response.json()['schedule']), 5)
         self.assertEqual(len(with_five_rows), len(with_one_row))
+
+
+class OpenSyllabusServiceTests(SyllabusTestCase):
+    """Abrir un syllabus crea un borrador; si hay una versión vigente, parte de una copia de su PDF."""
+
+    def test_sin_version_vigente_crea_un_borrador_sin_pdf(self):
+        syllabus = open_syllabus(self.course)
+
+        self.assertEqual(syllabus.course, self.course)
+        self.assertEqual(syllabus.status, ProposalStatus.DRAFT)
+        self.assertIsNone(syllabus.pdf_size)
+
+    def test_con_version_vigente_copia_su_pdf_pero_no_el_motivo_del_cambio(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED, change_reason='Se actualizó la bibliografía.', **WITH_PDF)
+
+        syllabus = CourseSyllabus.objects.get(pk=open_syllabus(self.course).pk)
+
+        self.assertEqual(bytes(syllabus.pdf), PDF_CONTENT)
+        self.assertEqual(syllabus.pdf_name, 'syllabus-icc4204.pdf')
+        self.assertEqual(syllabus.pdf_size, len(PDF_CONTENT))
+        self.assertEqual(syllabus.change_reason, '')
+
+    def test_la_version_vigente_sigue_vigente(self):
+        current = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+
+        open_syllabus(self.course)
+        current.refresh_from_db()
+
+        self.assertEqual(current.status, ProposalStatus.APPROVED)
+
+    def test_no_abre_otra_si_el_curso_ya_tiene_una_propuesta_abierta(self):
+        for status in [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.REJECTED]:
+            with self.subTest(status=status):
+                existing = create_syllabus(self.course, status)
+
+                with self.assertRaisesMessage(ProposalConflict, 'El curso ya tiene una propuesta abierta.'):
+                    open_syllabus(self.course)
+
+                existing.delete()
+
+    def test_no_abre_en_un_curso_desactivado(self):
+        self.course.is_active = False
+        self.course.save(update_fields=['is_active'])
+
+        with self.assertRaisesMessage(ProposalConflict, 'El curso está desactivado.'):
+            open_syllabus(self.course)
+
+        self.assertFalse(CourseSyllabus.objects.exists())
+
+    def test_si_otra_solicitud_abre_al_mismo_tiempo_responde_el_mismo_conflicto(self):
+        # Simula la carrera: el chequeo previo no alcanza a ver la otra propuesta, pero la base de datos sí.
+        create_syllabus(self.course)
+
+        with mock.patch('syllabus.services._has_open_proposal', return_value=False):
+            with self.assertRaisesMessage(ProposalConflict, 'El curso ya tiene una propuesta abierta.'):
+                open_syllabus(self.course)
+
+        self.assertEqual(CourseSyllabus.objects.count(), 1)
+
+
+class SaveSyllabusServiceTests(SyllabusTestCase):
+    """Guardar cambia el motivo del cambio y, si viene un PDF nuevo, reemplaza el anterior."""
+
+    REASON = 'Se agregan las pruebas automatizadas.'
+
+    def test_guarda_el_pdf_y_el_motivo_del_cambio(self):
+        syllabus = create_syllabus(self.course)
+
+        save_syllabus(syllabus, self.REASON, pdf_upload())
+        syllabus = CourseSyllabus.objects.get(pk=syllabus.pk)
+
+        self.assertEqual(bytes(syllabus.pdf), PDF_CONTENT)
+        self.assertEqual(syllabus.pdf_name, 'syllabus-icc4204.pdf')
+        self.assertEqual(syllabus.pdf_size, len(PDF_CONTENT))
+        self.assertEqual(syllabus.change_reason, self.REASON)
+
+    def test_un_pdf_nuevo_reemplaza_al_anterior(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        new_content = PDF_CONTENT + b'% version 2\n'
+
+        save_syllabus(syllabus, '', pdf_upload('syllabus-v2.pdf', new_content))
+        syllabus = CourseSyllabus.objects.get(pk=syllabus.pk)
+
+        self.assertEqual(bytes(syllabus.pdf), new_content)
+        self.assertEqual(syllabus.pdf_name, 'syllabus-v2.pdf')
+        self.assertEqual(syllabus.pdf_size, len(new_content))
+
+    def test_sin_pdf_nuevo_el_anterior_queda_igual(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+
+        save_syllabus(syllabus, self.REASON)
+        syllabus = CourseSyllabus.objects.get(pk=syllabus.pk)
+
+        self.assertEqual(bytes(syllabus.pdf), PDF_CONTENT)
+        self.assertEqual(syllabus.change_reason, self.REASON)
+
+    def test_una_propuesta_rechazada_sigue_rechazada_y_conserva_el_motivo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.REJECTED)
+
+        saved = save_syllabus(syllabus, self.REASON, pdf_upload())
+
+        self.assertEqual(saved.status, ProposalStatus.REJECTED)
+        self.assertEqual(saved.rejection_reason, REJECTION_REASON)
+
+    def test_actualiza_la_fecha_de_modificacion(self):
+        syllabus = create_syllabus(self.course)
+        long_ago = datetime(2026, 1, 1, tzinfo=UTC)
+        CourseSyllabus.objects.filter(pk=syllabus.pk).update(updated_at=long_ago)
+
+        saved = save_syllabus(syllabus, self.REASON)
+
+        self.assertGreater(saved.updated_at, long_ago)
+
+    def test_no_edita_una_propuesta_en_revision_aprobada_ni_reemplazada(self):
+        for status in [ProposalStatus.IN_REVIEW, ProposalStatus.APPROVED, ProposalStatus.SUPERSEDED]:
+            with self.subTest(status=status):
+                syllabus = create_syllabus(self.course, status, change_reason='Motivo enviado.')
+
+                with self.assertRaisesMessage(ProposalConflict, 'Solo se puede editar una propuesta en borrador o rechazada.'):
+                    save_syllabus(syllabus, self.REASON, pdf_upload())
+
+                syllabus.refresh_from_db()
+                self.assertEqual(syllabus.change_reason, 'Motivo enviado.')
+                self.assertIsNone(syllabus.pdf_size)
+                syllabus.delete()
+
+    def test_no_edita_en_un_curso_desactivado(self):
+        syllabus = create_syllabus(self.course)
+        self.course.is_active = False
+        self.course.save(update_fields=['is_active'])
+
+        with self.assertRaisesMessage(ProposalConflict, 'El curso está desactivado.'):
+            save_syllabus(syllabus, self.REASON, pdf_upload())
+
+
+class SubmitSyllabusServiceTests(SyllabusTestCase):
+    """
+    Se envía a revisión un syllabus en borrador o rechazado, con su PDF. Un cambio sobre
+    la versión vigente también necesita su motivo (E3-12).
+    """
+
+    def test_envia_un_borrador_con_su_pdf(self):
+        # Sin una versión vigente, no hace falta el motivo del cambio.
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+
+        submitted = submit(syllabus, self.professor)
+
+        self.assertEqual(submitted.status, ProposalStatus.IN_REVIEW)
+        self.assertEqual(submitted.submitted_by, self.professor)
+        self.assertIsNotNone(submitted.submitted_at)
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.IN_REVIEW)
+
+    def test_no_envia_un_borrador_sin_pdf(self):
+        syllabus = create_syllabus(self.course)
+
+        with self.assertRaisesMessage(ProposalConflict, 'Para enviarla, falta adjuntar el PDF del syllabus.'):
+            submit(syllabus, self.professor)
+
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.DRAFT)
+
+    def test_un_cambio_sobre_la_version_vigente_necesita_su_motivo(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        change = create_syllabus(self.course, **WITH_PDF)
+
+        with self.assertRaisesMessage(ProposalConflict, 'falta indicar el motivo del cambio'):
+            submit(change, self.professor)
+
+    def test_envia_un_cambio_con_su_motivo(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        change = create_syllabus(self.course, change_reason='Se agregan las pruebas automatizadas.', **WITH_PDF)
+
+        submitted = submit(change, self.professor)
+
+        self.assertEqual(submitted.status, ProposalStatus.IN_REVIEW)
+
+    def test_reenvia_una_propuesta_rechazada_y_conserva_el_motivo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.REJECTED, **WITH_PDF)
+
+        submitted = submit(syllabus, self.professor)
+
+        self.assertEqual(submitted.status, ProposalStatus.IN_REVIEW)
+        self.assertEqual(submitted.rejection_reason, REJECTION_REASON)
+
+    def test_no_envia_una_propuesta_en_revision_aprobada_ni_reemplazada(self):
+        for status in [ProposalStatus.IN_REVIEW, ProposalStatus.APPROVED, ProposalStatus.SUPERSEDED]:
+            with self.subTest(status=status):
+                syllabus = create_syllabus(self.course, status, **WITH_PDF)
+
+                with self.assertRaisesMessage(ProposalConflict, 'Solo se puede enviar una propuesta en borrador o rechazada.'):
+                    submit(syllabus, self.professor)
+
+                syllabus.delete()
+
+    def test_no_envia_en_un_curso_desactivado(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        self.course.is_active = False
+        self.course.save(update_fields=['is_active'])
+
+        with self.assertRaisesMessage(ProposalConflict, 'El curso está desactivado.'):
+            submit(syllabus, self.professor)
+
+
+class ReviewSyllabusServiceTests(SyllabusTestCase):
+    """Aprobar y rechazar funcionan igual con un syllabus, sin tocar las estructuras de sus secciones."""
+
+    def setUp(self):
+        super().setUp()
+        self.reviewer = User.objects.create_user('revisor@prueba.cl', university=self.prueba)
+
+    def test_al_aprobar_queda_vigente_y_la_anterior_pasa_a_reemplazada(self):
+        previous = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        approved = approve(syllabus, self.reviewer)
+        previous.refresh_from_db()
+
+        self.assertEqual(approved.status, ProposalStatus.APPROVED)
+        self.assertEqual(approved.reviewed_by, self.reviewer)
+        self.assertEqual(previous.status, ProposalStatus.SUPERSEDED)
+
+    def test_aprobar_un_syllabus_no_reemplaza_la_estructura_vigente_de_una_seccion(self):
+        structure = create_structure(self.section, ProposalStatus.APPROVED)
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        approve(syllabus, self.reviewer)
+        structure.refresh_from_db()
+
+        self.assertEqual(structure.status, ProposalStatus.APPROVED)
+
+    def test_al_rechazar_guarda_el_motivo_y_la_vigente_no_cambia(self):
+        current = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        rejected = reject(syllabus, self.reviewer, REJECTION_REASON)
+        current.refresh_from_db()
+
+        self.assertEqual(rejected.status, ProposalStatus.REJECTED)
+        self.assertEqual(rejected.rejection_reason, REJECTION_REASON)
+        self.assertEqual(current.status, ProposalStatus.APPROVED)
+
+
+class SyllabusCycleTests(SyllabusTestCase):
+    """El ciclo completo de un syllabus, desde el primer borrador hasta un cambio aprobado."""
+
+    def setUp(self):
+        super().setUp()
+        self.reviewer = User.objects.create_user('revisor@prueba.cl', university=self.prueba)
+
+    def test_de_un_borrador_a_un_cambio_aprobado(self):
+        first = open_syllabus(self.course)
+        save_syllabus(first, '', pdf_upload('syllabus-v1.pdf'))
+        submit(first, self.professor)
+        reject(first, self.reviewer, 'Falta detallar la evaluación.')
+
+        # El profesor corrige la misma propuesta con un PDF nuevo y la vuelve a enviar.
+        save_syllabus(first, '', pdf_upload('syllabus-v2.pdf'))
+        submit(first, self.professor)
+        approve(first, self.reviewer)
+
+        # Un cambio sobre lo aprobado parte de una copia de la versión vigente y lleva su motivo (E3-12).
+        change = open_syllabus(self.course)
+        self.assertEqual(change.pdf_name, 'syllabus-v2.pdf')
+        save_syllabus(change, 'Se agrega un libro a la bibliografía.', pdf_upload('syllabus-v3.pdf'))
+        submit(change, self.professor)
+        approve(change, self.reviewer)
+
+        first.refresh_from_db()
+        change.refresh_from_db()
+        self.assertEqual(first.status, ProposalStatus.SUPERSEDED)
+        self.assertEqual(change.status, ProposalStatus.APPROVED)
+        self.assertEqual(change.pdf_name, 'syllabus-v3.pdf')
+
+
+class MyCoursesApiTests(SyllabusApiTestCase):
+    """GET my-courses/: los cursos donde el profesor tiene secciones, con el estado de su syllabus."""
+
+    def teach(self, code):
+        # Otro curso de la universidad, con una sección del profesor.
+        course = create_course_like(self.course, code)
+        Section.objects.create(
+            course=course, academic_period=self.section.academic_period, number=1, capacity=45, professor=self.professor
+        )
+        return course
+
+    def test_muestra_los_cursos_del_profesor_con_el_estado_de_su_syllabus(self):
+        response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{
+            'id': self.course.pk,
+            'code': 'ICC4204',
+            'name': 'Introducción a la Ingeniería de Software',
+            'is_active': True,
+            'current_syllabus': None,
+            'open_syllabus': None,
+        }])
+
+    def test_un_curso_aparece_una_vez_aunque_tenga_varias_secciones_del_profesor(self):
+        create_section(self.prueba, number=2, professor=self.professor)
+
+        response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual([course['id'] for course in response.json()], [self.course.pk])
+
+    def test_incluye_la_version_vigente_y_la_propuesta_abierta(self):
+        current = create_syllabus(self.course, ProposalStatus.APPROVED, reviewed_at=timezone.now())
+        proposal = create_syllabus(self.course, ProposalStatus.REJECTED)
+
+        course = self.client.get(MY_COURSES_URL).json()[0]
+
+        self.assertEqual(course['current_syllabus']['id'], current.pk)
+        self.assertIsNotNone(course['current_syllabus']['reviewed_at'])
+        self.assertEqual(course['open_syllabus'], {'id': proposal.pk, 'status': 'rejected'})
+
+    def test_no_muestra_las_versiones_reemplazadas(self):
+        create_syllabus(self.course, ProposalStatus.SUPERSEDED)
+
+        course = self.client.get(MY_COURSES_URL).json()[0]
+
+        self.assertIsNone(course['current_syllabus'])
+        self.assertIsNone(course['open_syllabus'])
+
+    def test_incluye_los_cursos_de_sus_secciones_desactivadas(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual([course['id'] for course in response.json()], [self.course.pk])
+
+    def test_no_muestra_los_cursos_donde_no_tiene_secciones(self):
+        create_course_like(self.course, 'ICC5130')
+
+        response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual([course['id'] for course in response.json()], [self.course.pk])
+
+    def test_un_profesor_de_otra_universidad_no_ve_los_cursos_de_esta(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.client.get(MY_COURSES_URL).status_code, 403)
+
+    def test_rechaza_sin_sesion(self):
+        self.client.logout()
+
+        self.assertEqual(self.client.get(MY_COURSES_URL).status_code, 403)
+
+    def test_la_cantidad_de_consultas_no_crece_con_los_cursos(self):
+        with CaptureQueriesContext(connection) as with_one_course:
+            self.client.get(MY_COURSES_URL)
+        for code in ['ICC5130', 'ICC5140']:
+            course = self.teach(code)
+            create_syllabus(course, ProposalStatus.APPROVED)
+            create_syllabus(course, ProposalStatus.IN_REVIEW)
+
+        with CaptureQueriesContext(connection) as with_three_courses:
+            response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual(len(response.json()), 3)
+        self.assertEqual(len(with_three_courses), len(with_one_course))
+
+
+class CreateSyllabusApiTests(SyllabusApiTestCase):
+    """POST courses/<id>/syllabi/: abre una propuesta de syllabus en borrador."""
+
+    def test_abre_un_borrador_con_el_formato_del_contrato(self):
+        response = self.client.post(course_syllabi_url(self.course))
+
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertCountEqual(data, [
+            'id', 'course', 'status', 'rejection_reason', 'file', 'change_reason',
+            'updated_at', 'submitted_at', 'submitted_by', 'reviewed_at', 'reviewed_by',
+        ])
+        self.assertEqual(data['id'], CourseSyllabus.objects.get().pk)
+        self.assertEqual(data['course'], {
+            'id': self.course.pk,
+            'code': 'ICC4204',
+            'name': 'Introducción a la Ingeniería de Software',
+            'is_active': True,
+        })
+        self.assertEqual(data['status'], 'draft')
+        self.assertEqual(data['change_reason'], '')
+        for field in ['file', 'rejection_reason', 'submitted_at', 'submitted_by', 'reviewed_at', 'reviewed_by']:
+            self.assertIsNone(data[field], field)
+
+    def test_parte_de_una_copia_de_la_version_vigente(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED, change_reason='Se actualizó la bibliografía.', **WITH_PDF)
+
+        data = self.client.post(course_syllabi_url(self.course)).json()
+
+        self.assertEqual(data['file'], {
+            'name': 'syllabus-icc4204.pdf',
+            'size': len(PDF_CONTENT),
+            'url': f'/api/syllabus/syllabi/{data["id"]}/file/',
+        })
+        self.assertEqual(data['change_reason'], '')
+
+    def test_otro_profesor_del_curso_tambien_puede_abrirla(self):
+        # El syllabus es del curso y no de un profesor: lo abre cualquiera que lo dicte.
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        create_section(self.prueba, number=2, professor=other_professor)
+        self.client.force_login(other_professor)
+
+        response = self.client.post(course_syllabi_url(self.course))
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_responde_403_si_su_seccion_del_curso_esta_desactivada(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.client.post(course_syllabi_url(self.course))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('Solo puede cambiar el syllabus quien dicta el curso', response.json()['detail'])
+        self.assertFalse(CourseSyllabus.objects.exists())
+
+    def test_responde_403_si_su_seccion_es_de_un_periodo_desactivado(self):
+        period = self.section.academic_period
+        period.is_active = False
+        period.save(update_fields=['is_active'])
+
+        self.assertEqual(self.client.post(course_syllabi_url(self.course)).status_code, 403)
+
+    def test_basta_una_seccion_vigente_aunque_tenga_otras_antiguas(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+        create_section(self.prueba, number=2, professor=self.professor)
+
+        self.assertEqual(self.client.post(course_syllabi_url(self.course)).status_code, 201)
+
+    def test_responde_409_si_ya_hay_una_propuesta_abierta(self):
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+
+        response = self.client.post(course_syllabi_url(self.course))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'El curso ya tiene una propuesta abierta.'})
+
+    def test_responde_409_si_el_curso_esta_desactivado(self):
+        self.course.is_active = False
+        self.course.save(update_fields=['is_active'])
+
+        response = self.client.post(course_syllabi_url(self.course))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'El curso está desactivado.'})
+
+    def test_responde_404_a_un_profesor_sin_secciones_del_curso(self):
+        self.client.force_login(add_user(self.prueba, 'otro.profesor', Role.PROFESSOR))
+
+        response = self.client.post(course_syllabi_url(self.course))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
+        self.assertFalse(CourseSyllabus.objects.exists())
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        self.assertEqual(self.client.post(course_syllabi_url(self.course)).status_code, 404)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        response = self.client.post(course_syllabi_url(self.course))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(CourseSyllabus.objects.exists())
+
+
+class SyllabusDetailApiTests(SyllabusApiTestCase):
+    """GET syllabi/<id>/: el detalle de una propuesta de syllabus de un curso del profesor."""
+
+    def test_muestra_la_propuesta_con_su_pdf_y_su_revision(self):
+        reviewer = User.objects.create_user('revisor@prueba.cl', university=self.prueba)
+        syllabus = create_syllabus(
+            self.course,
+            ProposalStatus.REJECTED,
+            change_reason='Se agregan las pruebas automatizadas.',
+            submitted_by=self.professor,
+            submitted_at=datetime(2026, 10, 16, 14, 20, tzinfo=UTC),
+            reviewed_by=reviewer,
+            reviewed_at=datetime(2026, 10, 16, 18, 2, tzinfo=UTC),
+            **WITH_PDF,
+        )
+
+        response = self.client.get(syllabus_url(syllabus))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['course']['id'], self.course.pk)
+        self.assertEqual(data['status'], 'rejected')
+        self.assertEqual(data['rejection_reason'], REJECTION_REASON)
+        self.assertEqual(data['file'], {
+            'name': 'syllabus-icc4204.pdf',
+            'size': len(PDF_CONTENT),
+            'url': f'/api/syllabus/syllabi/{syllabus.pk}/file/',
+        })
+        self.assertEqual(data['change_reason'], 'Se agregan las pruebas automatizadas.')
+        # Las fechas con hora salen en la zona horaria de Chile.
+        self.assertEqual(data['submitted_by'], 'profesor@prueba.cl')
+        self.assertEqual(data['submitted_at'], '2026-10-16T11:20:00-03:00')
+        self.assertEqual(data['reviewed_by'], 'revisor@prueba.cl')
+        self.assertEqual(data['reviewed_at'], '2026-10-16T15:02:00-03:00')
+
+    def test_no_lee_el_pdf_para_mostrar_la_propuesta(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+
+        with CaptureQueriesContext(connection) as queries:
+            self.client.get(syllabus_url(syllabus))
+
+        self.assertFalse(any('."pdf"' in query['sql'] for query in queries))
+
+    def test_el_profesor_ve_las_propuestas_en_cualquier_estado(self):
+        for status in ProposalStatus.values:
+            with self.subTest(status=status):
+                syllabus = create_syllabus(self.course, status)
+
+                self.assertEqual(self.client.get(syllabus_url(syllabus)).status_code, 200)
+
+                syllabus.delete()
+
+    def test_otro_profesor_del_curso_tambien_la_ve(self):
+        syllabus = create_syllabus(self.course)
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        create_section(self.prueba, number=2, professor=other_professor)
+        self.client.force_login(other_professor)
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus)).status_code, 200)
+
+    def test_quien_ya_no_dicta_el_curso_igual_lo_consulta(self):
+        # Dictar el curso ahora se exige para cambiar el syllabus, no para consultarlo.
+        syllabus = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        for url in [syllabus_url(syllabus), syllabus_url(syllabus, 'file/'), current_syllabus_url(self.course)]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_responde_404_a_un_profesor_sin_secciones_del_curso(self):
+        syllabus = create_syllabus(self.course)
+        self.client.force_login(add_user(self.prueba, 'otro.profesor', Role.PROFESSOR))
+
+        response = self.client.get(syllabus_url(syllabus))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La propuesta no existe.'})
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        syllabus = create_syllabus(self.course)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus)).status_code, 404)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        syllabus = create_syllabus(self.course)
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus)).status_code, 403)
+
+
+class CurrentSyllabusApiTests(SyllabusApiTestCase):
+    """GET courses/<id>/current-syllabus/: la versión vigente del syllabus del curso."""
+
+    def test_muestra_la_version_vigente(self):
+        current = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        # Una propuesta abierta no reemplaza a la vigente hasta que se aprueba.
+        create_syllabus(self.course)
+
+        response = self.client.get(current_syllabus_url(self.course))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], current.pk)
+        self.assertEqual(response.json()['status'], 'approved')
+
+    def test_responde_404_si_el_curso_no_tiene_version_vigente(self):
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+
+        response = self.client.get(current_syllabus_url(self.course))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso todavía no tiene un syllabus aprobado.'})
+
+    def test_responde_404_a_un_profesor_sin_secciones_del_curso(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED)
+        self.client.force_login(add_user(self.prueba, 'otro.profesor', Role.PROFESSOR))
+
+        response = self.client.get(current_syllabus_url(self.course))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED)
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.client.get(current_syllabus_url(self.course)).status_code, 403)
+
+
+class SaveSyllabusApiTests(SyllabusApiTestCase):
+    """PUT syllabi/<id>/, en multipart/form-data: el motivo del cambio y, si viene, un PDF nuevo."""
+
+    def setUp(self):
+        super().setUp()
+        self.syllabus = create_syllabus(self.course)
+
+    def put(self, body, syllabus=None):
+        return self.client.put(syllabus_url(syllabus or self.syllabus), body, format='multipart')
+
+    def test_sube_el_pdf_y_devuelve_la_propuesta(self):
+        response = self.put({'change_reason': 'Se agregan las pruebas automatizadas.', 'file': pdf_upload()})
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'draft')
+        self.assertEqual(data['file']['name'], 'syllabus-icc4204.pdf')
+        self.assertEqual(data['file']['size'], len(PDF_CONTENT))
+        self.assertEqual(data['change_reason'], 'Se agregan las pruebas automatizadas.')
+        self.assertEqual(bytes(CourseSyllabus.objects.get().pdf), PDF_CONTENT)
+
+    def test_sin_pdf_cambia_solo_el_motivo_y_el_pdf_queda_igual(self):
+        CourseSyllabus.objects.filter(pk=self.syllabus.pk).update(**WITH_PDF)
+
+        response = self.put({'change_reason': 'Otro motivo.'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['change_reason'], 'Otro motivo.')
+        self.assertEqual(response.json()['file']['name'], 'syllabus-icc4204.pdf')
+
+    def test_acepta_el_motivo_vacio(self):
+        response = self.put({'change_reason': ''})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['change_reason'], '')
+
+    def test_exige_el_motivo_del_cambio_aunque_vaya_vacio(self):
+        response = self.put({'file': pdf_upload()})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(list(response.json()), ['change_reason'])
+        self.assertIsNone(CourseSyllabus.objects.get().pdf_size)
+
+    def test_rechaza_un_archivo_que_no_es_pdf_aunque_se_llame_pdf(self):
+        response = self.put({'change_reason': '', 'file': pdf_upload('syllabus.pdf', b'Esto no es un PDF.')})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'file': ['El archivo debe ser un PDF.']})
+        self.assertIsNone(CourseSyllabus.objects.get().pdf_size)
+
+    def test_rechaza_un_pdf_de_mas_de_10_mb(self):
+        content = PDF_CONTENT + b'0' * (10 * 1024 * 1024)
+
+        response = self.put({'change_reason': '', 'file': pdf_upload('grande.pdf', content)})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'file': ['El archivo no puede pesar más de 10 MB.']})
+
+    def test_acepta_un_pdf_de_10_mb_justos(self):
+        content = PDF_CONTENT + b'0' * (10 * 1024 * 1024 - len(PDF_CONTENT))
+
+        response = self.put({'change_reason': '', 'file': pdf_upload('justo.pdf', content)})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['file']['size'], 10 * 1024 * 1024)
+
+    def test_rechaza_un_archivo_vacio(self):
+        response = self.put({'change_reason': '', 'file': pdf_upload('vacio.pdf', b'')})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(list(response.json()), ['file'])
+
+    def test_responde_409_si_la_propuesta_esta_en_revision(self):
+        self.syllabus.status = ProposalStatus.IN_REVIEW
+        self.syllabus.save(update_fields=['status'])
+
+        response = self.put({'change_reason': '', 'file': pdf_upload()})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede editar una propuesta en borrador o rechazada.'})
+
+    def test_responde_409_si_esta_en_revision_aunque_los_datos_tengan_errores(self):
+        self.syllabus.status = ProposalStatus.IN_REVIEW
+        self.syllabus.save(update_fields=['status'])
+
+        response = self.put({})
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_responde_409_si_esta_en_revision_aunque_el_archivo_no_sea_pdf(self):
+        self.syllabus.status = ProposalStatus.IN_REVIEW
+        self.syllabus.save(update_fields=['status'])
+
+        response = self.put({'change_reason': '', 'file': pdf_upload('syllabus.pdf', b'Esto no es un PDF.')})
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_responde_409_si_el_curso_esta_desactivado(self):
+        self.course.is_active = False
+        self.course.save(update_fields=['is_active'])
+
+        response = self.put({'change_reason': ''})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'El curso está desactivado.'})
+
+    def test_otro_profesor_del_curso_tambien_puede_guardarla(self):
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        create_section(self.prueba, number=2, professor=other_professor)
+        self.client.force_login(other_professor)
+
+        self.assertEqual(self.put({'change_reason': ''}).status_code, 200)
+
+    def test_responde_403_si_ya_no_dicta_el_curso(self):
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.put({'change_reason': '', 'file': pdf_upload()})
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIsNone(CourseSyllabus.objects.get().pdf_size)
+
+    def test_responde_404_a_un_profesor_sin_secciones_del_curso(self):
+        self.client.force_login(add_user(self.prueba, 'otro.profesor', Role.PROFESSOR))
+
+        response = self.put({'change_reason': '', 'file': pdf_upload()})
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIsNone(CourseSyllabus.objects.get().pdf_size)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.put({'change_reason': ''}).status_code, 403)
+
+
+class SubmitSyllabusApiTests(SyllabusApiTestCase):
+    """POST syllabi/<id>/submit/: envía a revisión un syllabus en borrador o uno rechazado ya corregido."""
+
+    def test_envia_la_propuesta_a_revision(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'in_review')
+        self.assertEqual(data['submitted_by'], 'profesor@prueba.cl')
+        self.assertIsNotNone(data['submitted_at'])
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.IN_REVIEW)
+
+    def test_reenvia_una_propuesta_rechazada_y_mantiene_el_motivo(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.REJECTED, **WITH_PDF)
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'in_review')
+        self.assertEqual(response.json()['rejection_reason'], REJECTION_REASON)
+
+    def test_responde_409_si_falta_el_pdf(self):
+        syllabus = create_syllabus(self.course)
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Para enviarla, falta adjuntar el PDF del syllabus.'})
+
+    def test_responde_409_si_un_cambio_no_indica_su_motivo(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        change = create_syllabus(self.course, **WITH_PDF)
+
+        response = self.client.post(syllabus_url(change, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {
+            'detail': 'Para enviar un cambio al syllabus vigente, falta indicar el motivo del cambio.',
+        })
+
+    def test_responde_409_si_ya_esta_en_revision(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede enviar una propuesta en borrador o rechazada.'})
+
+    def test_responde_409_si_el_curso_esta_desactivado(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        self.course.is_active = False
+        self.course.save(update_fields=['is_active'])
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'El curso está desactivado.'})
+
+    def test_responde_403_si_ya_no_dicta_el_curso(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        self.section.is_active = False
+        self.section.save(update_fields=['is_active'])
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 403)
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.DRAFT)
+
+    def test_responde_404_a_un_profesor_sin_secciones_del_curso(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        self.client.force_login(add_user(self.prueba, 'otro.profesor', Role.PROFESSOR))
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 404)
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.DRAFT)
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        self.assertEqual(self.client.post(syllabus_url(syllabus, 'submit/')).status_code, 404)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        response = self.client.post(syllabus_url(syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 403)
+        syllabus.refresh_from_db()
+        self.assertEqual(syllabus.status, ProposalStatus.DRAFT)
+
+    def test_el_profesor_abre_sube_y_envia_su_syllabus_por_la_api(self):
+        syllabus_id = self.client.post(course_syllabi_url(self.course)).json()['id']
+        self.client.put(
+            f'/api/syllabus/syllabi/{syllabus_id}/', {'change_reason': '', 'file': pdf_upload()}, format='multipart'
+        )
+
+        response = self.client.post(f'/api/syllabus/syllabi/{syllabus_id}/submit/')
+
+        self.assertEqual(response.status_code, 200)
+        course = self.client.get(MY_COURSES_URL).json()[0]
+        self.assertEqual(course['open_syllabus'], {'id': syllabus_id, 'status': 'in_review'})
+
+
+class SyllabusFileApiTests(SyllabusApiTestCase):
+    """GET syllabi/<id>/file/: el PDF de una propuesta de syllabus de un curso del profesor."""
+
+    def test_entrega_el_pdf_para_abrirlo_en_el_navegador(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+
+        response = self.client.get(syllabus_url(syllabus, 'file/'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertEqual(response['Content-Disposition'], 'inline; filename="syllabus-icc4204.pdf"')
+        self.assertEqual(response.getvalue(), PDF_CONTENT)
+
+    def test_responde_404_si_la_propuesta_no_tiene_pdf(self):
+        syllabus = create_syllabus(self.course)
+
+        response = self.client.get(syllabus_url(syllabus, 'file/'))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La propuesta todavía no tiene PDF.'})
+
+    def test_otro_profesor_del_curso_tambien_lo_descarga(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        create_section(self.prueba, number=2, professor=other_professor)
+        self.client.force_login(other_professor)
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 200)
+
+    def test_responde_404_a_un_profesor_sin_secciones_del_curso(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        self.client.force_login(add_user(self.prueba, 'otro.profesor', Role.PROFESSOR))
+
+        response = self.client.get(syllabus_url(syllabus, 'file/'))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La propuesta no existe.'})
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_user(otra, 'profesor', Role.PROFESSOR))
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 404)
+
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+        syllabus = create_syllabus(self.course, **WITH_PDF)
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 403)

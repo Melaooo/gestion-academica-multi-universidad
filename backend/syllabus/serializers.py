@@ -1,8 +1,14 @@
+from django.urls import reverse
 from rest_framework import serializers
 
-from academics.models import Section
+from academics.models import Course, Section
 
-from .models import ScheduleEntry, SectionStructure, StructureUnit, date_outside_period_message
+from .models import CourseSyllabus, ScheduleEntry, SectionStructure, StructureUnit, date_outside_period_message
+
+# El syllabus es un PDF de hasta 10 MB.
+PDF_MAX_SIZE = 10 * 1024 * 1024
+NOT_A_PDF = 'El archivo debe ser un PDF.'
+PDF_TOO_LARGE = 'El archivo no puede pesar más de 10 MB.'
 
 
 class SectionSerializer(serializers.ModelSerializer):
@@ -166,3 +172,117 @@ class StructureContentSerializer(serializers.Serializer):
         units = data.get('units') if isinstance(data, dict) else None
         self.context['unit_count'] = len(units) if isinstance(units, list) else None
         return super().to_internal_value(data)
+
+
+class CourseSerializer(serializers.ModelSerializer):
+    """Curso de un syllabus. Si está desactivado, su syllabus se puede consultar, pero no cambiar."""
+
+    class Meta:
+        model = Course
+        fields = ['id', 'code', 'name', 'is_active']
+
+
+class CurrentSyllabusSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourseSyllabus
+        fields = ['id', 'reviewed_at']
+
+
+class OpenSyllabusSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourseSyllabus
+        fields = ['id', 'status']
+
+
+class MyCourseSerializer(CourseSerializer):
+    """
+    Curso del profesor, con la versión vigente y la propuesta abierta de su syllabus, o
+    `null` si no hay.
+
+    Necesita las propuestas precargadas en `current_syllabi` y `open_syllabi`, como hace
+    la vista `my_courses`, para no consultar una vez por curso.
+    """
+
+    current_syllabus = serializers.SerializerMethodField()
+    open_syllabus = serializers.SerializerMethodField()
+
+    class Meta(CourseSerializer.Meta):
+        fields = [*CourseSerializer.Meta.fields, 'current_syllabus', 'open_syllabus']
+
+    def get_current_syllabus(self, course):
+        current = next(iter(course.current_syllabi), None)
+        return current and CurrentSyllabusSummarySerializer(current).data
+
+    def get_open_syllabus(self, course):
+        proposal = next(iter(course.open_syllabi), None)
+        return proposal and OpenSyllabusSummarySerializer(proposal).data
+
+
+class SyllabusSerializer(serializers.ModelSerializer):
+    """
+    Propuesta de syllabus, con el formato del contrato de E3. Un motivo de rechazo
+    vacío, y quien todavía no la envía o no la revisa, salen como null.
+    """
+
+    course = CourseSerializer(read_only=True)
+    rejection_reason = serializers.SerializerMethodField()
+    file = serializers.SerializerMethodField()
+    submitted_by = serializers.SerializerMethodField()
+    reviewed_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CourseSyllabus
+        fields = [
+            'id',
+            'course',
+            'status',
+            'rejection_reason',
+            'file',
+            'change_reason',
+            'updated_at',
+            'submitted_at',
+            'submitted_by',
+            'reviewed_at',
+            'reviewed_by',
+        ]
+
+    def get_rejection_reason(self, syllabus):
+        return syllabus.rejection_reason or None
+
+    def get_file(self, syllabus):
+        # Solo los datos del PDF: el archivo mismo se descarga aparte, desde su url.
+        if not syllabus.pdf_size:
+            return None
+        return {
+            'name': syllabus.pdf_name,
+            'size': syllabus.pdf_size,
+            'url': reverse('syllabus-file', args=[syllabus.pk]),
+        }
+
+    def get_submitted_by(self, syllabus):
+        return syllabus.submitted_by and syllabus.submitted_by.email
+
+    def get_reviewed_by(self, syllabus):
+        return syllabus.reviewed_by and syllabus.reviewed_by.email
+
+
+class SyllabusContentSerializer(serializers.Serializer):
+    """
+    Lo que guarda el profesor (PUT, en multipart/form-data): el motivo del cambio y, si
+    viene, un PDF de hasta 10 MB en `file` que reemplaza al anterior. El motivo puede ir
+    vacío, pero tiene que venir.
+    """
+
+    change_reason = serializers.CharField(allow_blank=True)
+    file = serializers.FileField(required=False)
+
+    def validate_file(self, file):
+        if file.size > PDF_MAX_SIZE:
+            raise serializers.ValidationError(PDF_TOO_LARGE)
+        # Se revisa el contenido y no el nombre ni el tipo que manda el navegador: todo
+        # PDF empieza con %PDF-.
+        header = file.read(5)
+        file.seek(0)
+        if header != b'%PDF-':
+            raise serializers.ValidationError(NOT_A_PDF)
+        return file

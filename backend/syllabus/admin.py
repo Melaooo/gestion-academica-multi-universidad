@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ScheduleEntry, SectionStructure, StructureUnit
+from .models import CourseSyllabus, ScheduleEntry, SectionStructure, StructureUnit
 
 
 class StructureUnitInline(admin.TabularInline):
@@ -29,3 +29,13 @@ class SectionStructureAdmin(admin.ModelAdmin):
     search_fields = ['section__course__code', 'section__course__name']
     readonly_fields = ['created_at', 'updated_at']
     inlines = [StructureUnitInline, ScheduleEntryInline]
+
+
+@admin.register(CourseSyllabus)
+class CourseSyllabusAdmin(admin.ModelAdmin):
+    list_display = ['course', 'status', 'pdf_name', 'updated_at', 'submitted_by', 'reviewed_by']
+    list_filter = ['status']
+    list_select_related = ['course', 'submitted_by', 'reviewed_by']
+    search_fields = ['course__code', 'course__name']
+    # El PDF se sube por la API: aquí solo se ven su nombre y su tamaño.
+    readonly_fields = ['pdf_name', 'pdf_size', 'created_at', 'updated_at']
