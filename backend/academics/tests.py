@@ -18,7 +18,8 @@ from organization.models import Faculty, Program
 from user_management.models import UserProfile
 
 from .models import AcademicPeriod, Course, Section, TeachingStaffMember
-from .serializers import CODE_TAKEN, STAFF_MEMBER_EXISTS, TeachingStaffMemberSerializer
+from .serializers import CODE_TAKEN, PROFESSOR_NOT_IN_STAFF, STAFF_MEMBER_EXISTS, TeachingStaffMemberSerializer
+from .views import SECTION_INACTIVE
 
 PERIODS_URL = '/api/academics/periods/'
 # Los períodos de prueba son de la universidad de prueba de institutions.
@@ -1830,3 +1831,188 @@ class TeachingStaffApiTests(TestCase):
 
         self.assertEqual(self.client.get(STAFF_URL).status_code, 403)
         self.assertEqual(self.add(self.professor).status_code, 403)
+
+
+def section_professor_url(section):
+    return f'/api/academics/sections/{section.pk}/professor/'
+
+
+class SectionProfessorApiTests(TestCase):
+    """
+    Asignar profesor a una sección (E2-15): el Admin de Carrera asigna (o reemplaza) al
+    responsable de una sección de su carrera, solo entre los profesores de la planta docente.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.program = create_program(self.prueba, name='Ingeniería Civil')
+        self.other_program = create_program(self.prueba, name='Ingeniería Comercial')
+        self.period = create_period(self.prueba)
+        self.section = Section.objects.create(
+            course=create_course(self.prueba, program=self.program), academic_period=self.period, number=1
+        )
+        self.jefe = User.objects.create_user('jefe@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(user=self.jefe, role=Role.PROGRAM_ADMIN, program=self.program)
+        self.client.force_login(self.jefe)
+        self.ana = self.in_staff('ana', rut='11111111-1')
+
+    def registered(self, name, role=Role.PROFESSOR, rut='99999999-9', **fields):
+        # Un usuario como el que deja E1-25 (registrar usuario): con perfil y su rol.
+        user = User.objects.create_user(f'{name}@prueba.cl', PASSWORD, university=self.prueba, **fields)
+        RoleAssignment.objects.create(user=user, role=role)
+        UserProfile.objects.create(user=user, full_name=name.title(), nationality='Chilena', rut=rut, address='Calle 1')
+        return user
+
+    def in_staff(self, name, program=None, **fields):
+        professor = self.registered(name, **fields)
+        TeachingStaffMember.objects.create(program=program or self.program, professor=professor)
+        return professor
+
+    def assign(self, professor, section=None):
+        section = section or self.section
+        return self.client.put(section_professor_url(section), {'professor': professor.pk}, format='json')
+
+    def test_asigna_un_profesor_de_la_planta_a_la_seccion(self):
+        response = self.assign(self.ana)
+
+        self.assertEqual(response.status_code, 200)
+        self.section.refresh_from_db()
+        self.assertEqual(self.section.professor, self.ana)
+        self.assertEqual(response.json()['professor']['email'], 'ana@prueba.cl')
+
+    def test_reemplaza_al_profesor_ya_asignado(self):
+        beto = self.in_staff('beto', rut='22222222-2')
+        self.assign(self.ana)
+
+        response = self.assign(beto)
+
+        self.assertEqual(response.status_code, 200)
+        self.section.refresh_from_db()
+        self.assertEqual(self.section.professor, beto)
+
+    def test_no_asigna_a_un_profesor_que_no_esta_en_la_planta(self):
+        carla = self.registered('carla', rut='33333333-3')
+
+        response = self.assign(carla)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'professor': [PROFESSOR_NOT_IN_STAFF]})
+        self.section.refresh_from_db()
+        self.assertIsNone(self.section.professor)
+
+    def test_no_asigna_a_un_profesor_de_la_planta_de_otra_carrera(self):
+        dora = self.in_staff('dora', program=self.other_program, rut='44444444-4')
+
+        response = self.assign(dora)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('professor', response.json())
+        self.section.refresh_from_db()
+        self.assertIsNone(self.section.professor)
+
+    def test_no_asigna_a_un_exprofesor_que_sigue_en_la_planta(self):
+        RoleAssignment.objects.filter(user=self.ana, role=Role.PROFESSOR).delete()
+
+        response = self.assign(self.ana)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('professor', response.json())
+        self.section.refresh_from_db()
+        self.assertIsNone(self.section.professor)
+
+    def test_no_asigna_a_un_profesor_con_la_cuenta_desactivada(self):
+        self.ana.is_active = False
+        self.ana.save()
+
+        response = self.assign(self.ana)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('professor', response.json())
+
+    def test_no_asigna_un_usuario_que_no_existe_ni_sin_indicarlo(self):
+        missing = self.client.put(section_professor_url(self.section), {'professor': 999999}, format='json')
+        empty = self.client.put(section_professor_url(self.section), {}, format='json')
+
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(empty.status_code, 400)
+        self.assertIn('professor', missing.json())
+        self.assertIn('professor', empty.json())
+
+    def test_una_seccion_de_otra_carrera_no_existe_para_el_admin(self):
+        other_section = Section.objects.create(
+            course=create_course(self.prueba, code='ICO1000', program=self.other_program),
+            academic_period=self.period,
+            number=1,
+        )
+
+        response = self.assign(self.ana, other_section)
+
+        self.assertEqual(response.status_code, 404)
+        other_section.refresh_from_db()
+        self.assertIsNone(other_section.professor)
+
+    def test_una_seccion_que_no_existe_responde_404(self):
+        response = self.client.put('/api/academics/sections/999999/professor/', {'professor': self.ana.pk}, format='json')
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_no_asigna_si_la_seccion_esta_desactivada(self):
+        self.section.is_active = False
+        self.section.save()
+
+        response = self.assign(self.ana)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': SECTION_INACTIVE})
+        self.section.refresh_from_db()
+        self.assertIsNone(self.section.professor)
+
+    def test_asigna_aunque_el_curso_o_el_periodo_esten_desactivados(self):
+        # Las secciones que ya existían siguen editables (Section.clean): si el profesor se
+        # va a mitad de semestre, hay que poder poner otro.
+        for target in (self.section.course, self.period):
+            with self.subTest(target=type(target).__name__):
+                target.is_active = False
+                target.save()
+
+                response = self.assign(self.ana)
+
+                self.assertEqual(response.status_code, 200)
+                self.section.refresh_from_db()
+                self.assertEqual(self.section.professor, self.ana)
+
+                target.is_active = True
+                target.save()
+                self.section.professor = None
+                self.section.save()
+
+    def test_solo_el_admin_de_carrera_asigna_profesores(self):
+        superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        others = [add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN), self.ana, superadmin]
+
+        for user in others:
+            self.client.force_login(user)
+            self.assertEqual(self.assign(self.ana).status_code, 403, user.email)
+
+        self.section.refresh_from_db()
+        self.assertIsNone(self.section.professor)
+
+    def test_sin_sesion_no_se_asignan_profesores(self):
+        self.client.logout()
+
+        self.assertEqual(self.assign(self.ana).status_code, 403)
+
+    def test_con_la_carrera_desactivada_no_se_asignan_profesores(self):
+        self.program.is_active = False
+        self.program.save()
+
+        self.assertEqual(self.assign(self.ana).status_code, 403)
+
+    def test_solo_acepta_put(self):
+        url = section_professor_url(self.section)
+
+        self.assertEqual(self.client.post(url, {'professor': self.ana.pk}, format='json').status_code, 405)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.delete(url).status_code, 405)

@@ -13,11 +13,12 @@ from organization.permissions import IsProgramAdmin
 from organization.views import _get_or_404, _target_university
 from user_management.services import assignable_users
 
-from .models import AcademicPeriod, Course
+from .models import AcademicPeriod, Course, Section
 from .serializers import (
     AcademicPeriodSerializer,
     CourseSerializer,
     STAFF_MEMBER_EXISTS,
+    SectionProfessorSerializer,
     TeachingStaffMemberSerializer,
     professor_data,
 )
@@ -32,6 +33,8 @@ PERIOD_INACTIVE = 'El período académico está desactivado.'
 PERIOD_HAS_SECTIONS = 'No se puede cambiar el año ni el semestre de un período con secciones.'
 COURSE_NOT_FOUND = 'El curso no existe.'
 STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
+SECTION_NOT_FOUND = 'La sección no existe.'
+SECTION_INACTIVE = 'La sección está desactivada.'
 
 
 @api_view(['GET', 'POST'])
@@ -227,3 +230,24 @@ def my_program_staff_member(request, pk):
     member = _get_or_404(program.teaching_staff.all(), STAFF_MEMBER_NOT_FOUND, pk=pk)
     member.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['PUT'])
+@permission_classes([IsProgramAdmin])
+def section_professor(request, pk):
+    """Asigna (o reemplaza) el profesor responsable de una sección de la carrera (E2-15)."""
+    program = _own_program(request.user)
+    sections = Section.objects.filter(course__program=program)
+    section = _get_or_404(sections, SECTION_NOT_FOUND, pk=pk)
+
+    # Una sección desactivada no admite nuevas asignaciones (409). Si lo desactivado es su
+    # curso o su período, la sección sigue activa y se puede seguir editando (Section.clean).
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = SectionProfessorSerializer(data=request.data, context={'program': program})
+    serializer.is_valid(raise_exception=True)
+
+    section.professor = serializer.validated_data['professor']
+    section.save(update_fields=['professor'])
+    return Response({'id': section.pk, 'professor': professor_data(section.professor)})

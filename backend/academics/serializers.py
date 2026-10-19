@@ -8,6 +8,8 @@ from .models import AcademicPeriod, Course, TeachingStaffMember
 
 CODE_TAKEN = 'Ya existe un curso con esa sigla en esta carrera.'
 STAFF_MEMBER_EXISTS = 'Este profesor ya está en la planta docente de esta carrera.'
+NOT_AN_ACTIVE_PROFESSOR = 'Este usuario no es un profesor activo de la universidad.'
+PROFESSOR_NOT_IN_STAFF = 'Este profesor no pertenece a la planta docente de la carrera.'
 
 
 class AcademicPeriodSerializer(serializers.ModelSerializer):
@@ -140,7 +142,7 @@ class TeachingStaffMemberSerializer(serializers.ModelSerializer):
         program = self.context['program']
         university = program.faculty.university
         if not assignable_users(university, Role.PROFESSOR).filter(pk=user.pk).exists():
-            raise serializers.ValidationError('Este usuario no es un profesor activo de la universidad.')
+            raise serializers.ValidationError(NOT_AN_ACTIVE_PROFESSOR)
         if TeachingStaffMember.objects.filter(program=program, professor=user).exists():
             raise serializers.ValidationError(STAFF_MEMBER_EXISTS)
         return user
@@ -156,3 +158,26 @@ class TeachingStaffMemberSerializer(serializers.ModelSerializer):
 def professor_data(user):
     """El profesor como lo muestran la planta y los candidatos: id, correo y nombre."""
     return {'id': user.pk, 'email': user.email, 'full_name': user.profile.full_name}
+
+
+class SectionProfessorSerializer(serializers.Serializer):
+    """
+    Profesor responsable de una sección (E2-15).
+
+    Se recibe solo `professor` (el id de un usuario). La carrera viene del contexto
+    (`context={'program': ...}`), como en TeachingStaffMemberSerializer. No guarda
+    nada: la vista asigna el profesor a la sección.
+    """
+
+    professor = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
+
+    def validate_professor(self, user):
+        program = self.context['program']
+        # Debe estar en la planta docente de la carrera.
+        if not program.teaching_staff.filter(professor=user).exists():
+            raise serializers.ValidationError(PROFESSOR_NOT_IN_STAFF)
+        # Y seguir siendo un profesor activo: la planta puede conservar a un exprofesor.
+        university = program.faculty.university
+        if not assignable_users(university, Role.PROFESSOR).filter(pk=user.pk).exists():
+            raise serializers.ValidationError(NOT_AN_ACTIVE_PROFESSOR)
+        return user
