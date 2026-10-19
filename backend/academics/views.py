@@ -48,6 +48,7 @@ COURSE_INACTIVE = 'El curso está desactivado.'
 STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
 SECTION_NOT_FOUND = 'La sección no existe.'
 SECTION_INACTIVE = 'La sección está desactivada.'
+ENROLLMENT_NOT_FOUND = 'La inscripción no existe.'
 SECTION_WITHOUT_PROFESSOR = 'La sección no tiene profesor: asígnale uno en vez de traspasarla.'
 SAME_PROFESSOR = 'La sección ya está a cargo de este profesor.'
 NOT_AN_INTEGER = 'Debe ser un número entero.'
@@ -462,6 +463,49 @@ def my_sections(request):
         .annotate(student_count=Count('enrollments', filter=Q(enrollments__is_active=True)))
     )
     return Response([my_section_data(section) for section in sections])
+
+
+def _own_section(request, pk):
+    """La sección de la carrera del Admin de Carrera con ese id; si es de otra carrera o no existe, 404."""
+    program = _own_program(request.user)
+    sections = Section.objects.filter(course__program=program).select_related('academic_period__university')
+    return _get_or_404(sections, SECTION_NOT_FOUND, pk=pk)
+
+
+@api_view(['GET'])
+@permission_classes([IsProgramAdmin])
+def section_students_candidates(request, pk):
+    """Alumnos de la universidad que se pueden inscribir en la sección: los que aún no están inscritos (E2-16)."""
+    section = _own_section(request, pk)
+
+    # Los alumnos con una inscripción ACTIVA en esta sección. Uno desinscrito (is_active=False)
+    # sí puede volver a inscribirse, así que sigue siendo candidato.
+    enrolled = section.enrollments.filter(is_active=True).values('student')
+    # Se excluye con una subconsulta de ids y no con .exclude(enrollments__section=...,
+    # enrollments__is_active=True): dos condiciones sobre una relación múltiple en un mismo
+    # exclude no hablan de la misma inscripción.
+    candidates = assignable_users(section.academic_period.university, Role.STUDENT).exclude(pk__in=enrolled)
+    return Response([user_data(user) for user in candidates])
+
+
+@api_view(['DELETE'])
+@permission_classes([IsProgramAdmin])
+def section_student(request, pk, enrollment_pk):
+    """
+    Desinscribe a un alumno de la sección (E2-17): desactiva la inscripción, no borra la fila,
+    para conservar el historial. Volver a inscribirlo la reactiva (E2-16). Responde 204; una
+    inscripción que no es de esa sección, o que ya estaba desinscrita, responde 404, y una
+    sección desactivada, 409, como al inscribir.
+    """
+    section = _own_section(request, pk)
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    # Solo las inscripciones ACTIVAS de esta sección: una ya desinscrita no existe.
+    enrollment = _get_or_404(section.enrollments.filter(is_active=True), ENROLLMENT_NOT_FOUND, pk=enrollment_pk)
+    enrollment.is_active = False
+    enrollment.save(update_fields=['is_active'])
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(['GET'])

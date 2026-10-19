@@ -3206,3 +3206,268 @@ class ListSectionsTests(CourseApiTestCase):
             self.client.get(SECTIONS_URL)
 
         self.assertEqual(len(seven_sections), len(two_sections))
+
+
+def section_candidates_url(section):
+    return f'/api/academics/sections/{section.pk}/students/candidates/'
+
+
+def section_student_url(section, enrollment):
+    return f'/api/academics/sections/{section.pk}/students/{enrollment.pk}/'
+
+
+class EnrollmentApiTestCase(TestCase):
+    """Preparación común de los candidatos (E2-16) y la desinscripción (E2-17) de una sección."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.program = create_program(self.prueba, name='Ingeniería Civil')
+        self.other_program = create_program(self.prueba, name='Ingeniería Comercial')
+        self.period = create_period(self.prueba)
+        self.section = Section.objects.create(
+            course=create_course(self.prueba, program=self.program),
+            academic_period=self.period,
+            number=1,
+            capacity=45,
+        )
+        self.jefe = User.objects.create_user('jefe@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(user=self.jefe, role=Role.PROGRAM_ADMIN, program=self.program)
+        self.client.force_login(self.jefe)
+        self.beto = self.registered('beto', rut='11111111-1')
+
+    def registered(self, name, role=Role.STUDENT, rut='99999999-9', university=None, **fields):
+        # Un usuario como el que deja E1-25 (registrar usuario): con perfil y su rol.
+        university = university or self.prueba
+        user = User.objects.create_user(f'{name}@{university.domain}', PASSWORD, university=university, **fields)
+        RoleAssignment.objects.create(user=user, role=role)
+        UserProfile.objects.create(user=user, full_name=name.title(), nationality='Chilena', rut=rut, address='Calle 1')
+        return user
+
+    def other_program_section(self):
+        return Section.objects.create(
+            course=create_course(self.prueba, code='ICO1000', program=self.other_program),
+            academic_period=self.period,
+            number=1,
+            capacity=45,
+        )
+
+    def forbidden_users(self):
+        superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        return [add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN), self.beto, superadmin]
+
+
+class SectionStudentsCandidatesApiTests(EnrollmentApiTestCase):
+    """Candidatos a inscribir en una sección (E2-16): alumnos de la universidad que aún no están inscritos."""
+
+    def candidates(self, section=None):
+        return self.client.get(section_candidates_url(section or self.section))
+
+    def emails(self, section=None):
+        return [item['email'] for item in self.candidates(section).json()]
+
+    def test_ofrece_a_los_alumnos_de_la_universidad_con_su_nombre_y_correo(self):
+        response = self.candidates()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{'id': self.beto.pk, 'email': 'beto@prueba.cl', 'full_name': 'Beto'}])
+
+    def test_no_ofrece_a_los_ya_inscritos(self):
+        Enrollment.objects.create(section=self.section, student=self.beto)
+        carla = self.registered('carla', rut='22222222-2')
+
+        self.assertEqual(self.emails(), [carla.email])
+
+    def test_si_ofrece_a_un_alumno_desinscrito(self):
+        Enrollment.objects.create(section=self.section, student=self.beto, is_active=False)
+
+        self.assertEqual(self.emails(), ['beto@prueba.cl'])
+
+    def test_un_alumno_inscrito_en_otra_seccion_sigue_disponible_aqui(self):
+        other = Section.objects.create(
+            course=self.section.course, academic_period=self.period, number=2, capacity=45
+        )
+        Enrollment.objects.create(section=other, student=self.beto)
+
+        self.assertEqual(self.emails(), ['beto@prueba.cl'])
+
+    def test_no_ofrece_a_quienes_no_son_alumnos_de_la_universidad(self):
+        self.registered('ana', role=Role.PROFESSOR, rut='33333333-3')
+        self.registered('eva', rut='44444444-4', university=self.otra)
+        self.registered('fito', rut='55555555-5', is_active=False)
+        sin_perfil = User.objects.create_user('gabo@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(user=sin_perfil, role=Role.STUDENT)
+
+        self.assertEqual(self.emails(), ['beto@prueba.cl'])
+
+    def test_una_seccion_de_otra_carrera_o_inexistente_responde_404(self):
+        self.assertEqual(self.candidates(self.other_program_section()).status_code, 404)
+        self.assertEqual(self.client.get('/api/academics/sections/999999/students/candidates/').status_code, 404)
+
+    def test_solo_el_admin_de_carrera_ve_los_candidatos(self):
+        for user in self.forbidden_users():
+            self.client.force_login(user)
+            self.assertEqual(self.candidates().status_code, 403, user.email)
+
+        self.client.logout()
+        self.assertEqual(self.candidates().status_code, 403)
+
+    def test_con_la_carrera_desactivada_no_se_ven_los_candidatos(self):
+        self.program.is_active = False
+        self.program.save()
+
+        self.assertEqual(self.candidates().status_code, 403)
+
+    def test_solo_acepta_get(self):
+        url = section_candidates_url(self.section)
+
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 405)
+        self.assertEqual(self.client.delete(url).status_code, 405)
+
+
+class SectionStudentUnenrollApiTests(EnrollmentApiTestCase):
+    """Desinscribir a un alumno de una sección (E2-17): se desactiva la inscripción, no se borra."""
+
+    def setUp(self):
+        super().setUp()
+        self.enrollment = Enrollment.objects.create(section=self.section, student=self.beto)
+
+    def unenroll(self, section=None, enrollment=None):
+        return self.client.delete(section_student_url(section or self.section, enrollment or self.enrollment))
+
+    def listed(self):
+        return [item['student']['email'] for item in self.client.get(section_students_url(self.section)).json()]
+
+    def test_desinscribe_al_alumno_con_204(self):
+        response = self.unenroll()
+
+        self.assertEqual(response.status_code, 204)
+        self.enrollment.refresh_from_db()
+        self.assertFalse(self.enrollment.is_active)
+
+    def test_conserva_la_fila_para_el_historial(self):
+        self.unenroll()
+
+        self.assertEqual(Enrollment.objects.filter(section=self.section, student=self.beto).count(), 1)
+
+    def test_el_alumno_desinscrito_sale_de_la_lista_de_la_seccion(self):
+        self.assertEqual(self.listed(), ['beto@prueba.cl'])
+
+        self.unenroll()
+
+        self.assertEqual(self.listed(), [])
+
+    def test_el_alumno_desinscrito_vuelve_a_ser_candidato(self):
+        self.unenroll()
+
+        candidates = self.client.get(section_candidates_url(self.section)).json()
+
+        self.assertEqual([item['email'] for item in candidates], ['beto@prueba.cl'])
+
+    def test_se_puede_inscribir_de_nuevo_y_se_reactiva_la_misma_fila(self):
+        self.unenroll()
+
+        response = self.client.post(section_students_url(self.section), {'student': self.beto.pk}, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.enrollment.refresh_from_db()
+        self.assertTrue(self.enrollment.is_active)
+        self.assertEqual(Enrollment.objects.count(), 1)
+
+    def test_no_toca_las_inscripciones_de_otros_alumnos_ni_de_otras_secciones(self):
+        carla = self.registered('carla', rut='22222222-2')
+        other_enrollment = Enrollment.objects.create(section=self.section, student=carla)
+        other_section = Section.objects.create(
+            course=self.section.course, academic_period=self.period, number=2, capacity=45
+        )
+        elsewhere = Enrollment.objects.create(section=other_section, student=self.beto)
+
+        self.unenroll()
+
+        other_enrollment.refresh_from_db()
+        elsewhere.refresh_from_db()
+        self.assertTrue(other_enrollment.is_active)
+        self.assertTrue(elsewhere.is_active)
+
+    def test_una_inscripcion_ya_desinscrita_responde_404(self):
+        self.unenroll()
+
+        self.assertEqual(self.unenroll().status_code, 404)
+
+    def test_una_inscripcion_de_otra_seccion_no_existe_en_esta(self):
+        other_section = Section.objects.create(
+            course=self.section.course, academic_period=self.period, number=2, capacity=45
+        )
+        elsewhere = Enrollment.objects.create(section=other_section, student=self.beto)
+
+        response = self.unenroll(self.section, elsewhere)
+
+        self.assertEqual(response.status_code, 404)
+        elsewhere.refresh_from_db()
+        self.assertTrue(elsewhere.is_active)
+
+    def test_una_inscripcion_que_no_existe_responde_404(self):
+        response = self.client.delete(f'/api/academics/sections/{self.section.pk}/students/999999/')
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_una_seccion_de_otra_carrera_no_existe_para_el_admin(self):
+        other_section = self.other_program_section()
+        elsewhere = Enrollment.objects.create(section=other_section, student=self.beto)
+
+        response = self.unenroll(other_section, elsewhere)
+
+        self.assertEqual(response.status_code, 404)
+        elsewhere.refresh_from_db()
+        self.assertTrue(elsewhere.is_active)
+
+    def test_en_una_seccion_desactivada_responde_409(self):
+        self.section.is_active = False
+        self.section.save()
+
+        response = self.unenroll()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': SECTION_INACTIVE})
+        self.enrollment.refresh_from_db()
+        self.assertTrue(self.enrollment.is_active)
+
+    def test_desinscribe_aunque_el_curso_o_el_periodo_esten_desactivados(self):
+        # Las secciones que ya existían siguen operando (Section.clean), como al inscribir.
+        for target in (self.section.course, self.period):
+            with self.subTest(target=type(target).__name__):
+                target.is_active = False
+                target.save()
+                self.enrollment.is_active = True
+                self.enrollment.save()
+
+                response = self.unenroll()
+
+                self.assertEqual(response.status_code, 204)
+                target.is_active = True
+                target.save()
+
+    def test_solo_el_admin_de_carrera_desinscribe(self):
+        for user in self.forbidden_users():
+            self.client.force_login(user)
+            self.assertEqual(self.unenroll().status_code, 403, user.email)
+
+        self.client.logout()
+        self.assertEqual(self.unenroll().status_code, 403)
+        self.enrollment.refresh_from_db()
+        self.assertTrue(self.enrollment.is_active)
+
+    def test_con_la_carrera_desactivada_no_se_desinscribe(self):
+        self.program.is_active = False
+        self.program.save()
+
+        self.assertEqual(self.unenroll().status_code, 403)
+
+    def test_solo_acepta_delete(self):
+        url = section_student_url(self.section, self.enrollment)
+
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.put(url, {}, format='json').status_code, 405)
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 405)

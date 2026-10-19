@@ -111,8 +111,8 @@ describe("SectionsPage (E2-12)", () => {
     expect(apiFetch).toHaveBeenCalledWith(SECTIONS_URL);
     expect(apiFetch).toHaveBeenCalledWith(PERIODS_URL);
     const cells = within(row("ICC4204")).getAllByRole("cell").map((cell) => cell.textContent);
-    // La última celda es la columna Acciones del Admin de Carrera (E2-15).
-    expect(cells).toEqual(["ICC4204", "Ingeniería de Software", "1", "Sin asignar", "40", "Activa", "Asignar"]);
+    // La última celda es la columna Acciones del Admin de Carrera (E2-15 y E2-16).
+    expect(cells).toEqual(["ICC4204", "Ingeniería de Software", "1", "Sin asignar", "40", "Activa", "AsignarAlumnos"]);
   });
 
   it("la sigla enlaza al detalle del curso", async () => {
@@ -506,6 +506,25 @@ describe("SectionsPage · asignar profesor (E2-15)", () => {
     expect(await within(row("ICC4204")).findByText("Beto Soto")).toBeTruthy();
     expect(within(row("ICC4204")).queryByText("Ana Rojas")).toBeNull();
     expect(within(stat("SIN PROFESOR")).getByText("0")).toBeTruthy();
+  });
+
+  it("cada sección enlaza a sus alumnos, también las desactivadas", async () => {
+    mockApi([section({ id: 1 }), section({ id: 2, number: 2, is_active: false })], undefined, STAFF);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Desactivadas" });
+    expect(within(row("ICC4204", 1)).getByRole("link", { name: "Alumnos" }).getAttribute("href")).toBe("/secciones/1/alumnos");
+    expect(within(row("ICC4204", 2)).getByRole("link", { name: "Alumnos" }).getAttribute("href")).toBe("/secciones/2/alumnos");
+  });
+
+  it("al SuperAdmin no le muestra el enlace a los alumnos", async () => {
+    mockApi([section()], undefined, STAFF);
+
+    renderPage(["superadmin"]);
+
+    await screen.findByRole("table");
+    expect(screen.queryByRole("link", { name: "Alumnos" })).toBeNull();
   });
 
   it("avisa si no se pudo cargar la planta docente", async () => {

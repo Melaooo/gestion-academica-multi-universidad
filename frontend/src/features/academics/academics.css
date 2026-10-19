@@ -199,3 +199,10 @@
 .academics-inline-form .org-actions {
   margin-top: 8px;
 }
+
+/* Acciones de una sección en la lista: asignar profesor y ver sus alumnos (E2-15, E2-16). */
+.academics-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}

@@ -9,6 +9,7 @@ import MySupportSectionsPage from "./MySupportSectionsPage";
 import NewCoursePage from "./NewCoursePage";
 import NewPeriodPage from "./NewPeriodPage";
 import PeriodsPage from "./PeriodsPage";
+import SectionEnrollmentsPage from "./SectionEnrollmentsPage";
 import SectionStudentsPage from "./SectionStudentsPage";
 import SectionSupportPage from "./SectionSupportPage";
 import SectionsPage from "./SectionsPage";
@@ -43,6 +44,11 @@ export const academicsRoutes = [
           { path: "cursos/:id/editar", element: <EditCoursePage /> },
           { path: "secciones", element: <SectionsPage /> },
         ],
+      },
+      {
+        // Las inscripciones son de cada Admin de Carrera: el SuperAdmin no tiene carrera propia.
+        element: <OrgGuard roles={["program_admin"]} allowSuperadmin={false} />,
+        children: [{ path: "secciones/:id/alumnos", element: <SectionEnrollmentsPage /> }],
       },
     ],
   },

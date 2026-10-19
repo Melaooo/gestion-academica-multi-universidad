@@ -202,8 +202,10 @@ export default function SectionsPage() {
 // Una tabla de secciones; las filas de las desactivadas van atenuadas. Cada sección es un
 // único <tr>, para poder agregarle columnas al final sin reestructurar la tabla.
 // El Admin de Carrera tiene al final la columna Acciones, con el botón "Asignar" o "Cambiar"
-// profesor (E2-15); el SuperAdmin no la ve, porque la planta docente es de cada Admin de Carrera.
-// TODO (E2-16): mostrar los inscritos junto a los cupos cuando se puedan inscribir alumnos.
+// profesor (E2-15) y el enlace a los alumnos de la sección (E2-16 y E2-17); el SuperAdmin no la ve,
+// porque la planta docente y las inscripciones son de cada Admin de Carrera.
+// TODO: mostrar los inscritos junto a los cupos. Hoy los cupos no limitan la inscripción (E2-16),
+// así que la lista no los cuenta; cuando se decida limitarlos, la API debería traer ese dato.
 function SectionsTable({ sections, isSuperadmin, showPeriod, staff, onAssigned }) {
   return (
     <table className="org-table">
@@ -254,11 +256,16 @@ function SectionsTable({ sections, isSuperadmin, showPeriod, staff, onAssigned }
             </td>
             {!isSuperadmin && (
               <td>
-                <SectionProfessorCell
-                  section={section}
-                  staff={staff}
-                  onAssigned={(professor) => onAssigned(section.id, professor)}
-                />
+                <div className="academics-actions">
+                  <SectionProfessorCell
+                    section={section}
+                    staff={staff}
+                    onAssigned={(professor) => onAssigned(section.id, professor)}
+                  />
+                  <Link className="org-btn-small" to={`/secciones/${section.id}/alumnos`}>
+                    Alumnos
+                  </Link>
+                </div>
               </td>
             )}
           </tr>
