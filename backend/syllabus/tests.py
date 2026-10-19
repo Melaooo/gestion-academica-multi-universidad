@@ -71,6 +71,14 @@ def add_user(university, name, role):
     return user
 
 
+def add_program_admin(program, name='admin.carrera'):
+    # El rol Admin de Carrera siempre va con su carrera: sin ella, la base de datos no lo acepta.
+    university = program.faculty.university
+    user = User.objects.create_user(f'{name}@{university.domain}', university=university)
+    RoleAssignment.objects.create(user=user, role=Role.PROGRAM_ADMIN, program=program)
+    return user
+
+
 def create_section(university, number=1, professor=None):
     """Sección de ICC4204 en el segundo semestre de 2026, que va del 3 de agosto al 11 de diciembre."""
     period, _ = AcademicPeriod.objects.get_or_create(
@@ -1397,6 +1405,412 @@ class CurrentStructureApiTests(SyllabusApiTestCase):
         self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
 
         self.assertEqual(self.client.get(current_structure_url(self.section)).status_code, 403)
+
+
+class StructureReviewApiTestCase(SyllabusApiTestCase):
+    """Base de las pruebas de revisión: el Admin de Carrera de la carrera del curso tiene la sesión iniciada."""
+
+    LIST_URL = '/api/syllabus/structures/'
+
+    def setUp(self):
+        super().setUp()
+        self.program = self.section.course.program
+        self.program_admin = add_program_admin(self.program)
+        self.client.force_login(self.program_admin)
+
+    def other_program_section(self):
+        # Una sección de un curso de otra carrera, en la misma facultad y universidad.
+        program = Program.objects.create(faculty=self.program.faculty, name='Ingeniería Civil Industrial')
+        course = Course.objects.create(program=program, code='ICN1001', name='Introducción a la Economía')
+        return Section.objects.create(
+            course=course, academic_period=self.section.academic_period, number=1, capacity=45
+        )
+
+    def set_active(self, instance, is_active):
+        # Para desactivar la carrera, la facultad o la universidad del curso, y volver a activarla.
+        instance.is_active = is_active
+        instance.save(update_fields=['is_active'])
+
+    def login_superadmin(self):
+        superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        self.client.force_login(superadmin)
+
+
+class StructureListApiTests(StructureReviewApiTestCase):
+    """GET structures/: las propuestas de la carrera del Admin de Carrera, sin los borradores."""
+
+    def test_lista_las_propuestas_en_revision_con_el_formato_del_contrato(self):
+        structure = create_structure(
+            self.section,
+            ProposalStatus.IN_REVIEW,
+            submitted_by=self.professor,
+            submitted_at=datetime(2026, 10, 16, 14, 20, tzinfo=UTC),
+        )
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{
+            'id': structure.pk,
+            'section': {
+                'id': self.section.pk,
+                'number': 1,
+                'is_active': True,
+                'course': {
+                    'id': self.section.course_id,
+                    'code': 'ICC4204',
+                    'name': 'Introducción a la Ingeniería de Software',
+                },
+                'period': {
+                    'id': self.section.academic_period_id,
+                    'code': '2026-20',
+                    'start_date': '2026-08-03',
+                    'end_date': '2026-12-11',
+                },
+            },
+            'status': 'in_review',
+            # Las fechas con hora salen en la zona horaria de Chile.
+            'submitted_at': '2026-10-16T11:20:00-03:00',
+            'submitted_by': 'profesor@prueba.cl',
+        }])
+
+    def test_ordena_de_la_mas_antigua_a_la_mas_nueva(self):
+        newest = create_structure(self.section, ProposalStatus.IN_REVIEW, submitted_at=datetime(2026, 10, 17, tzinfo=UTC))
+        second_section = create_section(self.prueba, number=2)
+        oldest = create_structure(second_section, ProposalStatus.IN_REVIEW, submitted_at=datetime(2026, 10, 15, tzinfo=UTC))
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual([item['id'] for item in response.json()], [oldest.pk, newest.pk])
+
+    def test_sin_filtro_muestra_todas_menos_los_borradores(self):
+        create_structure(self.section)
+        in_review = create_structure(create_section(self.prueba, number=2), ProposalStatus.IN_REVIEW)
+        approved = create_structure(create_section(self.prueba, number=3), ProposalStatus.APPROVED)
+
+        response = self.client.get(self.LIST_URL)
+
+        self.assertCountEqual([item['id'] for item in response.json()], [in_review.pk, approved.pk])
+
+    def test_filtra_por_estado(self):
+        create_structure(self.section, ProposalStatus.IN_REVIEW)
+        approved = create_structure(self.section, ProposalStatus.APPROVED)
+
+        response = self.client.get(self.LIST_URL, {'status': 'approved'})
+
+        self.assertEqual([item['id'] for item in response.json()], [approved.pk])
+
+    def test_rechaza_un_estado_que_no_se_puede_filtrar(self):
+        for value in ['draft', 'cualquiera', '']:
+            with self.subTest(status=value):
+                response = self.client.get(self.LIST_URL, {'status': value})
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {
+                    'status': ['Solo se puede filtrar por in_review, approved, rejected o superseded.'],
+                })
+
+    def test_no_muestra_las_propuestas_de_otra_carrera(self):
+        create_structure(self.other_program_section(), ProposalStatus.IN_REVIEW)
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual(response.json(), [])
+
+    def test_un_admin_de_carrera_de_otra_universidad_no_ve_las_de_esta(self):
+        create_structure(self.section, ProposalStatus.IN_REVIEW)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(add_program_admin(create_section(otra).course.program))
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    def test_el_superadmin_ve_las_de_todas_las_carreras(self):
+        mine = create_structure(self.section, ProposalStatus.IN_REVIEW)
+        other = create_structure(self.other_program_section(), ProposalStatus.IN_REVIEW)
+        superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        self.client.force_login(superadmin)
+
+        response = self.client.get(self.LIST_URL, {'status': 'in_review'})
+
+        self.assertCountEqual([item['id'] for item in response.json()], [mine.pk, other.pk])
+
+    def test_rechaza_al_profesor_y_al_alumno(self):
+        for user in [self.professor, add_user(self.prueba, 'alumno', Role.STUDENT)]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.client.get(self.LIST_URL).status_code, 403)
+
+    def test_la_cantidad_de_consultas_no_crece_con_las_propuestas(self):
+        create_structure(self.section, ProposalStatus.IN_REVIEW, submitted_by=self.professor)
+        with CaptureQueriesContext(connection) as with_one:
+            self.client.get(self.LIST_URL)
+        for number in [2, 3]:
+            section = create_section(self.prueba, number=number)
+            create_structure(section, ProposalStatus.IN_REVIEW, submitted_by=self.professor)
+
+        with CaptureQueriesContext(connection) as with_three:
+            response = self.client.get(self.LIST_URL)
+
+        self.assertEqual(len(response.json()), 3)
+        self.assertEqual(len(with_three), len(with_one))
+
+
+class StructureReviewDetailApiTests(StructureReviewApiTestCase):
+    """GET structures/<id>/ para el Admin de Carrera: el mismo detalle que el profesor, sin los borradores."""
+
+    def test_ve_el_detalle_de_una_propuesta_de_su_carrera(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW, submitted_by=self.professor)
+        unit = StructureUnit.objects.create(structure=structure, order=1, title='Requisitos')
+        ScheduleEntry.objects.create(structure=structure, date=date(2026, 8, 12), activity='Clase', unit=unit)
+
+        response = self.client.get(structure_url(structure))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'in_review')
+        self.assertEqual(data['submitted_by'], 'profesor@prueba.cl')
+        self.assertEqual(data['units'], [{'order': 1, 'title': 'Requisitos', 'description': ''}])
+        self.assertEqual(data['schedule'], [{'date': '2026-08-12', 'activity': 'Clase', 'unit': 1}])
+
+    def test_ve_las_propuestas_en_revision_aprobadas_rechazadas_y_reemplazadas(self):
+        for proposal_status in [
+            ProposalStatus.IN_REVIEW, ProposalStatus.APPROVED, ProposalStatus.REJECTED, ProposalStatus.SUPERSEDED,
+        ]:
+            with self.subTest(status=proposal_status):
+                structure = create_structure(self.section, proposal_status)
+
+                self.assertEqual(self.client.get(structure_url(structure)).status_code, 200)
+
+                structure.delete()
+
+    def test_no_ve_los_borradores(self):
+        structure = create_structure(self.section)
+
+        response = self.client.get(structure_url(structure))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La propuesta no existe.'})
+
+    def test_responde_404_si_la_propuesta_es_de_otra_carrera(self):
+        structure = create_structure(self.other_program_section(), ProposalStatus.IN_REVIEW)
+
+        self.assertEqual(self.client.get(structure_url(structure)).status_code, 404)
+
+    def test_no_puede_guardar_la_propuesta(self):
+        structure = create_structure(self.section, ProposalStatus.REJECTED)
+
+        response = self.client.put(
+            structure_url(structure), {'units': [{'title': 'Requisitos'}], 'schedule': []}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(structure.units.exists())
+
+    def test_un_profesor_no_ve_las_propuestas_en_revision_de_otras_secciones(self):
+        # Ver lo de la carrera es del Admin de Carrera: el profesor sigue viendo solo lo de sus secciones.
+        other_professor = add_user(self.prueba, 'otro.profesor', Role.PROFESSOR)
+        other_section = create_section(self.prueba, number=2, professor=other_professor)
+        structure = create_structure(other_section, ProposalStatus.IN_REVIEW)
+        self.client.force_login(self.professor)
+
+        self.assertEqual(self.client.get(structure_url(structure)).status_code, 404)
+
+
+class ApproveStructureApiTests(StructureReviewApiTestCase):
+    """POST structures/<id>/approve/: la propuesta en revisión pasa a ser la versión vigente de su sección."""
+
+    def test_aprueba_una_propuesta_en_revision(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        response = self.client.post(structure_url(structure, 'approve/'))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'approved')
+        self.assertEqual(data['reviewed_by'], 'admin.carrera@prueba.cl')
+        self.assertIsNotNone(data['reviewed_at'])
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.APPROVED)
+
+    def test_la_version_vigente_anterior_pasa_a_reemplazada(self):
+        previous = create_structure(self.section, ProposalStatus.APPROVED)
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        self.client.post(structure_url(structure, 'approve/'))
+        previous.refresh_from_db()
+
+        self.assertEqual(previous.status, ProposalStatus.SUPERSEDED)
+
+    def test_el_profesor_ve_la_version_aprobada_como_vigente(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.client.post(structure_url(structure, 'approve/'))
+        self.client.force_login(self.professor)
+
+        response = self.client.get(current_structure_url(self.section))
+
+        self.assertEqual(response.json()['id'], structure.pk)
+
+    def test_responde_409_si_ya_no_esta_en_revision(self):
+        structure = create_structure(self.section, ProposalStatus.REJECTED)
+
+        response = self.client.post(structure_url(structure, 'approve/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede aprobar o rechazar una propuesta en revisión.'})
+
+    def test_responde_404_a_un_borrador_y_a_una_propuesta_de_otra_carrera(self):
+        draft = create_structure(self.section)
+        other = create_structure(self.other_program_section(), ProposalStatus.IN_REVIEW)
+
+        for structure in [draft, other]:
+            with self.subTest(structure=structure.pk):
+                self.assertEqual(self.client.post(structure_url(structure, 'approve/')).status_code, 404)
+
+        other.refresh_from_db()
+        self.assertEqual(other.status, ProposalStatus.IN_REVIEW)
+
+    def test_el_superadmin_tambien_puede_aprobar(self):
+        structure = create_structure(self.other_program_section(), ProposalStatus.IN_REVIEW)
+        superadmin = User.objects.create_user('superadmin@example.com')
+        RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
+        self.client.force_login(superadmin)
+
+        self.assertEqual(self.client.post(structure_url(structure, 'approve/')).status_code, 200)
+
+    def test_rechaza_al_profesor(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.client.force_login(self.professor)
+
+        response = self.client.post(structure_url(structure, 'approve/'))
+
+        self.assertEqual(response.status_code, 403)
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
+
+    def test_responde_409_si_la_carrera_o_la_facultad_estan_desactivadas(self):
+        for target, message in [
+            (self.program, 'La carrera está desactivada.'),
+            (self.program.faculty, 'La facultad está desactivada.'),
+        ]:
+            with self.subTest(message=message):
+                structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+                self.set_active(target, False)
+
+                response = self.client.post(structure_url(structure, 'approve/'))
+
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {'detail': message})
+                structure.refresh_from_db()
+                self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
+                self.set_active(target, True)
+                structure.delete()
+
+    def test_el_superadmin_no_aprueba_en_una_universidad_desactivada(self):
+        # El resto de las cuentas de una universidad desactivada ni siquiera inicia sesión.
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.login_superadmin()
+        self.set_active(self.prueba, False)
+
+        response = self.client.post(structure_url(structure, 'approve/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+
+
+class RejectStructureApiTests(StructureReviewApiTestCase):
+    """POST structures/<id>/reject/: la propuesta en revisión vuelve al profesor con un motivo."""
+
+    def post_reject(self, structure, body):
+        return self.client.post(structure_url(structure, 'reject/'), body, format='json')
+
+    def test_rechaza_una_propuesta_en_revision_con_su_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        response = self.post_reject(structure, {'reason': REJECTION_REASON})
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'rejected')
+        self.assertEqual(data['rejection_reason'], REJECTION_REASON)
+        self.assertEqual(data['reviewed_by'], 'admin.carrera@prueba.cl')
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.REJECTED)
+
+    def test_exige_el_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+
+        for body in [{}, {'reason': ''}, {'reason': '   '}, {'reason': None}, {'reason': 5}]:
+            with self.subTest(body=body):
+                response = self.post_reject(structure, body)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {'reason': ['El motivo de rechazo es obligatorio.']})
+
+        structure.refresh_from_db()
+        self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
+
+    def test_responde_409_si_ya_no_esta_en_revision_aunque_falte_el_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.APPROVED)
+
+        response = self.post_reject(structure, {})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Solo se puede aprobar o rechazar una propuesta en revisión.'})
+
+    def test_el_profesor_ve_el_rechazo_y_su_motivo(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.post_reject(structure, {'reason': REJECTION_REASON})
+        self.client.force_login(self.professor)
+
+        data = self.client.get(structure_url(structure)).json()
+
+        self.assertEqual(data['status'], 'rejected')
+        self.assertEqual(data['rejection_reason'], REJECTION_REASON)
+
+    def test_responde_404_si_es_de_otra_carrera(self):
+        structure = create_structure(self.other_program_section(), ProposalStatus.IN_REVIEW)
+
+        self.assertEqual(self.post_reject(structure, {'reason': REJECTION_REASON}).status_code, 404)
+
+    def test_rechaza_al_profesor(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.client.force_login(self.professor)
+
+        self.assertEqual(self.post_reject(structure, {'reason': REJECTION_REASON}).status_code, 403)
+
+    def test_responde_409_si_la_carrera_o_la_facultad_estan_desactivadas_aunque_falte_el_motivo(self):
+        for target, message in [
+            (self.program, 'La carrera está desactivada.'),
+            (self.program.faculty, 'La facultad está desactivada.'),
+        ]:
+            with self.subTest(message=message):
+                structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+                self.set_active(target, False)
+
+                response = self.post_reject(structure, {})
+
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {'detail': message})
+                structure.refresh_from_db()
+                self.assertEqual(structure.status, ProposalStatus.IN_REVIEW)
+                self.set_active(target, True)
+                structure.delete()
+
+    def test_el_superadmin_no_rechaza_en_una_universidad_desactivada(self):
+        structure = create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.login_superadmin()
+        self.set_active(self.prueba, False)
+
+        response = self.post_reject(structure, {'reason': REJECTION_REASON})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
 
 
 class ReplaceContentServiceTests(SyllabusTestCase):

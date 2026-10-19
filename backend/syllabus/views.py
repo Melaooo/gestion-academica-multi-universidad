@@ -1,11 +1,12 @@
 import io
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Prefetch
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import F, Prefetch, Q
 from django.http import FileResponse
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from academics.models import Course, Section
@@ -17,16 +18,20 @@ from .models import OPEN_STATUSES, CourseSyllabus, ProposalStatus, ScheduleEntry
 from .serializers import (
     MyCourseSerializer,
     MySectionSerializer,
+    ReviewStructureSerializer,
     StructureContentSerializer,
     StructureSerializer,
     SyllabusContentSerializer,
     SyllabusSerializer,
 )
 from .services import (
+    NOT_IN_REVIEW,
     ProposalConflict,
+    approve,
     check_editable,
     open_structure,
     open_syllabus,
+    reject,
     replace_content,
     save_syllabus,
     submit,
@@ -35,6 +40,7 @@ from .services import (
 SECTION_NOT_FOUND = 'La sección no existe.'
 STRUCTURE_NOT_FOUND = 'La propuesta no existe.'
 NO_CURRENT_STRUCTURE = 'La sección todavía no tiene una estructura aprobada.'
+INVALID_STATUS_FILTER = 'Solo se puede filtrar por in_review, approved, rejected o superseded.'
 COURSE_NOT_FOUND = 'El curso no existe.'
 SYLLABUS_NOT_FOUND = 'La propuesta no existe.'
 NO_CURRENT_SYLLABUS = 'El curso todavía no tiene un syllabus aprobado.'
@@ -42,6 +48,18 @@ NO_PDF = 'La propuesta todavía no tiene PDF.'
 NOT_TEACHING = (
     'Solo puede cambiar el syllabus quien dicta el curso: hace falta una sección activa en un período activo.'
 )
+# Los mismos mensajes de academics: lo desactivado no admite nuevas operaciones.
+UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
+FACULTY_INACTIVE = 'La facultad está desactivada.'
+PROGRAM_INACTIVE = 'La carrera está desactivada.'
+
+# Lo que ve el Admin de Carrera: todo menos los borradores, que son solo del profesor.
+REVIEWABLE_STATUSES = [
+    ProposalStatus.IN_REVIEW,
+    ProposalStatus.APPROVED,
+    ProposalStatus.REJECTED,
+    ProposalStatus.SUPERSEDED,
+]
 
 
 def _get_or_404(queryset, message, **filters):
@@ -50,6 +68,52 @@ def _get_or_404(queryset, message, **filters):
         return queryset.get(**filters)
     except ObjectDoesNotExist:
         raise NotFound(message) from None
+
+
+def _reviewable_structures(user):
+    """
+    Las propuestas de estructura que revisa quien pide: las de cursos de su carrera el
+    Admin de Carrera, y todas el SuperAdmin. Una propuesta de otra carrera, o un
+    borrador, responde lo mismo que una que no existe.
+    """
+    structures = filter_by_university(SectionStructure.objects.filter(status__in=REVIEWABLE_STATUSES), user)
+    if user.has_role(Role.SUPERADMIN):
+        return structures
+    programs = user.role_assignments.filter(role=Role.PROGRAM_ADMIN).values('program')
+    return structures.filter(section__course__program__in=programs)
+
+
+def _visible_structures(user):
+    """
+    Las propuestas de estructura que ve quien pide en detalle: todas las de sus secciones
+    el profesor, en cualquier estado, y las que revisa el Admin de Carrera.
+    """
+    reviewable = _reviewable_structures(user).values('pk')
+    return filter_by_university(
+        SectionStructure.objects.filter(Q(section__professor=user) | Q(pk__in=reviewable))
+        .select_related('section__course', 'section__academic_period', 'submitted_by', 'reviewed_by')
+        .prefetch_related('units', Prefetch('schedule', queryset=ScheduleEntry.objects.select_related('unit'))),
+        user,
+    )
+
+
+def _reviewable_structures_with_program(user):
+    # Para aprobar o rechazar: con la carrera, su facultad y su universidad, que se revisan antes.
+    return _reviewable_structures(user).select_related('section__course__program__faculty__university')
+
+
+def _check_program_active(program):
+    """
+    Una propuesta de una universidad, facultad o carrera desactivada no se revisa, igual que
+    academics no deja crear cursos en ellas: lanza ProposalConflict con el mismo mensaje y
+    en el mismo orden.
+    """
+    if not program.faculty.university.is_active:
+        raise ProposalConflict(UNIVERSITY_INACTIVE)
+    if not program.faculty.is_active:
+        raise ProposalConflict(FACULTY_INACTIVE)
+    if not program.is_active:
+        raise ProposalConflict(PROGRAM_INACTIVE)
 
 
 def _professor_sections(user):
@@ -136,17 +200,41 @@ def section_structures(request, pk):
     return Response(StructureSerializer(structure).data, status=status.HTTP_201_CREATED)
 
 
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def structure_list(request):
+    """
+    Las propuestas de estructura de la carrera del Admin de Carrera, de la más antigua a la
+    más nueva según su envío (E3-07). Con ?status=in_review, las que le toca revisar.
+    """
+    structures = _reviewable_structures(request.user).select_related(
+        'section__course', 'section__academic_period', 'submitted_by'
+    )
+    requested_status = request.query_params.get('status')
+    if requested_status is not None:
+        if requested_status not in REVIEWABLE_STATUSES:
+            raise ValidationError({'status': [INVALID_STATUS_FILTER]})
+        structures = structures.filter(status=requested_status)
+    structures = structures.order_by(F('submitted_at').asc(nulls_last=True), 'id')
+    return Response(ReviewStructureSerializer(structures, many=True).data)
+
+
 @api_view(['GET', 'PUT'])
-@permission_classes([HasRole(Role.PROFESSOR)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.PROGRAM_ADMIN)])
 def structure_detail(request, pk):
     """
-    Muestra una propuesta de estructura de una sección del profesor, en cualquier estado,
-    o guarda su contenido completo (PUT) mientras está en borrador o rechazada.
+    Muestra una propuesta de estructura: al profesor de la sección, en cualquier estado, y
+    al Admin de Carrera de la carrera del curso, salvo los borradores (E3-07). El profesor
+    también guarda su contenido completo (PUT) mientras está en borrador o rechazada.
     """
-    structure = _get_or_404(_professor_structures(request.user), STRUCTURE_NOT_FOUND, pk=pk)
     if request.method == 'GET':
+        structure = _get_or_404(_visible_structures(request.user), STRUCTURE_NOT_FOUND, pk=pk)
         return Response(StructureSerializer(structure).data)
 
+    # Guardar es solo del profesor de la sección: el Admin de Carrera revisa, no edita.
+    if not request.user.has_role(Role.PROFESSOR):
+        raise PermissionDenied()
+    structure = _get_or_404(_professor_structures(request.user), STRUCTURE_NOT_FOUND, pk=pk)
     serializer = StructureContentSerializer(
         data=request.data, context={'period': structure.section.academic_period}
     )
@@ -172,6 +260,47 @@ def submit_structure(request, pk):
     except ProposalConflict as error:
         return _conflict(error)
     structure = _professor_structures(request.user).get(pk=pk)
+    return Response(StructureSerializer(structure).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def approve_structure(request, pk):
+    """
+    Aprueba una propuesta en revisión de la carrera del Admin de Carrera: pasa a ser la
+    versión vigente de su sección, y la anterior pasa al historial (E3-08).
+    """
+    structure = _get_or_404(_reviewable_structures_with_program(request.user), STRUCTURE_NOT_FOUND, pk=pk)
+    try:
+        _check_program_active(structure.section.course.program)
+        approve(structure, request.user)
+    except ProposalConflict as error:
+        return _conflict(error)
+    structure = _visible_structures(request.user).get(pk=pk)
+    return Response(StructureSerializer(structure).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def reject_structure(request, pk):
+    """
+    Rechaza una propuesta en revisión de la carrera del Admin de Carrera, con un motivo que
+    el profesor ve para corregirla (E3-09). Body: {"reason": "..."}.
+    """
+    structure = _get_or_404(_reviewable_structures_with_program(request.user), STRUCTURE_NOT_FOUND, pk=pk)
+    reason = request.data.get('reason')
+    try:
+        # La carrera y el estado van antes que el motivo: si no se puede rechazar, responde
+        # 409 aunque falte el motivo. El servicio revisa el estado de nuevo con la fila bloqueada.
+        _check_program_active(structure.section.course.program)
+        if structure.status != ProposalStatus.IN_REVIEW:
+            raise ProposalConflict(NOT_IN_REVIEW)
+        reject(structure, request.user, reason if isinstance(reason, str) else None)
+    except ProposalConflict as error:
+        return _conflict(error)
+    except DjangoValidationError as error:
+        raise ValidationError(error.message_dict) from error
+    structure = _visible_structures(request.user).get(pk=pk)
     return Response(StructureSerializer(structure).data)
 
 

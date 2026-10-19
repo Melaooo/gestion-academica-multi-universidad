@@ -127,6 +127,23 @@ class StructureSerializer(serializers.ModelSerializer):
         return structure.reviewed_by and structure.reviewed_by.email
 
 
+class ReviewStructureSerializer(serializers.ModelSerializer):
+    """
+    Propuesta de estructura en la lista del Admin de Carrera: su sección, su estado y
+    quién la envió y cuándo (E3-07). El detalle completo está en structures/<id>/.
+    """
+
+    section = SectionSerializer(read_only=True)
+    submitted_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SectionStructure
+        fields = ['id', 'section', 'status', 'submitted_at', 'submitted_by']
+
+    def get_submitted_by(self, structure):
+        return structure.submitted_by and structure.submitted_by.email
+
+
 class UnitInputSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=200)
     description = serializers.CharField(allow_blank=True, default='')
