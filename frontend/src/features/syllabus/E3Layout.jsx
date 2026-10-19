@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Navigate, Outlet, useMatches, useOutletContext } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useMatches, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import AppShell from "../../components/AppShell";
@@ -9,19 +9,41 @@ import { getMySections } from "./api";
 // desactivadas para que la navegación se vea completa.
 const COURSE_SOON = ["Módulos", "Material", "Tareas", "Notas", "Asistencia", "Personas"];
 
-function rail() {
+// Rutas del Admin de Carrera dentro del marco: su revisión, sus cursos y sus secciones.
+const PROGRAM_ADMIN_PATHS = ["/coordinacion", "/cursos", "/secciones"];
+
+// Rol con el que se muestra E3: las rutas del Admin de Carrera; el resto, del profesor.
+function roleFor(pathname) {
+  return PROGRAM_ADMIN_PATHS.some((path) => pathname.startsWith(path)) ? "program_admin" : "professor";
+}
+
+function rail(role) {
+  const home = role === "program_admin" ? "/cursos" : "/mis-cursos";
   return [
     { label: "Cuenta", icon: "account", disabled: true },
     // Panel y el resto no son parte de E3: quedan desactivados hasta que alguien los haga.
     { label: "Panel", icon: "panel", disabled: true },
-    { label: "Cursos", icon: "courses", to: "/mis-cursos", active: true },
+    { label: "Cursos", icon: "courses", to: home, active: true },
     { label: "Calendario", icon: "calendar", disabled: true },
     { label: "Bandeja", icon: "inbox", disabled: true },
     { label: "Ayuda", icon: "help", disabled: true },
   ];
 }
 
-function panelFor(sections, sectionId) {
+function panelFor(role, session, sections, sectionId) {
+  if (role === "program_admin") {
+    return {
+      eyebrow: session.user.program?.name ?? "Carrera",
+      title: "Coordinación de Carrera",
+      items: [
+        { label: "Syllabus por aprobar", to: "/coordinacion/por-aprobar" },
+        { label: "Cursos", to: "/cursos" },
+        { label: "Secciones", to: "/secciones" },
+        { label: "Profesores", disabled: true },
+        { label: "Reportes", disabled: true },
+      ],
+    };
+  }
   const section = sections?.find((s) => s.id === Number(sectionId));
   if (sectionId) {
     const base = `/mis-cursos/${sectionId}`;
@@ -47,9 +69,13 @@ function panelFor(sections, sectionId) {
 export default function E3Layout() {
   const context = useOutletContext();
   const { session, setSession } = context;
+  const { pathname } = useLocation();
   // El layout no es la ruta más profunda, así que lee los parámetros de la última.
   const { sectionId } = useMatches().at(-1)?.params ?? {};
-  const isProfessor = Boolean(session?.authenticated && session.user.roles.includes("professor"));
+  const role = roleFor(pathname);
+  // Solo el profesor tiene secciones que cargar.
+  const isProfessor =
+    role === "professor" && Boolean(session?.authenticated && session.user.roles.includes("professor"));
   const [sections, setSections] = useState(null);
   const [sectionsError, setSectionsError] = useState(null);
 
@@ -78,7 +104,7 @@ export default function E3Layout() {
   if (!session.authenticated) return <Navigate to="/login" replace />;
 
   return (
-    <AppShell rail={rail()} panel={panelFor(sections, sectionId)} onLogout={handleLogout}>
+    <AppShell rail={rail(role)} panel={panelFor(role, session, sections, sectionId)} onLogout={handleLogout}>
       <Outlet context={{ ...context, sections, sectionsError, reloadSections }} />
     </AppShell>
   );

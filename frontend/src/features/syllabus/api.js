@@ -32,3 +32,23 @@ export function submitStructure(id) {
 export function getCurrentStructure(sectionId) {
   return apiFetch(`${BASE}/sections/${sectionId}/current-structure/`);
 }
+
+// ---------- Estructura de la sección: Admin de Carrera ----------
+
+// Las propuestas de su carrera en revisión, aprobadas, rechazadas o reemplazadas (nunca los
+// borradores), de la más antigua a la más nueva según su envío: { id, section, status,
+// submitted_at, submitted_by }. Sin filtro, para contar cuántas hay en cada estado.
+export function getReviewableStructures() {
+  return apiFetch(`${BASE}/structures/`);
+}
+
+// El mismo detalle que ve el profesor: la API también se lo muestra al Admin de Carrera.
+export const getStructureForReview = getStructure;
+
+export function approveStructure(id) {
+  return apiFetch(`${BASE}/structures/${id}/approve/`, { method: "POST" });
+}
+
+export function rejectStructure(id, reason) {
+  return apiFetch(`${BASE}/structures/${id}/reject/`, { method: "POST", body: { reason } });
+}

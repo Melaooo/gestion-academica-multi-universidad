@@ -134,3 +134,20 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Las pantallas con el estilo org-* (de organization.css) se pensaron para todo el ancho. Dentro
+   del marco, con poco espacio, las tarjetas y las barras de herramientas pasan a la línea
+   siguiente y lo que no cabe (una tabla ancha) se desplaza dentro del contenido. */
+.shell-main {
+  overflow-x: auto;
+}
+
+.shell-main .org-stats,
+.shell-main .org-toolbar {
+  flex-wrap: wrap;
+}
+
+.shell-main .org-stat {
+  flex: 1 1 140px;
+  min-width: 0;
+}

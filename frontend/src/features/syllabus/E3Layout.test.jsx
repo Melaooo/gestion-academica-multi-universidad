@@ -21,6 +21,9 @@ function renderLayout(path, appSession, setSession = vi.fn()) {
             children: [
               { path: "/mis-cursos", element: <p>Pantalla</p> },
               { path: "/mis-cursos/:sectionId/cronograma", element: <p>Pantalla</p> },
+              { path: "/coordinacion/por-aprobar", element: <p>Pantalla</p> },
+              { path: "/cursos", element: <p>Pantalla</p> },
+              { path: "/secciones", element: <p>Pantalla</p> },
             ],
           },
           { path: "/login", element: <p>Login</p> },
@@ -65,6 +68,40 @@ describe("E3Layout (marco del Figma)", () => {
     expect(await within(panel()).findByText("ICC4204 · Introducción a la Ingeniería de Software")).toBeTruthy();
     expect(within(panel()).getByRole("link", { name: "Cronograma" }).className).toContain("is-active");
     expect(within(panel()).queryByRole("link", { name: "Notas" })).toBeNull();
+  });
+
+  it("al Admin de Carrera le muestra la coordinación de su carrera", () => {
+    const admin = session(["program_admin"], "jefe@prueba.cl");
+    admin.user.program = { id: 1, name: "Ingeniería Civil", faculty_id: 1 };
+
+    renderLayout("/coordinacion/por-aprobar", admin);
+
+    expect(within(panel()).getByText("Ingeniería Civil")).toBeTruthy();
+    expect(within(panel()).getByRole("link", { name: "Syllabus por aprobar" })).toBeTruthy();
+    expect(api.getMySections).not.toHaveBeenCalled();
+  });
+
+  it("en Cursos, el Admin de Carrera ve el mismo marco con Cursos activo", () => {
+    const admin = session(["program_admin"], "jefe@prueba.cl");
+    admin.user.program = { id: 1, name: "Ingeniería Civil", faculty_id: 1 };
+
+    renderLayout("/cursos", admin);
+
+    expect(within(panel()).getByRole("link", { name: "Cursos" }).className).toContain("is-active");
+    expect(within(panel()).getByRole("link", { name: "Syllabus por aprobar" })).toBeTruthy();
+    const rail = screen.getByRole("navigation", { name: "Secciones" });
+    expect(within(rail).getByRole("link", { name: "Cursos" }).getAttribute("href")).toBe("/cursos");
+    expect(api.getMySections).not.toHaveBeenCalled();
+  });
+
+  it("en Secciones, el Admin de Carrera también ve el marco, con Secciones activo", () => {
+    const admin = session(["program_admin"], "jefe@prueba.cl");
+    admin.user.program = { id: 1, name: "Ingeniería Civil", faculty_id: 1 };
+
+    renderLayout("/secciones", admin);
+
+    expect(within(panel()).getByRole("link", { name: "Secciones" }).className).toContain("is-active");
+    expect(api.getMySections).not.toHaveBeenCalled();
   });
 
   it("cierra la sesión desde la barra", async () => {

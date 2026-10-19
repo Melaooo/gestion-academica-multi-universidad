@@ -188,3 +188,69 @@
 .syl-tone-rejected {
   color: #b05c4a;
 }
+
+/* Syllabus por aprobar. */
+/* Contadores en grilla: con poco ancho pasan a la línea siguiente en vez de salirse
+   (org-stats los deja en una sola fila). */
+.syl-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.syl-stats .org-stat {
+  min-width: 0;
+}
+
+.syl-stat-pending {
+  color: #8a6a1f;
+}
+
+.syl-stat-rejected {
+  color: #b05c4a;
+}
+
+.syl-queue tr.is-selected td {
+  background: #f3ebe6;
+}
+
+.syl-review-card {
+  margin-top: 20px;
+  padding: 18px 20px;
+  background: #fff;
+  border: 1px solid #e7eced;
+  border-radius: 8px;
+}
+
+.syl-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.syl-checks li {
+  padding: 4px 10px;
+  border-radius: 11px;
+  font-size: 11px;
+}
+
+.syl-checks .is-ok {
+  background: #e5f0e5;
+  color: #6b8f70;
+}
+
+.syl-checks .is-fail {
+  background: #f7e5de;
+  color: #b05c4a;
+}
+
+/* Etiqueta pequeña sobre un dato (por ejemplo, "Revisión automática"). */
+.syl-field-label {
+  display: block;
+  margin: 0 0 6px;
+  color: #61767e;
+  font-size: 11px;
+  font-weight: 500;
+}
