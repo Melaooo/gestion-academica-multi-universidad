@@ -17,8 +17,17 @@ from institutions.models import University
 from organization.models import Faculty, Program
 from user_management.models import UserProfile
 
-from .models import AcademicPeriod, Course, Section, TeachingStaffMember
-from .serializers import CODE_TAKEN, PROFESSOR_NOT_IN_STAFF, STAFF_MEMBER_EXISTS, TeachingStaffMemberSerializer
+from .models import MAX_SECTION_CAPACITY, AcademicPeriod, Course, Section, TeachingStaffMember
+from .serializers import (
+    CODE_TAKEN,
+    PERIOD_INACTIVE,
+    PERIOD_NOT_FOUND,
+    PROFESSOR_NOT_IN_STAFF,
+    STAFF_MEMBER_EXISTS,
+    NewSectionsSerializer,
+    TeachingStaffMemberSerializer,
+)
+from .services import create_sections
 from .views import SECTION_INACTIVE
 
 PERIODS_URL = '/api/academics/periods/'
@@ -266,14 +275,14 @@ class CourseScopingTests(TestCase):
 
 class SectionModelTests(AcademicsTestCase):
     def test_queda_asociada_a_su_curso_y_periodo(self):
-        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
 
         self.assertTrue(section.is_active)
         self.assertEqual(list(self.course.sections.all()), [section])
         self.assertEqual(list(self.period.sections.all()), [section])
 
     def test_el_profesor_puede_quedar_vacio(self):
-        section = Section(course=self.course, academic_period=self.period, number=1)
+        section = Section(course=self.course, academic_period=self.period, number=1, capacity=45)
 
         section.full_clean()
         section.save()
@@ -284,27 +293,65 @@ class SectionModelTests(AcademicsTestCase):
         professor = add_user(self.prueba, 'profesor', Role.PROFESSOR)
 
         section = Section.objects.create(
-            course=self.course, academic_period=self.period, number=1, professor=professor
+            course=self.course, academic_period=self.period, number=1, capacity=45, professor=professor
         )
 
         self.assertEqual(list(professor.taught_sections.all()), [section])
 
     def test_se_muestra_con_sigla_periodo_y_numero(self):
-        section = Section(course=self.course, academic_period=self.period, number=2)
+        section = Section(course=self.course, academic_period=self.period, number=2, capacity=45)
 
         self.assertEqual(str(section), 'ICC4204 · 2026-20 · sección 2')
 
     def test_el_numero_debe_ser_mayor_que_cero(self):
-        section = Section(course=self.course, academic_period=self.period, number=0)
+        section = Section(course=self.course, academic_period=self.period, number=0, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
 
         self.assertIn('number', error.exception.message_dict)
 
+    def test_guarda_los_cupos(self):
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
+
+        section.refresh_from_db()
+        self.assertEqual(section.capacity, 45)
+
+    def test_los_cupos_son_obligatorios(self):
+        section = Section(course=self.course, academic_period=self.period, number=1)
+
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(list(error.exception.message_dict), ['capacity'])
+
+    def test_los_cupos_deben_ser_mayores_que_cero(self):
+        section = Section(course=self.course, academic_period=self.period, number=1, capacity=0)
+
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(list(error.exception.message_dict), ['capacity'])
+
+    def test_acepta_el_maximo_de_cupos(self):
+        section = Section(course=self.course, academic_period=self.period, number=1, capacity=MAX_SECTION_CAPACITY)
+
+        section.full_clean()
+
+    def test_rechaza_cupos_sobre_el_maximo(self):
+        # E2-11: una sección tiene como máximo 200 cupos.
+        section = Section(
+            course=self.course, academic_period=self.period, number=1, capacity=MAX_SECTION_CAPACITY + 1
+        )
+
+        with self.assertRaises(ValidationError) as error:
+            section.full_clean()
+
+        self.assertEqual(list(error.exception.message_dict), ['capacity'])
+
     def test_sin_curso_ni_periodo_informa_los_campos_obligatorios(self):
         # clean() no debe fallar con otra excepción cuando faltan las relaciones.
-        section = Section(number=1)
+        section = Section(number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -318,14 +365,14 @@ class SectionUniqueNumberTests(AcademicsTestCase):
 
     def setUp(self):
         super().setUp()
-        Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
 
     def test_la_base_de_datos_rechaza_el_mismo_numero_en_el_mismo_curso_y_periodo(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
-            Section.objects.create(course=self.course, academic_period=self.period, number=1)
+            Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
 
     def test_full_clean_informa_el_numero_repetido(self):
-        section = Section(course=self.course, academic_period=self.period, number=1)
+        section = Section(course=self.course, academic_period=self.period, number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -337,14 +384,14 @@ class SectionUniqueNumberTests(AcademicsTestCase):
 
     def test_se_puede_repetir_el_numero_en_otro_periodo(self):
         other_period = create_period(self.prueba, year=2027, term=AcademicPeriod.Term.FIRST)
-        section = Section(course=self.course, academic_period=other_period, number=1)
+        section = Section(course=self.course, academic_period=other_period, number=1, capacity=45)
 
         section.full_clean()
         section.save()
 
     def test_se_puede_repetir_el_numero_en_otro_curso(self):
         other_course = create_course(self.prueba, code='ICC1001', name='Programación')
-        section = Section(course=other_course, academic_period=self.period, number=1)
+        section = Section(course=other_course, academic_period=self.period, number=1, capacity=45)
 
         section.full_clean()
         section.save()
@@ -357,7 +404,7 @@ class ProtectedDeleteTests(AcademicsTestCase):
         super().setUp()
         self.professor = add_user(self.prueba, 'profesor', Role.PROFESSOR)
         Section.objects.create(
-            course=self.course, academic_period=self.period, number=1, professor=self.professor
+            course=self.course, academic_period=self.period, number=1, capacity=45, professor=self.professor
         )
 
     def test_no_se_borra_un_curso_con_secciones(self):
@@ -390,7 +437,7 @@ class SectionCleanTests(AcademicsTestCase):
     def test_rechaza_crear_una_seccion_de_un_curso_desactivado(self):
         self.course.is_active = False
         self.course.save()
-        section = Section(course=self.course, academic_period=self.period, number=1)
+        section = Section(course=self.course, academic_period=self.period, number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -400,7 +447,7 @@ class SectionCleanTests(AcademicsTestCase):
     def test_rechaza_crear_una_seccion_de_un_periodo_desactivado(self):
         self.period.is_active = False
         self.period.save()
-        section = Section(course=self.course, academic_period=self.period, number=1)
+        section = Section(course=self.course, academic_period=self.period, number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -412,7 +459,7 @@ class SectionCleanTests(AcademicsTestCase):
         self.course.save()
         self.period.is_active = False
         self.period.save()
-        section = Section(course=self.course, academic_period=self.period, number=1)
+        section = Section(course=self.course, academic_period=self.period, number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -420,7 +467,7 @@ class SectionCleanTests(AcademicsTestCase):
         self.assertEqual(set(error.exception.message_dict), {'course', 'academic_period'})
 
     def test_se_puede_editar_una_seccion_de_un_curso_y_periodo_desactivados(self):
-        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
         self.course.is_active = False
         self.course.save()
         self.period.is_active = False
@@ -432,7 +479,7 @@ class SectionCleanTests(AcademicsTestCase):
         section.full_clean()
 
     def test_rechaza_mover_una_seccion_a_un_curso_desactivado(self):
-        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
         retired_course = create_course(self.prueba, code='ICC1001', name='Programación', is_active=False)
 
         section.course = retired_course
@@ -442,7 +489,7 @@ class SectionCleanTests(AcademicsTestCase):
         self.assertEqual(list(error.exception.message_dict), ['course'])
 
     def test_rechaza_mover_una_seccion_a_un_periodo_desactivado(self):
-        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
         retired_period = create_period(self.prueba, year=2025, is_active=False)
 
         section.academic_period = retired_period
@@ -452,7 +499,7 @@ class SectionCleanTests(AcademicsTestCase):
         self.assertEqual(list(error.exception.message_dict), ['academic_period'])
 
     def test_una_seccion_que_ya_no_existe_en_la_base_se_valida_como_nueva(self):
-        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
         Section.objects.filter(pk=section.pk).delete()
         self.course.is_active = False
         self.course.save()
@@ -472,7 +519,7 @@ class SectionSameUniversityTests(AcademicsTestCase):
         self.other_course = create_course(self.otra)
 
     def test_rechaza_un_curso_de_otra_universidad(self):
-        section = Section(course=self.other_course, academic_period=self.period, number=1)
+        section = Section(course=self.other_course, academic_period=self.period, number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -483,7 +530,7 @@ class SectionSameUniversityTests(AcademicsTestCase):
         )
 
     def test_rechaza_mover_una_seccion_a_un_curso_de_otra_universidad(self):
-        section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
 
         section.course = self.other_course
         with self.assertRaises(ValidationError) as error:
@@ -494,7 +541,7 @@ class SectionSameUniversityTests(AcademicsTestCase):
     def test_junta_el_error_de_universidad_con_el_de_curso_desactivado(self):
         self.other_course.is_active = False
         self.other_course.save()
-        section = Section(course=self.other_course, academic_period=self.period, number=1)
+        section = Section(course=self.other_course, academic_period=self.period, number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -515,7 +562,7 @@ class SectionScopingTests(AcademicsTestCase):
 
     def setUp(self):
         super().setUp()
-        self.section = Section.objects.create(course=self.course, academic_period=self.period, number=1)
+        self.section = Section.objects.create(course=self.course, academic_period=self.period, number=1, capacity=45)
         self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
 
     def visible_sections(self, user):
@@ -533,12 +580,141 @@ class SectionScopingTests(AcademicsTestCase):
 
     def test_el_superadmin_ve_todas_las_secciones(self):
         other_section = Section.objects.create(
-            course=create_course(self.otra), academic_period=create_period(self.otra), number=1
+            course=create_course(self.otra), academic_period=create_period(self.otra), number=1, capacity=45
         )
         superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
         RoleAssignment.objects.create(user=superadmin, role=Role.SUPERADMIN)
 
         self.assertCountEqual(self.visible_sections(superadmin), [self.section, other_section])
+
+
+class CreateSectionsServiceTests(AcademicsTestCase):
+    """create_sections crea las secciones 1 a n de un curso en un período (E2-11)."""
+
+    def test_crea_las_secciones_numeradas_desde_uno_con_los_mismos_cupos(self):
+        create_sections(self.course, self.period, 3, 45)
+
+        sections = Section.objects.filter(course=self.course, academic_period=self.period).order_by('number')
+        self.assertEqual([section.number for section in sections], [1, 2, 3])
+        self.assertEqual({section.capacity for section in sections}, {45})
+
+    def test_devuelve_las_secciones_creadas_en_orden(self):
+        sections = create_sections(self.course, self.period, 3, 45)
+
+        self.assertEqual([section.number for section in sections], [1, 2, 3])
+        self.assertTrue(all(section.pk for section in sections))
+
+    def test_las_secciones_quedan_asociadas_al_curso_carrera_facultad_y_periodo(self):
+        # Criterio 2 de E2-11: la carrera y la facultad se alcanzan por el curso.
+        section = create_sections(self.course, self.period, 1, 45)[0]
+        section.refresh_from_db()
+
+        self.assertEqual(section.course, self.course)
+        self.assertEqual(section.academic_period, self.period)
+        self.assertEqual(section.course.program, self.course.program)
+        self.assertEqual(section.course.program.faculty, self.course.program.faculty)
+
+    def test_las_secciones_quedan_activas_y_sin_profesor(self):
+        for section in create_sections(self.course, self.period, 2, 45):
+            section.refresh_from_db()
+            self.assertTrue(section.is_active)
+            self.assertIsNone(section.professor)
+
+    def test_con_una_seccion_crea_solo_la_numero_uno(self):
+        create_sections(self.course, self.period, 1, 45)
+
+        self.assertEqual(list(Section.objects.values_list('number', flat=True)), [1])
+
+    def test_no_toca_las_secciones_de_otro_curso(self):
+        other_course = create_course(self.prueba, code='ICC1001', name='Programación')
+        Section.objects.create(course=other_course, academic_period=self.period, number=1, capacity=30)
+
+        create_sections(self.course, self.period, 2, 45)
+
+        self.assertEqual(Section.objects.get(course=other_course).capacity, 30)
+        self.assertEqual(Section.objects.filter(course=self.course).count(), 2)
+
+
+class NewSectionsSerializerTests(AcademicsTestCase):
+    """
+    Valida el período, la cantidad de secciones y los cupos antes de crearlas
+    (E2-11): hasta 20 secciones y hasta 200 cupos por sección.
+    """
+
+    def validate(self, **fields):
+        data = {'academic_period': self.period.pk, 'section_count': 3, 'capacity': 45}
+        data.update(fields)
+        data = {key: value for key, value in data.items() if value is not None}
+        serializer = NewSectionsSerializer(data=data, context={'program': self.course.program})
+        serializer.is_valid()
+        return serializer
+
+    def test_acepta_datos_validos_y_entrega_el_periodo(self):
+        serializer = self.validate()
+
+        self.assertEqual(serializer.errors, {})
+        self.assertEqual(
+            serializer.validated_data,
+            {'academic_period': self.period, 'section_count': 3, 'capacity': 45},
+        )
+
+    def test_acepta_los_maximos(self):
+        serializer = self.validate(section_count=20, capacity=200)
+
+        self.assertEqual(serializer.errors, {})
+
+    def test_acepta_numeros_como_texto(self):
+        # Los formularios suelen mandar los números como texto.
+        serializer = self.validate(academic_period=str(self.period.pk), section_count='3', capacity='45')
+
+        self.assertEqual(serializer.errors, {})
+
+    def test_los_tres_campos_son_obligatorios(self):
+        serializer = NewSectionsSerializer(data={}, context={'program': self.course.program})
+
+        self.assertFalse(serializer.is_valid())
+        self.assertEqual(set(serializer.errors), {'academic_period', 'section_count', 'capacity'})
+
+    def test_rechaza_cantidades_de_secciones_fuera_de_rango_o_no_numericas(self):
+        for value in (0, -1, 21, 'abc', 2.5, ''):
+            with self.subTest(section_count=value):
+                self.assertEqual(list(self.validate(section_count=value).errors), ['section_count'])
+
+    def test_rechaza_cupos_fuera_de_rango_o_no_numericos(self):
+        for value in (0, -5, 201, 'abc', 2.5, ''):
+            with self.subTest(capacity=value):
+                self.assertEqual(list(self.validate(capacity=value).errors), ['capacity'])
+
+    def test_rechaza_un_periodo_que_no_existe(self):
+        serializer = self.validate(academic_period=999999)
+
+        self.assertEqual(serializer.errors, {'academic_period': [PERIOD_NOT_FOUND]})
+
+    def test_un_periodo_de_otra_universidad_no_existe_para_la_carrera(self):
+        # Criterio 3 de E2-11: no se crean secciones fuera de la universidad de la carrera.
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        other_period = create_period(otra)
+
+        serializer = self.validate(academic_period=other_period.pk)
+
+        self.assertEqual(serializer.errors, {'academic_period': [PERIOD_NOT_FOUND]})
+
+    def test_rechaza_un_periodo_desactivado(self):
+        retired = create_period(self.prueba, year=2025, is_active=False)
+
+        serializer = self.validate(academic_period=retired.pk)
+
+        self.assertEqual(serializer.errors, {'academic_period': [PERIOD_INACTIVE]})
+
+    def test_rechaza_un_periodo_que_no_es_numero(self):
+        serializer = self.validate(academic_period='abc')
+
+        self.assertEqual(list(serializer.errors), ['academic_period'])
+
+    def test_informa_todos_los_errores_juntos(self):
+        serializer = self.validate(academic_period=999999, section_count=0, capacity=500)
+
+        self.assertEqual(set(serializer.errors), {'academic_period', 'section_count', 'capacity'})
 
 
 class CreateAcademicPeriodApiTests(TestCase):
@@ -806,6 +982,91 @@ class ListAcademicPeriodsApiTests(TestCase):
         self.assertEqual(self.status_of(period), 'current')
 
 
+class ProgramAdminPeriodsApiTests(TestCase):
+    """
+    El Admin de Carrera consulta los períodos de su universidad, para elegir en
+    cuál crear las secciones (E2-11), pero no los crea, edita ni desactiva.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.period = create_period(self.prueba)
+        self.program_admin = User.objects.create_user('jefe@prueba.cl', PASSWORD, university=self.prueba)
+        RoleAssignment.objects.create(
+            user=self.program_admin, role=Role.PROGRAM_ADMIN, program=create_program(self.prueba)
+        )
+        self.client.force_login(self.program_admin)
+
+    def test_ve_solo_los_periodos_de_su_universidad(self):
+        create_period(self.otra)
+
+        response = self.client.get(PERIODS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.json()], [self.period.pk])
+
+    def test_ve_tambien_los_periodos_desactivados(self):
+        # La API los entrega con su estado; el formulario de crear curso muestra solo los activos.
+        retired = create_period(self.prueba, year=2025, is_active=False)
+
+        response = self.client.get(PERIODS_URL)
+
+        self.assertEqual(
+            {item['id']: item['status'] for item in response.json()}[retired.pk],
+            'inactive',
+        )
+
+    def test_no_puede_crear_periodos(self):
+        response = self.client.post(
+            PERIODS_URL,
+            {
+                'year': 2027,
+                'term': AcademicPeriod.Term.FIRST,
+                'start_date': '2027-03-01',
+                'grades_deadline': '2027-07-15',
+                'end_date': '2027-07-31',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(AcademicPeriod.objects.filter(year=2027).exists())
+
+    def test_no_puede_ver_editar_ni_eliminar_un_periodo(self):
+        url = f'{PERIODS_URL}{self.period.pk}/'
+        for method in ('get', 'patch', 'delete'):
+            with self.subTest(method=method):
+                self.assertEqual(getattr(self.client, method)(url, format='json').status_code, 403)
+        self.assertTrue(AcademicPeriod.objects.filter(pk=self.period.pk).exists())
+
+    def test_no_puede_desactivar_ni_activar_un_periodo(self):
+        for action in ('deactivate', 'activate'):
+            with self.subTest(action=action):
+                response = self.client.post(f'{PERIODS_URL}{self.period.pk}/{action}/')
+                self.assertEqual(response.status_code, 403)
+        self.period.refresh_from_db()
+        self.assertTrue(self.period.is_active)
+
+    def test_el_admin_de_universidad_sigue_creando_periodos(self):
+        self.client.force_login(add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN))
+
+        response = self.client.post(
+            PERIODS_URL,
+            {
+                'year': 2027,
+                'term': AcademicPeriod.Term.FIRST,
+                'start_date': '2027-03-01',
+                'grades_deadline': '2027-07-15',
+                'end_date': '2027-07-31',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+
 class UpdateAcademicPeriodApiTests(TestCase):
     """Editar un período por la API (E2-03): fechas válidas y solo en la propia universidad."""
 
@@ -879,7 +1140,7 @@ class UpdateAcademicPeriodApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_no_cambia_el_semestre_de_un_periodo_con_secciones(self):
-        Section.objects.create(course=create_course(self.prueba), academic_period=self.period, number=1)
+        Section.objects.create(course=create_course(self.prueba), academic_period=self.period, number=1, capacity=45)
 
         response = self.edit(year=2027, term=AcademicPeriod.Term.FIRST)
 
@@ -891,7 +1152,7 @@ class UpdateAcademicPeriodApiTests(TestCase):
         self.assertEqual((self.period.year, self.period.term), (2026, AcademicPeriod.Term.SECOND))
 
     def test_edita_las_fechas_de_un_periodo_con_secciones(self):
-        Section.objects.create(course=create_course(self.prueba), academic_period=self.period, number=1)
+        Section.objects.create(course=create_course(self.prueba), academic_period=self.period, number=1, capacity=45)
 
         response = self.edit(year=2026, term=AcademicPeriod.Term.SECOND, grades_deadline='2026-12-20')
 
@@ -1056,7 +1317,7 @@ class PeriodAvailabilityApiTests(TestCase):
         self.assertEqual(self.client.get(PERIODS_URL).json(), [])
 
     def test_no_se_elimina_un_periodo_con_secciones(self):
-        Section.objects.create(course=create_course(self.prueba), academic_period=self.period, number=1)
+        Section.objects.create(course=create_course(self.prueba), academic_period=self.period, number=1, capacity=45)
         self.retire()
 
         response = self.delete()
@@ -1070,7 +1331,7 @@ class PeriodAvailabilityApiTests(TestCase):
     def test_un_periodo_desactivado_no_sirve_para_nuevas_secciones(self):
         self.deactivate()
         self.period.refresh_from_db()
-        section = Section(course=create_course(self.prueba), academic_period=self.period, number=1)
+        section = Section(course=create_course(self.prueba), academic_period=self.period, number=1, capacity=45)
 
         with self.assertRaises(ValidationError) as error:
             section.full_clean()
@@ -1151,6 +1412,9 @@ class CourseApiTestCase(TestCase):
         self.otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
         self.program = create_program(self.prueba)
         self.otra_program = create_program(self.otra, name='Ingeniería Comercial', faculty_name='Facultad de Economía')
+        # Desde E2-11 todo curso nace con secciones en un período de su universidad.
+        self.period = create_period(self.prueba)
+        self.otra_period = create_period(self.otra)
         self.superadmin = User.objects.create_user('superadmin@example.com', PASSWORD)
         RoleAssignment.objects.create(user=self.superadmin, role=Role.SUPERADMIN)
         self.client.force_login(self.superadmin)
@@ -1162,11 +1426,15 @@ class CourseApiTestCase(TestCase):
         return user
 
     def create(self, **body):
-        # Por defecto crea ICC4204 en la carrera de la Universidad de Prueba; None quita el campo del body.
+        # Por defecto crea ICC4204 en la carrera de la Universidad de Prueba, con una
+        # sección de 45 cupos en su período 2026-20; None quita el campo del body.
         values = {
             'code': 'ICC4204',
             'name': 'Introducción a la Ingeniería de Software',
             'program': self.program.pk,
+            'academic_period': self.period.pk,
+            'section_count': 1,
+            'capacity': 45,
         }
         values.update(body)
         values = {key: value for key, value in values.items() if value is not None}
@@ -1223,10 +1491,11 @@ class CreateCourseTests(CourseApiTestCase):
     """E2-05 · Crear curso."""
 
     def test_el_superadmin_crea_un_curso_activo_en_la_carrera_indicada(self):
-        response = self.create(program=self.otra_program.pk)
+        response = self.create(program=self.otra_program.pk, academic_period=self.otra_period.pk)
 
         self.assertEqual(response.status_code, 201)
         course = Course.objects.get()
+        section = course.sections.get()
         self.assertEqual(
             response.json(),
             {
@@ -1237,6 +1506,20 @@ class CreateCourseTests(CourseApiTestCase):
                 'program': {'id': self.otra_program.pk, 'name': 'Ingeniería Comercial'},
                 'faculty': {'id': self.otra_program.faculty_id, 'name': 'Facultad de Economía'},
                 'university': {'id': self.otra.pk, 'name': 'Otra Universidad'},
+                'sections': [
+                    {
+                        'id': section.pk,
+                        'number': 1,
+                        'capacity': 45,
+                        'is_active': True,
+                        'academic_period': {
+                            'id': self.otra_period.pk,
+                            'code': '2026-20',
+                            'start_date': '2026-08-01',
+                            'end_date': '2026-12-31',
+                        },
+                    },
+                ],
             },
         )
         self.assertEqual(course.program, self.otra_program)
@@ -1294,7 +1577,7 @@ class CreateCourseTests(CourseApiTestCase):
     def test_permite_la_misma_sigla_en_otra_universidad(self):
         self.create()
 
-        response = self.create(program=self.otra_program.pk)
+        response = self.create(program=self.otra_program.pk, academic_period=self.otra_period.pk)
 
         self.assertEqual(response.status_code, 201)
 
@@ -1368,12 +1651,12 @@ class CreateCourseTests(CourseApiTestCase):
         self.assertFalse(Course.objects.exists())
 
     def test_el_curso_creado_sirve_para_crear_secciones_en_los_periodos_de_la_universidad(self):
-        period = create_period(self.prueba)
+        period = create_period(self.prueba, year=2027)
 
         response = self.create()
 
         course = Course.objects.get(pk=response.json()['id'])
-        section = Section(course=course, academic_period=period, number=1)
+        section = Section(course=course, academic_period=period, number=1, capacity=45)
         section.full_clean()
         section.save()
 
@@ -1397,6 +1680,7 @@ class CourseDetailTests(CourseApiTestCase):
                 'program': {'id': self.program.pk, 'name': 'Ingeniería Civil en Computación'},
                 'faculty': {'id': self.program.faculty_id, 'name': 'Facultad de Ingeniería'},
                 'university': {'id': self.prueba.pk, 'name': 'Universidad de Prueba'},
+                'sections': [],
             },
         )
 
@@ -1544,8 +1828,15 @@ class ListCoursesTests(CourseApiTestCase):
         create_course(self.prueba, code='ICC1001', name='Programación')
 
         created = self.create().json()
+        # La lista no trae las secciones de cada curso; esas están en el detalle (E2-11).
+        del created['sections']
 
         self.assertIn(created, self.list_courses())
+
+    def test_la_lista_no_trae_las_secciones(self):
+        self.create()
+
+        self.assertNotIn('sections', self.list_courses()[0])
 
     def test_incluye_los_cursos_desactivados_con_su_estado(self):
         create_course(self.prueba)
@@ -1598,6 +1889,8 @@ class ProgramAdminListCoursesTests(CourseApiTestCase):
 
     def test_un_curso_que_crea_aparece_en_su_lista(self):
         created = self.create(program=None).json()
+        # La lista no trae las secciones de cada curso; esas están en el detalle (E2-11).
+        del created['sections']
 
         self.assertEqual(self.client.get(COURSES_URL).json(), [created])
 
@@ -1850,7 +2143,10 @@ class SectionProfessorApiTests(TestCase):
         self.other_program = create_program(self.prueba, name='Ingeniería Comercial')
         self.period = create_period(self.prueba)
         self.section = Section.objects.create(
-            course=create_course(self.prueba, program=self.program), academic_period=self.period, number=1
+            course=create_course(self.prueba, program=self.program),
+            academic_period=self.period,
+            number=1,
+            capacity=45,
         )
         self.jefe = User.objects.create_user('jefe@prueba.cl', PASSWORD, university=self.prueba)
         RoleAssignment.objects.create(user=self.jefe, role=Role.PROGRAM_ADMIN, program=self.program)
@@ -1944,6 +2240,7 @@ class SectionProfessorApiTests(TestCase):
             course=create_course(self.prueba, code='ICO1000', program=self.other_program),
             academic_period=self.period,
             number=1,
+            capacity=45,
         )
 
         response = self.assign(self.ana, other_section)
@@ -2016,3 +2313,183 @@ class SectionProfessorApiTests(TestCase):
         self.assertEqual(self.client.post(url, {'professor': self.ana.pk}, format='json').status_code, 405)
         self.assertEqual(self.client.get(url).status_code, 405)
         self.assertEqual(self.client.delete(url).status_code, 405)
+
+
+class CreateCourseWithSectionsTests(CourseApiTestCase):
+    """E2-11 · Crear sección: al crear un curso se crean sus secciones en un período."""
+
+    def test_crea_el_curso_con_sus_secciones_numeradas_y_con_los_mismos_cupos(self):
+        response = self.create(section_count=3, capacity=45)
+
+        self.assertEqual(response.status_code, 201)
+        course = Course.objects.get()
+        sections = course.sections.order_by('number')
+        self.assertEqual([section.number for section in sections], [1, 2, 3])
+        self.assertEqual({section.capacity for section in sections}, {45})
+        self.assertEqual({section.academic_period for section in sections}, {self.period})
+
+    def test_la_respuesta_trae_las_secciones_con_su_periodo(self):
+        response = self.create(section_count=3, capacity=45)
+
+        sections = response.json()['sections']
+        self.assertEqual([section['number'] for section in sections], [1, 2, 3])
+        self.assertEqual(
+            sections[0]['academic_period'],
+            {'id': self.period.pk, 'code': '2026-20', 'start_date': '2026-08-01', 'end_date': '2026-12-31'},
+        )
+        self.assertTrue(all(section['is_active'] and section['capacity'] == 45 for section in sections))
+
+    def test_las_secciones_quedan_asociadas_al_curso_carrera_facultad_y_periodo(self):
+        # Criterio 2: la carrera y la facultad se alcanzan por el curso.
+        self.create()
+
+        section = Section.objects.select_related('course__program__faculty').get()
+        self.assertEqual(section.course.code, 'ICC4204')
+        self.assertEqual(section.course.program, self.program)
+        self.assertEqual(section.course.program.faculty, self.program.faculty)
+        self.assertEqual(section.academic_period, self.period)
+
+    def test_acepta_los_maximos(self):
+        response = self.create(section_count=20, capacity=200)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Section.objects.count(), 20)
+
+    def test_las_secciones_aparecen_en_el_detalle_del_curso(self):
+        # Base del criterio 4; la lista de secciones de la carrera es E2-12.
+        course_id = self.create(section_count=2).json()['id']
+
+        response = self.client.get(f'{COURSES_URL}{course_id}/')
+
+        self.assertEqual([section['number'] for section in response.json()['sections']], [1, 2])
+
+    def test_el_periodo_la_cantidad_y_los_cupos_son_obligatorios(self):
+        response = self.create(academic_period=None, section_count=None, capacity=None)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'academic_period', 'section_count', 'capacity'})
+        self.assertFalse(Course.objects.exists())
+
+    def test_rechaza_cantidades_y_cupos_invalidos_sin_crear_el_curso(self):
+        cases = [
+            ('section_count', 0), ('section_count', -1), ('section_count', 21), ('section_count', 'abc'),
+            ('capacity', 0), ('capacity', -5), ('capacity', 201), ('capacity', 'abc'),
+        ]
+        for field, value in cases:
+            with self.subTest(**{field: value}):
+                response = self.create(**{field: value})
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(list(response.json()), [field])
+        self.assertFalse(Course.objects.exists())
+        self.assertFalse(Section.objects.exists())
+
+    def test_informa_los_errores_del_curso_y_de_las_secciones_juntos(self):
+        self.create()
+
+        response = self.create(name='Otro nombre', capacity=0)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'code', 'capacity'})
+        self.assertEqual(response.json()['code'], [CODE_TAKEN])
+
+    def test_no_crea_el_curso_si_el_periodo_esta_desactivado(self):
+        self.period.is_active = False
+        self.period.save()
+
+        response = self.create()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'academic_period': [PERIOD_INACTIVE]})
+        self.assertFalse(Course.objects.exists())
+
+    def test_no_crea_el_curso_si_el_periodo_es_de_otra_universidad(self):
+        response = self.create(academic_period=self.otra_period.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'academic_period': [PERIOD_NOT_FOUND]})
+        self.assertFalse(Course.objects.exists())
+
+    def test_no_crea_el_curso_si_el_periodo_no_existe(self):
+        response = self.create(academic_period=999999)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'academic_period': [PERIOD_NOT_FOUND]})
+        self.assertFalse(Course.objects.exists())
+
+    def test_el_superadmin_usa_un_periodo_de_la_universidad_de_la_carrera(self):
+        # El período de la Universidad de Prueba no sirve para una carrera de Otra Universidad.
+        response = self.create(program=self.otra_program.pk, academic_period=self.period.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'academic_period': [PERIOD_NOT_FOUND]})
+        self.assertFalse(Course.objects.exists())
+
+    def test_si_fallan_las_secciones_al_guardar_no_queda_el_curso(self):
+        # Atomicidad: el curso alcanza a guardarse, pero la transacción lo deshace.
+        with mock.patch('academics.views.create_sections', side_effect=IntegrityError('falla simulada')):
+            with self.assertRaises(IntegrityError):
+                self.create()
+
+        self.assertFalse(Course.objects.exists())
+        self.assertFalse(Section.objects.exists())
+
+
+class ProgramAdminCreateSectionsTests(CourseApiTestCase):
+    """E2-11 como Admin de Carrera: crea secciones solo de cursos de su carrera (criterios 1 y 3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def test_crea_las_secciones_en_un_curso_de_su_carrera(self):
+        response = self.create(program=None, section_count=2)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            set(Section.objects.values_list('course__program', flat=True)),
+            {self.program.pk},
+        )
+
+    def test_aunque_envie_otra_carrera_las_secciones_quedan_en_la_suya(self):
+        # Criterio 3: no hay forma de crear secciones de un curso de otra carrera.
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+
+        response = self.create(program=industrial.pk, section_count=2)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertFalse(Section.objects.exclude(course__program=self.program).exists())
+
+    def test_no_puede_usar_un_periodo_de_otra_universidad(self):
+        response = self.create(program=None, academic_period=self.otra_period.pk)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'academic_period': [PERIOD_NOT_FOUND]})
+        self.assertFalse(Course.objects.exists())
+
+
+class CourseDetailSectionsTests(CourseApiTestCase):
+    """El detalle de un curso muestra sus secciones (E2-11)."""
+
+    def test_muestra_las_secciones_ordenadas_con_su_periodo(self):
+        course = create_course(self.prueba)
+        create_sections(course, self.period, 3, 40)
+
+        sections = self.client.get(course_url(course)).json()['sections']
+
+        self.assertEqual([section['number'] for section in sections], [1, 2, 3])
+        self.assertEqual(sections[0]['capacity'], 40)
+        self.assertEqual(sections[0]['academic_period']['code'], '2026-20')
+
+    def test_no_hace_una_consulta_por_cada_seccion(self):
+        course = create_course(self.prueba)
+        create_sections(course, self.period, 1, 40)
+        with CaptureQueriesContext(connection) as one_section:
+            self.client.get(course_url(course))
+        Section.objects.all().delete()
+        create_sections(course, self.period, 5, 40)
+
+        with CaptureQueriesContext(connection) as five_sections:
+            self.client.get(course_url(course))
+
+        self.assertEqual(len(five_sections), len(one_section))

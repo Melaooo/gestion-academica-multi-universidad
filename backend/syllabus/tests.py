@@ -62,7 +62,10 @@ def create_section(university, number=1, professor=None):
         code='ICC4204',
         defaults={'name': 'Introducción a la Ingeniería de Software'},
     )
-    return Section.objects.create(course=course, academic_period=period, number=number, professor=professor)
+    # Los cupos son obligatorios desde E2-11.
+    return Section.objects.create(
+        course=course, academic_period=period, number=number, capacity=45, professor=professor
+    )
 
 
 def create_structure(section, status=ProposalStatus.DRAFT, **fields):

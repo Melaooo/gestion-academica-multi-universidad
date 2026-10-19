@@ -11,11 +11,17 @@ const UNIVERSITIES_URL = "/api/institutions/universities/";
 const FACULTIES_URL = "/api/organization/faculties/";
 const PROGRAMS_URL = "/api/organization/programs/";
 const MY_PROGRAM_URL = "/api/organization/my-program/";
+const PERIODS_URL = "/api/academics/periods/";
 const COURSES_URL = "/api/academics/courses/";
+// Los mismos máximos que valida la API (E2-11); el navegador avisa antes de enviar.
+const MAX_SECTIONS = 20;
+const MAX_CAPACITY = 200;
 
 // Crear un curso en una carrera (E2-05), como el mockup "03 Crear curso" (J1).
 // El Admin de Carrera crea siempre en la suya; el SuperAdmin, que no tiene carrera
 // propia, elige primero la universidad y luego una de sus carreras activas.
+// Junto con el curso se crean sus secciones (E2-11): se elige un período activo de
+// la universidad, cuántas secciones (numeradas desde 1) y los cupos de cada una.
 export default function NewCoursePage() {
   const { session } = useOutletContext();
   const isSuperadmin = session.user.roles.includes("superadmin");
@@ -23,8 +29,10 @@ export default function NewCoursePage() {
   const [universities, setUniversities] = useState(null);
   const [faculties, setFaculties] = useState([]);
   const [programs, setPrograms] = useState([]);
+  const [periods, setPeriods] = useState([]);
   const [universityId, setUniversityId] = useState("");
   const [programId, setProgramId] = useState("");
+  const [periodId, setPeriodId] = useState("");
   const [myProgram, setMyProgram] = useState(null);
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
@@ -47,12 +55,26 @@ export default function NewCoursePage() {
       .catch(() => setErrors({ detail: "No se pudieron cargar las universidades y carreras." }));
   }, [isSuperadmin]);
 
+  useEffect(() => {
+    // El Admin de Carrera recibe solo los de su universidad; el SuperAdmin, todos.
+    apiFetch(PERIODS_URL)
+      .then(setPeriods)
+      .catch(() => setErrors((current) => ({ ...current, detail: "No se pudieron cargar los períodos." })));
+  }, []);
+
   // Carreras activas de la universidad elegida. La API de carreras no trae la
   // universidad, así que se cruza con las facultades activas de esa universidad.
   const facultyIds = faculties
     .filter((f) => f.is_active && f.university.id === Number(universityId))
     .map((f) => f.id);
   const visiblePrograms = programs.filter((p) => p.is_active && facultyIds.includes(p.faculty.id));
+
+  // Solo los períodos activos admiten secciones nuevas. El SuperAdmin ve los de la
+  // universidad que eligió; el Admin de Carrera ya recibe los de la suya.
+  const visiblePeriods = periods.filter(
+    (p) => p.is_active && (!isSuperadmin || p.university.id === Number(universityId)),
+  );
+  const periodsDisabled = isSuperadmin && !universityId;
 
   // Facultad que se muestra (solo lectura): la de la carrera elegida o la del Admin de Carrera.
   const selectedProgram = isSuperadmin ? visiblePrograms.find((p) => p.id === Number(programId)) : myProgram;
@@ -64,7 +86,13 @@ export default function NewCoursePage() {
     setSending(true);
     setErrors({});
     try {
-      const body = { code: form.get("code"), name: form.get("name") };
+      const body = {
+        code: form.get("code"),
+        name: form.get("name"),
+        academic_period: form.get("academic_period"),
+        section_count: form.get("section_count"),
+        capacity: form.get("capacity"),
+      };
       if (isSuperadmin) {
         body.program = form.get("program");
       }
@@ -98,6 +126,7 @@ export default function NewCoursePage() {
                   onChange={(event) => {
                     setUniversityId(event.target.value);
                     setProgramId("");
+                    setPeriodId("");
                   }}
                 >
                   <option value="" disabled>
@@ -163,12 +192,73 @@ export default function NewCoursePage() {
                 readOnly
               />
             </div>
-            {/* TODO (E2-11): Período, Sección, Cupos y Bloque horario son de la sección. */}
-            <SectionField id="period" label="Período" />
-            <SectionField id="section" label="Sección" />
-            <SectionField id="capacity" label="Cupos" />
+            <div>
+              <div className="org-field">
+                <label htmlFor="academic_period">Período</label>
+                <select
+                  className="org-input"
+                  id="academic_period"
+                  name="academic_period"
+                  required
+                  value={periodId}
+                  onChange={(event) => setPeriodId(event.target.value)}
+                  disabled={periodsDisabled}
+                >
+                  <option value="" disabled>
+                    {!periodsDisabled && visiblePeriods.length === 0
+                      ? "No hay períodos activos en la universidad"
+                      : "Selecciona un período"}
+                  </option>
+                  {visiblePeriods.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {errors.academic_period && <p className="org-error">{errors.academic_period.join(" ")}</p>}
+            </div>
+            <div>
+              <div className="org-field">
+                <label htmlFor="section_count">Cantidad de secciones</label>
+                <input
+                  className="org-input"
+                  id="section_count"
+                  name="section_count"
+                  type="number"
+                  min="1"
+                  max={MAX_SECTIONS}
+                  step="1"
+                  defaultValue="1"
+                  required
+                />
+              </div>
+              {errors.section_count && <p className="org-error">{errors.section_count.join(" ")}</p>}
+            </div>
+            <div>
+              <div className="org-field">
+                <label htmlFor="capacity">Cupos por sección</label>
+                <input
+                  className="org-input"
+                  id="capacity"
+                  name="capacity"
+                  type="number"
+                  min="1"
+                  max={MAX_CAPACITY}
+                  step="1"
+                  placeholder="45"
+                  required
+                />
+              </div>
+              {errors.capacity && <p className="org-error">{errors.capacity.join(" ")}</p>}
+            </div>
           </div>
-          <SectionField id="schedule" label="Bloque horario" />
+          {/* TODO: el bloque horario no está en el modelo de la sección ni en E2-11. Se muestra
+              bloqueado, como en el mockup, hasta que exista. */}
+          <div className="org-field">
+            <label htmlFor="schedule">Bloque horario</label>
+            <input className="org-input" id="schedule" placeholder="Disponible próximamente" disabled />
+          </div>
           <div className="org-actions">
             <button className="org-btn-primary" type="submit" disabled={sending}>
               Crear curso
@@ -180,16 +270,5 @@ export default function NewCoursePage() {
         </form>
       </div>
     </section>
-  );
-}
-
-// TODO (E2-11): campo de la sección, que todavía no existe. Se muestra bloqueado, como
-// en el mockup, y se reemplaza por el campo real al crear secciones.
-function SectionField({ id, label }) {
-  return (
-    <div className="org-field">
-      <label htmlFor={id}>{label}</label>
-      <input className="org-input" id={id} placeholder="Se define al crear la sección" disabled />
-    </div>
   );
 }

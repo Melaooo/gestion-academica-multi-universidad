@@ -4,12 +4,17 @@ from rest_framework import serializers
 from accounts.models import Role, User
 from user_management.services import assignable_users
 
-from .models import AcademicPeriod, Course, TeachingStaffMember
+from .models import AcademicPeriod, Course, Section, TeachingStaffMember, MAX_SECTION_CAPACITY
 
 CODE_TAKEN = 'Ya existe un curso con esa sigla en esta carrera.'
 STAFF_MEMBER_EXISTS = 'Este profesor ya está en la planta docente de esta carrera.'
 NOT_AN_ACTIVE_PROFESSOR = 'Este usuario no es un profesor activo de la universidad.'
 PROFESSOR_NOT_IN_STAFF = 'Este profesor no pertenece a la planta docente de la carrera.'
+# Máximo de secciones que se crean de una vez para un curso (E2-11). Evita que un
+# error de tipeo cree cientos de secciones; los cupos tienen su máximo en el modelo.
+MAX_SECTIONS_PER_COURSE = 20
+PERIOD_NOT_FOUND = 'El período académico no existe.'
+PERIOD_INACTIVE = 'El período académico está desactivado.'
 
 
 class AcademicPeriodSerializer(serializers.ModelSerializer):
@@ -181,3 +186,74 @@ class SectionProfessorSerializer(serializers.Serializer):
         if not assignable_users(university, Role.PROFESSOR).filter(pk=user.pk).exists():
             raise serializers.ValidationError(NOT_AN_ACTIVE_PROFESSOR)
         return user
+
+
+class NewSectionsSerializer(serializers.Serializer):
+    """
+    Petición de crear las secciones de un curso en un período (E2-11): el período,
+    cuántas secciones y cuántos cupos tiene cada una.
+
+    Solo valida, no guarda: la vista crea las secciones con create_sections. La
+    carrera llega en el contexto (`context={'program': ...}`), igual que en
+    CourseSerializer, y el período se busca solo entre los de su universidad, así
+    que uno de otra universidad responde que no existe. Hace las revisiones que
+    Section.clean() haría y que DRF y bulk_create no ejecutan: el período activo y
+    de la misma universidad. En `validated_data`, `academic_period` queda como el
+    objeto período, no como su id.
+    """
+
+    section_count = serializers.IntegerField(min_value=1, max_value=MAX_SECTIONS_PER_COURSE)
+    capacity = serializers.IntegerField(min_value=1, max_value=MAX_SECTION_CAPACITY)
+    academic_period = serializers.IntegerField()
+
+    def validate_academic_period(self, value):
+        university = self.context['program'].faculty.university
+        try:
+            period = AcademicPeriod.objects.get(pk=value, university=university)
+        except AcademicPeriod.DoesNotExist:
+            raise serializers.ValidationError(PERIOD_NOT_FOUND) from None
+        if not period.is_active:
+            raise serializers.ValidationError(PERIOD_INACTIVE)
+        return period
+
+
+class SectionSerializer(serializers.ModelSerializer):
+    """
+    Sección de un curso, para mostrarla (E2-11): número, cupos, estado y su
+    período, con el código y las fechas que usa el detalle del curso. El
+    profesor se agrega cuando se pueda asignar (E2-15).
+    """
+
+    academic_period = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Section
+        fields = ['id', 'number', 'capacity', 'is_active', 'academic_period']
+
+    def get_academic_period(self, section):
+        academic_period = section.academic_period
+        return {
+            'id': academic_period.id,
+            'code': academic_period.code,
+            'start_date': academic_period.start_date,
+            'end_date': academic_period.end_date,
+        }
+
+
+class CourseDetailSerializer(CourseSerializer):
+    """
+    Curso con sus secciones (E2-11), para el detalle y la respuesta al crearlo.
+
+    La lista de cursos (E2-06) sigue usando CourseSerializer, sin secciones, para
+    no traer las de cada curso. Las secciones y sus períodos se leen en una sola
+    consulta, ordenadas como indica Section.Meta.
+    """
+
+    sections = serializers.SerializerMethodField()
+
+    class Meta(CourseSerializer.Meta):
+        fields = CourseSerializer.Meta.fields + ['sections']
+
+    def get_sections(self, course):
+        sections = course.sections.select_related('academic_period')
+        return SectionSerializer(sections, many=True).data

@@ -18,7 +18,7 @@ class CourseAdmin(admin.ModelAdmin):
 
 @admin.register(Section)
 class SectionAdmin(admin.ModelAdmin):
-    list_display = ['course', 'academic_period', 'number', 'professor', 'is_active']
+    list_display = ['course', 'academic_period', 'number', 'capacity', 'professor', 'is_active']
     list_filter = ['is_active', 'academic_period']
     search_fields = ['course__code', 'course__name']
     list_select_related = ['course', 'academic_period', 'professor']

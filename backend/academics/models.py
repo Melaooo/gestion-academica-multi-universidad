@@ -4,6 +4,10 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
+# Cupo máximo de una sección (E2-11)
+MAX_SECTION_CAPACITY = 200
+
+
 class AcademicPeriodManager(models.Manager):
     def get_by_natural_key(self, university_domain, year, term):
         return self.get(university__domain=university_domain, year=year, term=term)
@@ -135,12 +139,12 @@ class Section(models.Model):
     """
     Sección de un curso en un período académico (E2-11).
 
-    El curso y el período deben ser de la misma universidad, y el número de
-    sección no se repite para un mismo curso y período. El profesor es
-    opcional: se asigna después, desde la planta docente de la carrera
-    (E2-15), y hasta entonces el modelo no valida quién es. No se puede borrar
-    un curso, un período ni un usuario que tenga secciones asociadas; en ese
-    caso solo se pueden desactivar.
+    El curso y el período deben ser de la misma universidad, el número de
+    sección no se repite para un mismo curso y período, y los cupos van entre
+    1 y 200 personas. El profesor es opcional: se asigna después, desde la
+    planta docente de la carrera (E2-15), y hasta entonces el modelo no valida
+    quién es. No se puede borrar un curso, un período ni un usuario que tenga
+    secciones asociadas; en ese caso solo se pueden desactivar.
     """
 
     course = models.ForeignKey(
@@ -158,6 +162,13 @@ class Section(models.Model):
     number = models.PositiveSmallIntegerField(
         'número de sección',
         validators=[MinValueValidator(1)],
+    )
+    capacity = models.PositiveSmallIntegerField(
+        'cupos',
+        validators=[
+            MinValueValidator(1),
+            MaxValueValidator(MAX_SECTION_CAPACITY),
+        ],
     )
     professor = models.ForeignKey(
         settings.AUTH_USER_MODEL,

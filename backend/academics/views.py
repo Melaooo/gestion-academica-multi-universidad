@@ -3,6 +3,7 @@ from django.db.models import ProtectedError, RestrictedError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 from accounts.models import Role
@@ -16,20 +17,23 @@ from user_management.services import assignable_users
 from .models import AcademicPeriod, Course, Section
 from .serializers import (
     AcademicPeriodSerializer,
+    CourseDetailSerializer,
     CourseSerializer,
+    NewSectionsSerializer,
+    PERIOD_INACTIVE,
+    PERIOD_NOT_FOUND,
     STAFF_MEMBER_EXISTS,
     SectionProfessorSerializer,
     TeachingStaffMemberSerializer,
     professor_data,
 )
+from .services import create_sections
 
 # Mismos mensajes que organization: lo desactivado no admite nuevas operaciones.
 UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
 FACULTY_INACTIVE = 'La facultad está desactivada.'
 PROGRAM_INACTIVE = 'La carrera está desactivada.'
 PROGRAM_NOT_FOUND = 'La carrera no existe.'
-PERIOD_NOT_FOUND = 'El período académico no existe.'
-PERIOD_INACTIVE = 'El período académico está desactivado.'
 PERIOD_HAS_SECTIONS = 'No se puede cambiar el año ni el semestre de un período con secciones.'
 COURSE_NOT_FOUND = 'El curso no existe.'
 STAFF_MEMBER_NOT_FOUND = 'El profesor no está en la planta docente.'
@@ -37,10 +41,26 @@ SECTION_NOT_FOUND = 'La sección no existe.'
 SECTION_INACTIVE = 'La sección está desactivada.'
 
 
+class CanViewOrCreatePeriods(BasePermission):
+    """
+    Consultar los períodos: el Admin de Universidad y el Admin de Carrera, que los necesita
+    para crear secciones (E2-11). Crearlos: solo el Admin de Universidad.
+    """
+
+    def has_permission(self, request, view):
+        if request.method == 'GET':
+            return HasRole(Role.UNIVERSITY_ADMIN, Role.PROGRAM_ADMIN)().has_permission(request, view)
+        return HasRole(Role.UNIVERSITY_ADMIN)().has_permission(request, view)
+
+
 @api_view(['GET', 'POST'])
-@permission_classes([HasRole(Role.UNIVERSITY_ADMIN)])
+@permission_classes([CanViewOrCreatePeriods])
 def periods(request):
-    """Lista los períodos (E2-02) o crea uno nuevo (E2-01). El SuperAdmin ve y opera sobre todos."""
+    """
+    Lista los períodos (E2-02) o crea uno nuevo (E2-01). El SuperAdmin ve y opera sobre todos.
+    El Admin de Universidad ve y crea solo en la suya; el Admin de Carrera solo ve los de su
+    universidad, para elegir dónde crear las secciones (E2-11).
+    """
     if request.method == 'GET':
         visible = filter_by_university(AcademicPeriod.objects.select_related('university'), request.user)
         return Response(AcademicPeriodSerializer(visible, many=True).data)
@@ -163,6 +183,12 @@ def courses(request):
     """
     Lista los cursos (E2-06) o crea uno nuevo (E2-05). El SuperAdmin ve todos y,
     al crear, indica la carrera; el Admin de Carrera ve y crea solo en la suya.
+
+    Al crear un curso se crean también sus secciones, numeradas desde 1, en un
+    período de la universidad de la carrera (E2-11). Se validan el curso y las
+    secciones a la vez, para responder todos los errores juntos, y se guardan en
+    una sola transacción: si algo falla, no queda ni el curso ni sus secciones.
+    Responde el curso con sus secciones.
     """
     if request.method == 'GET':
         return Response(CourseSerializer(_visible_courses(request), many=True).data)
@@ -175,18 +201,32 @@ def courses(request):
         return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
     if not program.is_active:
         return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
-    serializer = CourseSerializer(data=request.data, context={'program': program})
-    serializer.is_valid(raise_exception=True)
-    serializer.save()
-    return Response(serializer.data, status=status.HTTP_201_CREATED)
+    course_serializer = CourseSerializer(data=request.data, context={'program': program})
+    section_serializer = NewSectionsSerializer(data=request.data, context={'program': program})
+    errors = {}
+    if not course_serializer.is_valid():
+        errors.update(course_serializer.errors)
+    if not section_serializer.is_valid():
+        errors.update(section_serializer.errors)
+    if errors:
+        raise ValidationError(errors)
+    with transaction.atomic():
+        course = course_serializer.save()
+        create_sections(
+            course,
+            section_serializer.validated_data['academic_period'],
+            section_serializer.validated_data['section_count'],
+            section_serializer.validated_data['capacity'],
+        )
+    return Response(CourseDetailSerializer(course).data, status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET'])
 @permission_classes([HasRole(Role.PROGRAM_ADMIN)])
 def course_detail(request, pk):
-    """Muestra un curso (E2-05); lo usa la pantalla posterior a crearlo."""
+    """Muestra un curso con sus secciones (E2-05, E2-11); lo usa la pantalla posterior a crearlo."""
     course = _get_or_404(_visible_courses(request), COURSE_NOT_FOUND, pk=pk)
-    return Response(CourseSerializer(course).data)
+    return Response(CourseDetailSerializer(course).data)
 
 
 @api_view(['GET', 'POST'])

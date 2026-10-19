@@ -7,9 +7,36 @@ import OrgTopbar from "../organization/OrgTopbar";
 
 import "./academics.css";
 
+const MONTHS = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
+// Período como en el mockup: "2026-20 · Agosto – Diciembre 2026". Las fechas de la API
+// (AAAA-MM-DD) se leen por partes, sin pasar nada por Date, para no correrlas por la zona horaria.
+function formatPeriod({ code, start_date, end_date }) {
+  const [startYear, startMonth] = start_date.split("-");
+  const [endYear, endMonth] = end_date.split("-");
+  const start = MONTHS[Number(startMonth) - 1];
+  const end = `${MONTHS[Number(endMonth) - 1]} ${endYear}`;
+  const range = startYear === endYear ? `${start} – ${end}` : `${start} ${startYear} – ${end}`;
+  return `${code} · ${range}`;
+}
+
+// Aviso posterior a crear el curso: cuántas secciones se crearon y en qué período (E2-11).
+function sectionsSummary(sections) {
+  if (sections.length === 0) {
+    return "El curso no tiene secciones.";
+  }
+  const created = sections.length === 1 ? "Se creó 1 sección" : `Se crearon ${sections.length} secciones`;
+  return `${created} en el período ${sections[0].academic_period.code}.`;
+}
+
 // Detalle de un curso (E2-05), como la pantalla "05 Curso creado y asignado" del
 // mockup (J1). Si se llega recién creado (nota `created` en la navegación), muestra
 // el aviso de éxito y el botón para crear otro.
+// Las tarjetas y el período muestran la sección 1, que es a la que se llega después de
+// crear un curso con sus secciones (E2-11).
 export default function CourseDetailPage() {
   const { id } = useParams();
   const courseUrl = `/api/academics/courses/${id}/`;
@@ -17,6 +44,9 @@ export default function CourseDetailPage() {
   const [error, setError] = useState(null);
   const location = useLocation();
   const justCreated = location.state?.created;
+  const firstSection = course?.sections.find((section) => section.number === 1);
+  // Activo si el curso y su sección 1 lo están; un curso sin secciones depende solo de sí mismo.
+  const isActive = course?.is_active && (!firstSection || firstSection.is_active);
 
   useEffect(() => {
     apiFetch(courseUrl)
@@ -39,24 +69,24 @@ export default function CourseDetailPage() {
         {course && justCreated && (
           <div className="academics-success">
             <h3 className="academics-success-title">Curso creado correctamente</h3>
-            <p className="academics-success-text">Ya puedes usarlo para crear sus secciones.</p>
+            <p className="academics-success-text">{sectionsSummary(course.sections)}</p>
           </div>
         )}
         {course && (
           <>
-            {/* TODO (E2-11): los "—" son datos que el curso no tiene. Número de sección, cupos,
-                material, período y profesor salen de las secciones, y "Creado por" no se guarda
-                en ningún modelo. La carrera y la facultad sí vienen del curso. */}
+            {/* TODO: los "—" que quedan son datos que todavía no existen: el material, los
+                inscritos (siempre 0 hasta que haya inscripciones), el profesor (E2-15) y
+                "Creado por", que no se guarda en ningún modelo. */}
             <div className="academics-cards">
               <div className="academics-card">
                 <p className="academics-card-label">Sigla</p>
                 <p className="academics-card-value">{course.code}</p>
-                <p className="academics-card-hint">—</p>
+                <p className="academics-card-hint">{firstSection ? `Sección ${firstSection.number}` : "Sin secciones"}</p>
               </div>
               <div className="academics-card">
                 <p className="academics-card-label">Cupos</p>
-                <p className="academics-card-value">—</p>
-                <p className="academics-card-hint">—</p>
+                <p className="academics-card-value">{firstSection?.capacity ?? "—"}</p>
+                <p className="academics-card-hint">{firstSection ? "0 inscritos" : "—"}</p>
               </div>
               <div className="academics-card">
                 <p className="academics-card-label">Material</p>
@@ -65,10 +95,10 @@ export default function CourseDetailPage() {
               </div>
               <div className="academics-card">
                 <p className="academics-card-label">Estado</p>
-                <p className={`academics-card-value ${course.is_active ? "academics-card-value-active" : "academics-card-value-inactive"}`}>
-                  {course.is_active ? "Activo" : "Desactivado"}
+                <p className={`academics-card-value ${isActive ? "academics-card-value-active" : "academics-card-value-inactive"}`}>
+                  {isActive ? "Activo" : "Desactivado"}
                 </p>
-                <p className="academics-card-hint">—</p>
+                <p className="academics-card-hint">{firstSection?.academic_period.code ?? "—"}</p>
               </div>
             </div>
             <h3 className="org-section-title">
@@ -100,7 +130,7 @@ export default function CourseDetailPage() {
                 </tr>
                 <tr>
                   <td>Período</td>
-                  <td>—</td>
+                  <td>{firstSection ? formatPeriod(firstSection.academic_period) : "—"}</td>
                 </tr>
                 <tr>
                   <td>Creado por</td>
