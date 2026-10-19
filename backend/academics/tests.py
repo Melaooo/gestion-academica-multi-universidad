@@ -3,9 +3,10 @@ from pathlib import Path
 
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -1135,7 +1136,7 @@ def course_url(course):
 
 class CourseApiTestCase(TestCase):
     """
-    Base de los tests de la API de cursos (E2-05).
+    Base de los tests de la API de cursos (E2-05, E2-06).
 
     Por defecto la sesión es del SuperAdmin, que indica la carrera en el body. Los
     tests del Admin de Carrera inician sesión con `add_program_admin`.
@@ -1178,6 +1179,7 @@ class CoursePermissionTests(CourseApiTestCase):
 
     def requests(self):
         return [
+            ('get', COURSES_URL),
             ('post', COURSES_URL),
             ('get', course_url(self.course)),
         ]
@@ -1494,3 +1496,104 @@ class ProgramAdminCourseTests(CourseApiTestCase):
         response = self.client.get(course_url(course))
 
         self.assertEqual(response.status_code, 404)
+
+
+class ListCoursesTests(CourseApiTestCase):
+    """E2-06 · Consultar cursos (como SuperAdmin; el Admin de Carrera, en ProgramAdminListCoursesTests)."""
+
+    def list_courses(self):
+        response = self.client.get(COURSES_URL)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_responde_una_lista_vacia_si_no_hay_cursos(self):
+        self.assertEqual(self.list_courses(), [])
+
+    def test_el_superadmin_ve_los_cursos_de_todas_las_universidades_y_carreras(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        propio = create_course(self.prueba)
+        otra_carrera = create_course(self.prueba, code='ICC1001', name='Programación', program=industrial)
+        otra_universidad = create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program)
+
+        ids = [course['id'] for course in self.list_courses()]
+
+        self.assertCountEqual(ids, [propio.pk, otra_carrera.pk, otra_universidad.pk])
+
+    def test_cada_curso_trae_sus_datos_con_carrera_facultad_y_universidad(self):
+        course = create_course(self.otra, program=self.otra_program)
+
+        self.assertEqual(
+            self.list_courses(),
+            [
+                {
+                    'id': course.pk,
+                    'code': 'ICC4204',
+                    'name': 'Introducción a la Ingeniería de Software',
+                    'is_active': True,
+                    'program': {'id': self.otra_program.pk, 'name': 'Ingeniería Comercial'},
+                    'faculty': {'id': self.otra_program.faculty_id, 'name': 'Facultad de Economía'},
+                    'university': {'id': self.otra.pk, 'name': 'Otra Universidad'},
+                }
+            ],
+        )
+
+    def test_un_curso_recien_creado_aparece_en_la_lista(self):
+        create_course(self.prueba, code='ICC1001', name='Programación')
+
+        created = self.create().json()
+
+        self.assertIn(created, self.list_courses())
+
+    def test_incluye_los_cursos_desactivados_con_su_estado(self):
+        create_course(self.prueba)
+        create_course(self.prueba, code='ICC1001', name='Programación', is_active=False)
+
+        states = {course['code']: course['is_active'] for course in self.list_courses()}
+
+        self.assertEqual(states, {'ICC4204': True, 'ICC1001': False})
+
+    def test_viene_ordenada_por_sigla(self):
+        for code in ('ICC4204', 'ICC1001', 'ICC2101'):
+            create_course(self.prueba, code=code, name=f'Curso {code}')
+
+        codes = [course['code'] for course in self.list_courses()]
+
+        self.assertEqual(codes, ['ICC1001', 'ICC2101', 'ICC4204'])
+
+    def test_no_hace_una_consulta_por_cada_curso(self):
+        # La carrera, la facultad y la universidad se traen en la misma consulta
+        # (select_related): con más cursos no aumentan las consultas.
+        create_course(self.prueba)
+        with CaptureQueriesContext(connection) as one_course:
+            self.list_courses()
+        create_course(self.prueba, code='ICC1001', name='Programación')
+        create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program)
+
+        with CaptureQueriesContext(connection) as three_courses:
+            self.assertEqual(len(self.list_courses()), 3)
+
+        self.assertEqual(len(three_courses), len(one_course))
+
+
+class ProgramAdminListCoursesTests(CourseApiTestCase):
+    """E2-06 como Admin de Carrera: ve solo los cursos de su carrera (criterios 1 y 2)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.add_program_admin(self.program))
+
+    def test_ve_solo_los_cursos_de_su_carrera(self):
+        industrial = create_program(self.prueba, name='Ingeniería Civil Industrial')
+        propio = create_course(self.prueba, program=self.program)
+        create_course(self.prueba, code='ICC1001', name='Programación', program=industrial)
+        create_course(self.otra, code='ECO1001', name='Microeconomía', program=self.otra_program)
+
+        response = self.client.get(COURSES_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([course['id'] for course in response.json()], [propio.pk])
+
+    def test_un_curso_que_crea_aparece_en_su_lista(self):
+        created = self.create(program=None).json()
+
+        self.assertEqual(self.client.get(COURSES_URL).json(), [created])

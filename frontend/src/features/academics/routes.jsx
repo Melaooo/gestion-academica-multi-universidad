@@ -1,5 +1,6 @@
 import OrgGuard from "../organization/OrgGuard";
 import CourseDetailPage from "./CourseDetailPage";
+import CoursesPage from "./CoursesPage";
 import EditPeriodPage from "./EditPeriodPage";
 import NewCoursePage from "./NewCoursePage";
 import NewPeriodPage from "./NewPeriodPage";
@@ -21,6 +22,7 @@ export const academicsRoutes = [
   {
     element: <OrgGuard roles={["program_admin"]} />,
     children: [
+      { path: "cursos", element: <CoursesPage /> },
       { path: "cursos/nuevo", element: <NewCoursePage /> },
       { path: "cursos/:id", element: <CourseDetailPage /> },
     ],

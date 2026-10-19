@@ -1,4 +1,4 @@
-/* Estilos propios de cursos (E2-05); el resto viene de ../organization/organization.css. */
+/* Estilos propios de cursos (E2-05 y E2-06); el resto viene de ../organization/organization.css. */
 
 /* Campos en dos columnas, como el mockup "03 Crear curso" (J1). */
 .academics-grid {
@@ -119,6 +119,13 @@
   border-color: #e7eced;
   color: #a6b4b8;
   cursor: not-allowed;
+}
+
+/* Fila de curso desactivado en la lista (E2-06): fondo apagado y texto atenuado,
+  pero su sigla se sigue pudiendo abrir. */
+.academics-row-inactive {
+  background: #f7f5f3;
+  opacity: 0.6;
 }
 
 /* En pantallas angostas: una columna de campos y dos de tarjetas. */

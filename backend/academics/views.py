@@ -144,10 +144,16 @@ def _visible_courses(request):
     return courses.filter(program=_own_program(request.user))
 
 
-@api_view(['POST'])
+@api_view(['GET', 'POST'])
 @permission_classes([HasRole(Role.PROGRAM_ADMIN)])
 def courses(request):
-    """Crea un curso en una carrera (E2-05). El SuperAdmin indica en cuál."""
+    """
+    Lista los cursos (E2-06) o crea uno nuevo (E2-05). El SuperAdmin ve todos y,
+    al crear, indica la carrera; el Admin de Carrera ve y crea solo en la suya.
+    """
+    if request.method == 'GET':
+        return Response(CourseSerializer(_visible_courses(request), many=True).data)
+
     # Una universidad, facultad o carrera desactivada no admite cursos nuevos.
     program = _target_program(request)
     if not program.faculty.university.is_active:

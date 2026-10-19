@@ -18,6 +18,10 @@ export default function SuperadminPage() {
         <Link className="bo-tile" to="/superadmin/universidades">
           <div className="bo-tile-copy"><h3>Gestionar administradores</h3><p>Selecciona una universidad para consultar sus administradores y gestionar sus cuentas.</p><span className="bo-sr-only">Seleccionar universidad</span></div><span className="bo-tile__arrow"><Icon name="arrow" /></span>
         </Link>
+        {/* Cursos de todas las universidades (E2-06). */}
+        <Link className="bo-tile" to="/cursos">
+          <div className="bo-tile-copy"><h3>Consultar cursos</h3><p>Revisa los cursos de todas las universidades, con su carrera y su estado.</p><span className="bo-sr-only">Ver cursos</span></div><span className="bo-tile__arrow"><Icon name="arrow" /></span>
+        </Link>
       </div>
       <p className="bo-note"><Icon name="lock" /> Estás en el espacio de administración de la plataforma. Cada universidad conserva su propia gestión institucional.</p>
     </section>

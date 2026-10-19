@@ -79,7 +79,7 @@ export default function NewCoursePage() {
   return (
     <section className="org-page">
       <OrgTopbar
-        breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Cursos" }, { label: "Nuevo" }]}
+        breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Cursos", to: "/cursos" }, { label: "Nuevo" }]}
         title="Crear curso"
       />
       <div className="org-content">
@@ -173,7 +173,7 @@ export default function NewCoursePage() {
             <button className="org-btn-primary" type="submit" disabled={sending}>
               Crear curso
             </button>
-            <Link className="org-btn-secondary" to="/inicio">
+            <Link className="org-btn-secondary" to="/cursos">
               Cancelar
             </Link>
           </div>

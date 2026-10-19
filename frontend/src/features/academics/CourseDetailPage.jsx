@@ -29,7 +29,7 @@ export default function CourseDetailPage() {
       <OrgTopbar
         breadcrumb={[
           { label: "Inicio", to: "/inicio" },
-          { label: "Cursos" },
+          { label: "Cursos", to: "/cursos" },
           { label: course ? course.code : "…" },
         ]}
         title={course ? `${course.code} · ${course.name}` : "Curso"}
