@@ -10,7 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from academics.models import AcademicPeriod, Course, Section
+from academics.models import AcademicPeriod, Course, Enrollment, Section
 from accounts.models import Role, RoleAssignment, User
 from accounts.scoping import filter_by_university
 from institutions.models import University
@@ -77,6 +77,13 @@ def add_program_admin(program, name='admin.carrera'):
     user = User.objects.create_user(f'{name}@{university.domain}', university=university)
     RoleAssignment.objects.create(user=user, role=Role.PROGRAM_ADMIN, program=program)
     return user
+
+
+def add_enrolled_student(section, name='alumno'):
+    # Un alumno de la universidad de la sección, inscrito en ella (E2-16).
+    student = add_user(section.academic_period.university, name, Role.STUDENT)
+    Enrollment.objects.create(section=section, student=student)
+    return student
 
 
 def create_section(university, number=1, professor=None):
@@ -1077,10 +1084,44 @@ class MySectionsApiTests(SyllabusApiTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), [])
 
-    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
-        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor_ni_alumno(self):
+        self.client.force_login(add_program_admin(self.course.program))
 
         self.assertEqual(self.client.get(MY_SECTIONS_URL).status_code, 403)
+
+    def test_muestra_al_alumno_sus_secciones_con_la_version_vigente(self):
+        current = create_structure(self.section, ProposalStatus.APPROVED, reviewed_at=timezone.now())
+        # El alumno no ve propuestas: la abierta de la sección no aparece.
+        create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.client.force_login(add_enrolled_student(self.section))
+
+        response = self.client.get(MY_SECTIONS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        section = response.json()[0]
+        self.assertEqual(section['id'], self.section.pk)
+        self.assertEqual(section['current_structure']['id'], current.pk)
+        self.assertIsNone(section['open_structure'])
+
+    def test_al_alumno_solo_le_muestra_las_secciones_donde_esta_inscrito(self):
+        enrolled = create_section(self.prueba, number=2)
+        left = create_section(self.prueba, number=3)
+        student = add_enrolled_student(enrolled)
+        # De la sección 3 se desinscribió, así que ya no aparece (E2-17).
+        Enrollment.objects.create(section=left, student=student, is_active=False)
+        self.client.force_login(student)
+
+        response = self.client.get(MY_SECTIONS_URL)
+
+        self.assertEqual([section['id'] for section in response.json()], [enrolled.pk])
+
+    def test_un_alumno_sin_inscripciones_recibe_una_lista_vacia(self):
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        response = self.client.get(MY_SECTIONS_URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
 
     def test_rechaza_sin_sesion(self):
         self.client.logout()
@@ -1400,11 +1441,86 @@ class CurrentStructureApiTests(SyllabusApiTestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json(), {'detail': 'La sección no existe.'})
 
-    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor_ni_alumno(self):
         create_structure(self.section, ProposalStatus.APPROVED)
-        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+        self.client.force_login(add_program_admin(self.course.program))
 
         self.assertEqual(self.client.get(current_structure_url(self.section)).status_code, 403)
+
+    def test_el_alumno_inscrito_ve_la_version_vigente(self):
+        current = create_structure(self.section, ProposalStatus.APPROVED)
+        # Mientras un cambio está en revisión, el alumno sigue viendo la versión aprobada.
+        create_structure(self.section, ProposalStatus.IN_REVIEW)
+        self.client.force_login(add_enrolled_student(self.section))
+
+        response = self.client.get(current_structure_url(self.section))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], current.pk)
+        self.assertEqual(response.json()['status'], 'approved')
+
+    def test_el_alumno_no_ve_las_propuestas(self):
+        self.client.force_login(add_enrolled_student(self.section))
+
+        for status in [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.REJECTED]:
+            with self.subTest(status=status):
+                structure = create_structure(self.section, status)
+
+                response = self.client.get(current_structure_url(self.section))
+
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json(), {'detail': 'La sección todavía no tiene una estructura aprobada.'})
+                structure.delete()
+
+    def test_el_alumno_no_ve_los_datos_internos_de_la_revision(self):
+        # Una versión que se rechazó, se corrigió y se aprobó conserva el motivo del rechazo, que es
+        # para el profesor, igual que quién la envió y la aprobó.
+        create_structure(
+            self.section,
+            ProposalStatus.APPROVED,
+            rejection_reason=REJECTION_REASON,
+            submitted_by=self.professor,
+            submitted_at=timezone.now(),
+            reviewed_by=add_program_admin(self.course.program),
+            reviewed_at=timezone.now(),
+        )
+        professor_view = self.client.get(current_structure_url(self.section)).json()
+        self.client.force_login(add_enrolled_student(self.section))
+
+        student_view = self.client.get(current_structure_url(self.section)).json()
+
+        self.assertEqual(professor_view['rejection_reason'], REJECTION_REASON)
+        self.assertEqual(list(student_view), ['id', 'section', 'status', 'units', 'schedule', 'reviewed_at'])
+        self.assertIsNotNone(student_view['reviewed_at'])
+
+    def test_responde_404_a_un_alumno_de_otra_seccion(self):
+        create_structure(self.section, ProposalStatus.APPROVED)
+        # Inscrito en otra sección del mismo curso: solo ve la suya.
+        self.client.force_login(add_enrolled_student(create_section(self.prueba, number=2)))
+
+        response = self.client.get(current_structure_url(self.section))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La sección no existe.'})
+
+    def test_responde_404_si_el_alumno_se_desinscribio(self):
+        create_structure(self.section, ProposalStatus.APPROVED)
+        student = add_enrolled_student(self.section)
+        # Desinscribir desactiva la inscripción en vez de borrarla (E2-17).
+        Enrollment.objects.filter(student=student).update(is_active=False)
+        self.client.force_login(student)
+
+        self.assertEqual(self.client.get(current_structure_url(self.section)).status_code, 404)
+
+    def test_responde_404_a_un_alumno_de_otra_universidad(self):
+        create_structure(self.section, ProposalStatus.APPROVED)
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        student = add_user(otra, 'alumno', Role.STUDENT)
+        # La base de datos lo permite; lo impide Enrollment.clean(), que aquí se salta a propósito.
+        Enrollment.objects.create(section=self.section, student=student)
+        self.client.force_login(student)
+
+        self.assertEqual(self.client.get(current_structure_url(self.section)).status_code, 404)
 
 
 class StructureReviewApiTestCase(SyllabusApiTestCase):
@@ -2410,10 +2526,46 @@ class MyCoursesApiTests(SyllabusApiTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), [])
 
-    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
-        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor_ni_alumno(self):
+        self.client.force_login(add_program_admin(self.course.program))
 
         self.assertEqual(self.client.get(MY_COURSES_URL).status_code, 403)
+
+    def test_muestra_al_alumno_los_cursos_de_sus_secciones_con_la_version_vigente(self):
+        current = create_syllabus(self.course, ProposalStatus.APPROVED, reviewed_at=timezone.now())
+        # El alumno no ve propuestas: la abierta del curso no aparece.
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW)
+        self.client.force_login(add_enrolled_student(self.section))
+
+        response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual(response.status_code, 200)
+        course = response.json()[0]
+        self.assertEqual(course['id'], self.course.pk)
+        self.assertEqual(course['current_syllabus']['id'], current.pk)
+        self.assertIsNone(course['open_syllabus'])
+
+    def test_al_alumno_solo_le_muestra_los_cursos_donde_esta_inscrito(self):
+        # Inscrito en dos secciones de otro curso: ese curso aparece una vez, y el del profesor no.
+        other_course = create_course_like(self.course, 'ICC5130')
+        student = add_user(self.prueba, 'alumno', Role.STUDENT)
+        for number in [1, 2]:
+            section = Section.objects.create(
+                course=other_course, academic_period=self.section.academic_period, number=number, capacity=45
+            )
+            Enrollment.objects.create(section=section, student=student)
+        self.client.force_login(student)
+
+        response = self.client.get(MY_COURSES_URL)
+
+        self.assertEqual([course['id'] for course in response.json()], [other_course.pk])
+
+    def test_al_alumno_desinscrito_no_le_muestra_el_curso(self):
+        student = add_enrolled_student(self.section)
+        Enrollment.objects.filter(student=student).update(is_active=False)
+        self.client.force_login(student)
+
+        self.assertEqual(self.client.get(MY_COURSES_URL).json(), [])
 
     def test_rechaza_sin_sesion(self):
         self.client.logout()
@@ -2670,11 +2822,80 @@ class CurrentSyllabusApiTests(SyllabusApiTestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
 
-    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+    def test_rechaza_a_un_usuario_sin_el_rol_profesor_ni_alumno(self):
         create_syllabus(self.course, ProposalStatus.APPROVED)
-        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+        self.client.force_login(add_program_admin(self.course.program))
 
         self.assertEqual(self.client.get(current_syllabus_url(self.course)).status_code, 403)
+
+    def test_el_alumno_inscrito_ve_el_syllabus_vigente(self):
+        current = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        # Mientras un cambio está en revisión, el alumno sigue viendo la versión aprobada.
+        create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+        self.client.force_login(add_enrolled_student(self.section))
+
+        response = self.client.get(current_syllabus_url(self.course))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], current.pk)
+        self.assertEqual(response.json()['file']['url'], syllabus_url(current, 'file/'))
+
+    def test_el_alumno_no_ve_las_propuestas(self):
+        self.client.force_login(add_enrolled_student(self.section))
+
+        for status in [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.REJECTED]:
+            with self.subTest(status=status):
+                syllabus = create_syllabus(self.course, status)
+
+                response = self.client.get(current_syllabus_url(self.course))
+
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json(), {'detail': 'El curso todavía no tiene un syllabus aprobado.'})
+                syllabus.delete()
+
+    def test_el_alumno_no_ve_los_datos_internos_de_la_revision(self):
+        # Un syllabus que se rechazó, se corrigió y se aprobó conserva el motivo del rechazo; ese motivo,
+        # el del cambio y quién lo envió y lo aprobó son para los profesores y el Admin de Carrera.
+        create_syllabus(
+            self.course,
+            ProposalStatus.APPROVED,
+            rejection_reason=REJECTION_REASON,
+            change_reason='Se actualizó la bibliografía.',
+            submitted_by=self.professor,
+            submitted_at=timezone.now(),
+            reviewed_by=add_program_admin(self.course.program),
+            reviewed_at=timezone.now(),
+            **WITH_PDF,
+        )
+        professor_view = self.client.get(current_syllabus_url(self.course)).json()
+        self.client.force_login(add_enrolled_student(self.section))
+
+        student_view = self.client.get(current_syllabus_url(self.course)).json()
+
+        self.assertEqual(professor_view['rejection_reason'], REJECTION_REASON)
+        self.assertEqual(professor_view['change_reason'], 'Se actualizó la bibliografía.')
+        self.assertEqual(list(student_view), ['id', 'course', 'status', 'file', 'reviewed_at'])
+
+    def test_responde_404_a_un_alumno_de_otro_curso(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED)
+        other_course = create_course_like(self.course, 'ICC4205')
+        other_section = Section.objects.create(
+            course=other_course, academic_period=self.section.academic_period, number=1, capacity=45
+        )
+        self.client.force_login(add_enrolled_student(other_section))
+
+        response = self.client.get(current_syllabus_url(self.course))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El curso no existe.'})
+
+    def test_responde_404_si_el_alumno_se_desinscribio(self):
+        create_syllabus(self.course, ProposalStatus.APPROVED)
+        student = add_enrolled_student(self.section)
+        Enrollment.objects.filter(student=student).update(is_active=False)
+        self.client.force_login(student)
+
+        self.assertEqual(self.client.get(current_syllabus_url(self.course)).status_code, 404)
 
 
 class SaveSyllabusApiTests(SyllabusApiTestCase):
@@ -2971,11 +3192,42 @@ class SyllabusFileApiTests(SyllabusApiTestCase):
 
         self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 404)
 
-    def test_rechaza_a_un_usuario_sin_el_rol_profesor(self):
+    def test_rechaza_a_un_admin_de_universidad(self):
         syllabus = create_syllabus(self.course, **WITH_PDF)
-        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+        self.client.force_login(add_user(self.prueba, 'admin', Role.UNIVERSITY_ADMIN))
 
         self.assertEqual(self.client.get(syllabus_url(syllabus, 'file/')).status_code, 403)
+
+    def test_el_alumno_inscrito_descarga_el_pdf_vigente(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        self.client.force_login(add_enrolled_student(self.section))
+
+        response = self.client.get(syllabus_url(syllabus, 'file/'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.getvalue(), PDF_CONTENT)
+
+    def test_el_alumno_no_descarga_otras_versiones(self):
+        # Ni la propuesta en revisión ni una versión reemplazada: solo la vigente.
+        in_review = create_syllabus(self.course, ProposalStatus.IN_REVIEW, **WITH_PDF)
+        superseded = create_syllabus(self.course, ProposalStatus.SUPERSEDED, **WITH_PDF)
+        self.client.force_login(add_enrolled_student(self.section))
+
+        for syllabus in [in_review, superseded]:
+            with self.subTest(status=syllabus.status):
+                response = self.client.get(syllabus_url(syllabus, 'file/'))
+
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json(), {'detail': 'La propuesta no existe.'})
+
+    def test_responde_404_a_un_alumno_no_inscrito(self):
+        syllabus = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        self.client.force_login(add_user(self.prueba, 'alumno', Role.STUDENT))
+
+        response = self.client.get(syllabus_url(syllabus, 'file/'))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'La propuesta no existe.'})
 
 
 class SyllabusReviewApiTestCase(StructureReviewApiTestCase):

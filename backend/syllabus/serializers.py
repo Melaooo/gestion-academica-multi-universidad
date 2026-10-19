@@ -127,6 +127,21 @@ class StructureSerializer(serializers.ModelSerializer):
         return structure.reviewed_by and structure.reviewed_by.email
 
 
+class StudentStructureSerializer(StructureSerializer):
+    """
+    La versión vigente tal como la ve el alumno (E3-13): su contenido y desde cuándo rige. Sin los
+    datos internos de la revisión: ni el motivo de un rechazo anterior, que la propuesta conserva al
+    aprobarse, ni quién la envió y la aprobó.
+    """
+
+    rejection_reason = None
+    submitted_by = None
+    reviewed_by = None
+
+    class Meta(StructureSerializer.Meta):
+        fields = ['id', 'section', 'status', 'units', 'schedule', 'reviewed_at']
+
+
 class ReviewStructureSerializer(serializers.ModelSerializer):
     """
     Propuesta de estructura en la lista del Admin de Carrera: su sección, su estado y
@@ -281,6 +296,21 @@ class SyllabusSerializer(serializers.ModelSerializer):
 
     def get_reviewed_by(self, syllabus):
         return syllabus.reviewed_by and syllabus.reviewed_by.email
+
+
+class StudentSyllabusSerializer(SyllabusSerializer):
+    """
+    El syllabus vigente tal como lo ve el alumno (E3-13): su PDF y desde cuándo rige. Sin los datos
+    internos de la revisión: ni el motivo de un rechazo anterior ni el del cambio, ni quién lo envió
+    y lo aprobó.
+    """
+
+    rejection_reason = None
+    submitted_by = None
+    reviewed_by = None
+
+    class Meta(SyllabusSerializer.Meta):
+        fields = ['id', 'course', 'status', 'file', 'reviewed_at']
 
 
 class ReviewSyllabusSerializer(serializers.ModelSerializer):

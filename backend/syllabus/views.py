@@ -9,7 +9,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from academics.models import Course, Section
+from academics.models import Course, Enrollment, Section
 from accounts.models import Role
 from accounts.permissions import HasRole
 from accounts.scoping import filter_by_university
@@ -22,6 +22,8 @@ from .serializers import (
     ReviewSyllabusSerializer,
     StructureContentSerializer,
     StructureSerializer,
+    StudentStructureSerializer,
+    StudentSyllabusSerializer,
     SyllabusContentSerializer,
     SyllabusSerializer,
 )
@@ -86,6 +88,14 @@ def _reviewable_structures(user):
     return structures.filter(section__course__program__in=programs)
 
 
+def _with_content(structures):
+    # Con lo que muestra StructureSerializer, sin una consulta por fila: la sección, quién envió y
+    # revisó la propuesta, sus unidades y su cronograma.
+    return structures.select_related(
+        'section__course', 'section__academic_period', 'submitted_by', 'reviewed_by'
+    ).prefetch_related('units', Prefetch('schedule', queryset=ScheduleEntry.objects.select_related('unit')))
+
+
 def _visible_structures(user):
     """
     Las propuestas de estructura que ve quien pide en detalle: todas las de sus secciones
@@ -93,10 +103,7 @@ def _visible_structures(user):
     """
     reviewable = _reviewable_structures(user).values('pk')
     return filter_by_university(
-        SectionStructure.objects.filter(Q(section__professor=user) | Q(pk__in=reviewable))
-        .select_related('section__course', 'section__academic_period', 'submitted_by', 'reviewed_by')
-        .prefetch_related('units', Prefetch('schedule', queryset=ScheduleEntry.objects.select_related('unit'))),
-        user,
+        _with_content(SectionStructure.objects.filter(Q(section__professor=user) | Q(pk__in=reviewable))), user
     )
 
 
@@ -159,6 +166,16 @@ def _visible_syllabi(user):
     )
 
 
+def _downloadable_syllabi(user):
+    """
+    Los syllabus cuyo PDF descarga quien pide: los que ve en detalle (_visible_syllabi) y, para el
+    alumno, solo la versión vigente de los cursos donde está inscrito en alguna sección (E3-13).
+    """
+    visible = _visible_syllabi(user).values('pk')
+    current = CourseSyllabus.objects.filter(course__in=_readable_courses(user), status=ProposalStatus.APPROVED)
+    return filter_by_university(CourseSyllabus.objects.filter(Q(pk__in=visible) | Q(pk__in=current.values('pk'))), user)
+
+
 def _reviewable_syllabi_with_program(user):
     # Para aprobar o rechazar: con el curso, su carrera, su facultad y su universidad, que se revisan antes.
     return _reviewable_syllabi(user).select_related('course__program__faculty__university')
@@ -198,19 +215,26 @@ def _professor_sections(user):
     return filter_by_university(Section.objects.filter(professor=user), user)
 
 
+def _readable_sections(user):
+    # Las secciones cuya versión vigente ve quien pide: el profesor, las suyas; el alumno, aquellas donde
+    # tiene una inscripción activa (E2-16). Cualquier otra responde lo mismo que una que no existe.
+    enrolled = Enrollment.objects.filter(student=user, is_active=True).values('section')
+    return filter_by_university(Section.objects.filter(Q(professor=user) | Q(pk__in=enrolled)), user)
+
+
 def _professor_structures(user):
-    return filter_by_university(
-        SectionStructure.objects.filter(section__professor=user)
-        .select_related('section__course', 'section__academic_period', 'submitted_by', 'reviewed_by')
-        .prefetch_related('units', Prefetch('schedule', queryset=ScheduleEntry.objects.select_related('unit'))),
-        user,
-    )
+    return filter_by_university(_with_content(SectionStructure.objects.filter(section__professor=user)), user)
 
 
 def _professor_courses(user):
     # Los cursos donde el profesor tiene al menos una sección, en cualquier estado (E3-01). Un curso
     # sin secciones suyas, o de otra universidad, responde lo mismo que uno que no existe.
     return filter_by_university(Course.objects.filter(sections__professor=user).distinct(), user)
+
+
+def _readable_courses(user):
+    # Los cursos cuyo syllabus vigente ve quien pide: los de las secciones que ve (_readable_sections).
+    return filter_by_university(Course.objects.filter(pk__in=_readable_sections(user).values('course')), user)
 
 
 def _professor_syllabi(user):
@@ -241,25 +265,24 @@ def _conflict(error):
 
 
 @api_view(['GET'])
-@permission_classes([HasRole(Role.PROFESSOR)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.STUDENT)])
 def my_sections(request):
-    """Las secciones del profesor, con la versión vigente y la propuesta abierta de su estructura (E3-04)."""
-    sections = filter_by_university(
-        Section.objects.filter(professor=request.user)
-        .select_related('course', 'academic_period')
-        .prefetch_related(
-            Prefetch(
-                'structures',
-                queryset=SectionStructure.objects.filter(status=ProposalStatus.APPROVED),
-                to_attr='current_structures',
-            ),
-            Prefetch(
-                'structures',
-                queryset=SectionStructure.objects.filter(status__in=OPEN_STATUSES),
-                to_attr='open_structures',
-            ),
+    """
+    Las secciones del profesor, con la versión vigente y la propuesta abierta de su estructura
+    (E3-04), y las secciones donde el alumno está inscrito, con su versión vigente (E3-13).
+    """
+    sections = _readable_sections(request.user).select_related('course', 'academic_period').prefetch_related(
+        Prefetch(
+            'structures',
+            queryset=SectionStructure.objects.filter(status=ProposalStatus.APPROVED),
+            to_attr='current_structures',
         ),
-        request.user,
+        Prefetch(
+            'structures',
+            # Las propuestas son del profesor de la sección: en las secciones del alumno, siempre vacía.
+            queryset=SectionStructure.objects.filter(status__in=OPEN_STATUSES, section__professor=request.user),
+            to_attr='open_structures',
+        ),
     )
     return Response(MySectionSerializer(sections, many=True).data)
 
@@ -370,21 +393,28 @@ def reject_structure(request, pk):
 
 
 @api_view(['GET'])
-@permission_classes([HasRole(Role.PROFESSOR)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.STUDENT)])
 def current_structure(request, pk):
-    """La versión vigente de la estructura de la sección: la aprobada."""
-    section = _get_or_404(_professor_sections(request.user), SECTION_NOT_FOUND, pk=pk)
-    structure = _get_or_404(
-        _professor_structures(request.user), NO_CURRENT_STRUCTURE, section=section, status=ProposalStatus.APPROVED
-    )
-    return Response(StructureSerializer(structure).data)
+    """
+    La versión vigente de la estructura de la sección, la aprobada: la ven su profesor y los
+    alumnos inscritos en ella (E3-13). El alumno nunca ve las propuestas, y de esta versión ve
+    solo el contenido y desde cuándo rige.
+    """
+    section = _get_or_404(_readable_sections(request.user), SECTION_NOT_FOUND, pk=pk)
+    structure = _get_or_404(_with_content(section.structures), NO_CURRENT_STRUCTURE, status=ProposalStatus.APPROVED)
+    # Los datos de la revisión son del profesor de la sección; el alumno inscrito ve solo el contenido.
+    serializer = StructureSerializer if section.professor_id == request.user.pk else StudentStructureSerializer
+    return Response(serializer(structure).data)
 
 
 @api_view(['GET'])
-@permission_classes([HasRole(Role.PROFESSOR)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.STUDENT)])
 def my_courses(request):
-    """Los cursos del profesor, con la versión vigente y la propuesta abierta de su syllabus (E3-10)."""
-    courses = _professor_courses(request.user).prefetch_related(
+    """
+    Los cursos del profesor, con la versión vigente y la propuesta abierta de su syllabus (E3-10),
+    y los cursos de las secciones donde el alumno está inscrito, con su versión vigente (E3-13).
+    """
+    courses = _readable_courses(request.user).prefetch_related(
         Prefetch(
             'syllabi',
             queryset=CourseSyllabus.objects.filter(status=ProposalStatus.APPROVED),
@@ -392,7 +422,10 @@ def my_courses(request):
         ),
         Prefetch(
             'syllabi',
-            queryset=CourseSyllabus.objects.filter(status__in=OPEN_STATUSES),
+            # Las propuestas son de los profesores del curso: en los cursos del alumno, siempre vacía.
+            queryset=CourseSyllabus.objects.filter(
+                status__in=OPEN_STATUSES, course__in=_professor_courses(request.user)
+            ),
             to_attr='open_syllabi',
         ),
     )
@@ -455,13 +488,14 @@ def syllabus_detail(request, pk):
 
 
 @api_view(['GET'])
-@permission_classes([HasRole(Role.PROFESSOR, Role.PROGRAM_ADMIN)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.PROGRAM_ADMIN, Role.STUDENT)])
 def syllabus_file(request, pk):
     """
     El PDF de una propuesta de syllabus, para abrirlo en el navegador. Lo descargan los
     mismos que ven la propuesta: los profesores del curso y el Admin de Carrera que la revisa.
+    El alumno inscrito en el curso descarga solo el de la versión vigente (E3-13).
     """
-    syllabus = _get_or_404(_visible_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
+    syllabus = _get_or_404(_downloadable_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
     if not syllabus.pdf_size:
         raise NotFound(NO_PDF)
     return FileResponse(io.BytesIO(bytes(syllabus.pdf)), content_type='application/pdf', filename=syllabus.pdf_name)
@@ -517,11 +551,20 @@ def reject_syllabus(request, pk):
 
 
 @api_view(['GET'])
-@permission_classes([HasRole(Role.PROFESSOR)])
+@permission_classes([HasRole(Role.PROFESSOR, Role.STUDENT)])
 def current_syllabus(request, pk):
-    """La versión vigente del syllabus del curso: la aprobada (E3-02)."""
-    course = _get_or_404(_professor_courses(request.user), COURSE_NOT_FOUND, pk=pk)
+    """
+    La versión vigente del syllabus del curso, la aprobada (E3-02): la ven los profesores del
+    curso y los alumnos inscritos en alguna de sus secciones (E3-13). El alumno ve solo el PDF
+    y desde cuándo rige.
+    """
+    course = _get_or_404(_readable_courses(request.user), COURSE_NOT_FOUND, pk=pk)
     syllabus = _get_or_404(
-        _professor_syllabi(request.user), NO_CURRENT_SYLLABUS, course=course, status=ProposalStatus.APPROVED
+        course.syllabi.select_related('course', 'submitted_by', 'reviewed_by'),
+        NO_CURRENT_SYLLABUS,
+        status=ProposalStatus.APPROVED,
     )
-    return Response(SyllabusSerializer(syllabus).data)
+    # Los datos de la revisión son de los profesores del curso; el alumno inscrito ve solo el PDF.
+    teaches = _professor_courses(request.user).filter(pk=course.pk).exists()
+    serializer = SyllabusSerializer if teaches else StudentSyllabusSerializer
+    return Response(serializer(syllabus).data)
