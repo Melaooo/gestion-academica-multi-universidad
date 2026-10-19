@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "./api";
 import CourseSyllabusPage from "./CourseSyllabusPage";
-import { apiError, renderE3, section } from "./testUtils";
+import { apiError, renderE3, section, session } from "./testUtils";
 
 vi.mock("./api", () => ({
   getSyllabusState: vi.fn(),
+  getCurrentSyllabus: vi.fn(),
   openSyllabus: vi.fn(),
   saveSyllabus: vi.fn(),
   submitSyllabus: vi.fn(),
@@ -232,5 +233,31 @@ describe("CourseSyllabusPage: propuesta abierta (E3-03, E3-06, E3-10, E3-11, E3-
     renderPage();
     expect(await screen.findByText(/El curso está desactivado/)).toBeTruthy();
     expect(screen.queryByLabelText("Archivo PDF del syllabus")).toBeNull();
+  });
+});
+
+describe("CourseSyllabusPage: alumno (E3-13)", () => {
+  const student = { session: session(["student"], "alumno@prueba.cl") };
+
+  it("muestra solo el syllabus vigente, para verlo o descargarlo, sin quién lo aprobó", async () => {
+    api.getCurrentSyllabus.mockResolvedValue({ id: 1, course: COURSE, status: "approved", file: CURRENT.file, reviewed_at: CURRENT.reviewed_at });
+
+    renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus", student);
+
+    expect(await screen.findByRole("link", { name: "Ver PDF" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver PDF" }).getAttribute("href")).toBe("http://api/api/syllabus/syllabi/1/file/");
+    expect(api.getCurrentSyllabus).toHaveBeenCalledWith(2);
+    expect(screen.getByText(/aprobado el 02-08-2026/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Syllabus" })).toBeTruthy();
+    expect(screen.queryByLabelText("Archivo PDF del syllabus")).toBeNull();
+    expect(api.getSyllabusState).not.toHaveBeenCalled();
+  });
+
+  it("avisa si el curso todavía no tiene syllabus aprobado", async () => {
+    api.getCurrentSyllabus.mockRejectedValue(apiError(404, { detail: "El curso todavía no tiene un syllabus aprobado." }));
+
+    renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus", student);
+
+    expect(await screen.findByText("El curso todavía no tiene un syllabus aprobado.")).toBeTruthy();
   });
 });

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import CourseSchedulePage from "./CourseSchedulePage";
-import { apiError, renderE3, section } from "./testUtils";
+import { apiError, renderE3, section, session } from "./testUtils";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
@@ -246,5 +246,35 @@ describe("CourseSchedulePage: sin propuesta abierta", () => {
     renderPage({ sections: [section({ id: 99 })] });
 
     expect(screen.getByText("El curso no existe.")).toBeTruthy();
+  });
+});
+
+describe("CourseSchedulePage: alumno (E3-13)", () => {
+  const student = { session: session(["student"], "alumno@prueba.cl"), sections: [section()] };
+
+  it("muestra solo la versión vigente, con la fecha de aprobación y sin quién la aprobó", async () => {
+    // Al alumno la API no le manda submitted_by ni reviewed_by.
+    const { rejection_reason, submitted_by, reviewed_by, ...vigente } = structure({
+      status: "approved",
+      reviewed_at: "2026-09-01T12:00:00-03:00",
+    });
+    apiFetch.mockResolvedValueOnce(vigente);
+
+    renderPage(student);
+
+    expect(await screen.findByText("Historias de usuario")).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledWith("/api/syllabus/sections/7/current-structure/");
+    expect(screen.getByText("Aprobada el 01-09-2026")).toBeTruthy();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Guardar borrador" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Proponer cambio" })).toBeNull();
+  });
+
+  it("avisa si todavía no hay cronograma aprobado", async () => {
+    apiFetch.mockRejectedValueOnce(apiError(404, { detail: "La sección todavía no tiene una estructura aprobada." }));
+
+    renderPage(student);
+
+    expect(await screen.findByText("La sección todavía no tiene una estructura aprobada.")).toBeTruthy();
   });
 });

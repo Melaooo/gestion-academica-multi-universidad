@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FieldError } from "../academics/PeriodForm";
 import OrgTopbar from "../organization/OrgTopbar";
 import "../organization/organization.css";
-import { getSyllabusState, openSyllabus, saveSyllabus, submitSyllabus, syllabusFileUrl } from "./api";
+import { getCurrentSyllabus, getSyllabusState, openSyllabus, saveSyllabus, submitSyllabus, syllabusFileUrl } from "./api";
 import ConfirmBox from "./ConfirmBox";
 import { EDITABLE_STATUSES, StatusBadge, formatDate } from "./statuses";
 import "./syllabus.css";
@@ -61,9 +61,10 @@ function CourseFields({ section }) {
 
 // Syllabus del curso (E3-01, E3-02, E3-03, E3-12, y la parte del syllabus de E3-06, E3-10 y
 // E3-11). Es un PDF estandarizado: el profesor lo sube y lo envía, y el Admin de Carrera lo
-// revisa a mano. La propuesta es del curso, así que la comparten sus profesores.
+// revisa a mano. La propuesta es del curso, así que la comparten sus profesores. El alumno solo
+// ve la versión vigente (E3-13).
 export default function CourseSyllabusPage() {
-  const { section, found } = useCourse();
+  const { section, found, isProfessor } = useCourse();
 
   return (
     <section className="org-page">
@@ -74,7 +75,7 @@ export default function CourseSyllabusPage() {
           { label: section ? section.course.code : "Curso" },
           { label: "Syllabus" },
         ]}
-        title="Proponer syllabus"
+        title={isProfessor ? "Proponer syllabus" : "Syllabus"}
       />
       <div className="org-content">
         {found === null && <p className="org-empty">Cargando…</p>}
@@ -82,7 +83,11 @@ export default function CourseSyllabusPage() {
         {section && (
           <>
             <CourseFields section={section} />
-            <ProfessorSyllabus courseId={section.course.id} />
+            {isProfessor ? (
+              <ProfessorSyllabus courseId={section.course.id} />
+            ) : (
+              <StudentSyllabus courseId={section.course.id} />
+            )}
           </>
         )}
       </div>
@@ -345,6 +350,39 @@ function ProfessorSyllabus({ courseId }) {
             </button>
           </div>
         ))}
+    </>
+  );
+}
+
+// El syllabus vigente del curso, para el alumno: el PDF para verlo o descargarlo. La API no le
+// manda quién lo envió ni quién lo aprobó.
+function StudentSyllabus({ courseId }) {
+  const [syllabus, setSyllabus] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    getCurrentSyllabus(courseId)
+      .then(setSyllabus)
+      .catch((err) => setError(err.data?.detail ?? "No se pudo cargar el syllabus."));
+  }, [courseId]);
+
+  return (
+    <>
+      <h3 className="org-section-title">Syllabus del curso</h3>
+      {error && <p className="syl-notice">{error}</p>}
+      {syllabus === null && !error && <p className="org-empty">Cargando…</p>}
+      {syllabus && (
+        <PdfCard
+          {...syllabus.file}
+          url={syllabusFileUrl(syllabus.file)}
+          detail={`aprobado el ${formatDate(syllabus.reviewed_at)}`}
+          action={
+            <a className="org-btn-secondary syl-file-pick" href={syllabusFileUrl(syllabus.file)} target="_blank" rel="noreferrer">
+              Ver PDF
+            </a>
+          }
+        />
+      )}
     </>
   );
 }

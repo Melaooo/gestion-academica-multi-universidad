@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "./api";
 import MyCoursesPage from "./MyCoursesPage";
-import { renderE3, section } from "./testUtils";
+import { renderE3, section, session } from "./testUtils";
 
 vi.mock("./api", () => ({ getMyCourses: vi.fn() }));
 
@@ -78,5 +78,33 @@ describe("MyCoursesPage: profesor (E3-04, E3-10)", () => {
 
     renderPage({ sections: null, sectionsError: "No se pudieron cargar tus cursos." });
     expect(screen.getByText("No se pudieron cargar tus cursos.")).toBeTruthy();
+  });
+});
+
+describe("MyCoursesPage: alumno (E3-13)", () => {
+  const student = { session: session(["student"], "alumno@prueba.cl") };
+
+  it("muestra si el syllabus y el cronograma vigentes ya están disponibles, sin avisos de propuestas", async () => {
+    api.getMyCourses.mockResolvedValue([
+      { id: 2, current_syllabus: { id: 1, reviewed_at: "2026-09-01T12:00:00-03:00" }, open_syllabus: null },
+      { id: 5, current_syllabus: null, open_syllabus: null },
+    ]);
+
+    renderPage({ ...student, sections: [SOFTWARE, { ...DATABASES, open_structure: null }] });
+
+    expect(await within(card("ICC4204")).findByText("Syllabus: Disponible")).toBeTruthy();
+    expect(within(card("ICC4204")).getByText("Cronograma: Disponible")).toBeTruthy();
+    expect(within(card("ICC4204")).getByText("Activo")).toBeTruthy();
+    expect(within(card("ICC2304")).getByText("Syllabus: Pendiente")).toBeTruthy();
+    expect(within(card("ICC2304")).getByText("Cronograma: Pendiente")).toBeTruthy();
+    expect(within(card("ICC2304")).getByText("En preparación")).toBeTruthy();
+    expect(screen.queryByText(/sin syllabus/)).toBeNull();
+  });
+
+  it("avisa si no está inscrito en ningún curso", () => {
+    api.getMyCourses.mockResolvedValue([]);
+    renderPage({ ...student, sections: [] });
+
+    expect(screen.getByText("No estás inscrito en ningún curso.")).toBeTruthy();
   });
 });

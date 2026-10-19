@@ -10,7 +10,8 @@ import ReviewStructurePage from "./ReviewStructurePage";
 
 // Rutas de syllabus, cronograma y aprobación (E3). Se agregan al router en src/router.jsx.
 // Todas usan el marco del Figma (E3Layout) en vez del encabezado de App:
-// - Profesor: Mis cursos y, dentro de cada curso, Syllabus y Cronograma.
+// - Profesor y alumno: Mis cursos y, dentro de cada curso, Syllabus y Cronograma. Las mismas
+//   pantallas muestran a cada uno lo suyo: el alumno solo ve lo aprobado (E3-13).
 // - Admin de Carrera: Syllabus por aprobar, con las propuestas de syllabus y de cronograma.
 // La API responde 403 a cualquier otro rol, incluido el SuperAdmin.
 export const syllabusRoutes = [
@@ -19,7 +20,7 @@ export const syllabusRoutes = [
     handle: { standaloneLayout: true },
     children: [
       {
-        element: <OrgGuard roles={["professor"]} allowSuperadmin={false} />,
+        element: <OrgGuard roles={["professor", "student"]} allowSuperadmin={false} />,
         children: [
           { path: "mis-cursos", element: <MyCoursesPage /> },
           { path: "mis-cursos/:sectionId", element: <Navigate to="syllabus" replace /> },

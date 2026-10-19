@@ -10,9 +10,9 @@ import "./syllabus.css";
 import { useCourse } from "./useCourse";
 
 // Cronograma de la sección: unidades y actividades con fecha (estructura de la sección del
-// contrato de E3). El profesor sigue su propuesta abierta o crea una.
+// contrato de E3). El profesor sigue su propuesta abierta o crea una; el alumno ve la vigente.
 export default function CourseSchedulePage() {
-  const { section, found } = useCourse();
+  const { section, found, isProfessor } = useCourse();
 
   return (
     <section className="org-page">
@@ -28,20 +28,22 @@ export default function CourseSchedulePage() {
       <div className="org-content">
         {found === null && <p className="org-empty">Cargando…</p>}
         {found === false && <p className="org-error">El curso no existe.</p>}
-        {section && <ProfessorSchedule section={section} />}
+        {section && (isProfessor ? <ProfessorSchedule section={section} /> : <StudentSchedule section={section} />)}
       </div>
     </section>
   );
 }
 
-// Versión vigente: quién la aprobó y su contenido.
+// Versión vigente: cuándo y quién la aprobó, y su contenido. Al alumno la API no le manda
+// quién la aprobó, así que para él solo sale la fecha.
 function CurrentVersion({ structure }) {
   return (
     <>
       <div className="syl-summary">
         <span className="org-badge syl-badge-approved">Vigente</span>
         <span>
-          Aprobada el {formatDate(structure.reviewed_at)} por {structure.reviewed_by}
+          Aprobada el {formatDate(structure.reviewed_at)}
+          {structure.reviewed_by && ` por ${structure.reviewed_by}`}
         </span>
       </div>
       <StructureView structure={structure} />
@@ -111,4 +113,18 @@ function ProfessorSchedule({ section }) {
       )}
     </>
   );
+}
+
+function StudentSchedule({ section }) {
+  const [structure, setStructure] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    getCurrentStructure(section.id)
+      .then(setStructure)
+      .catch((err) => setError(err.data?.detail ?? "No se pudo cargar el cronograma."));
+  }, [section.id]);
+
+  if (error) return <p className="syl-notice">{error}</p>;
+  return structure ? <CurrentVersion structure={structure} /> : <p className="org-empty">Cargando…</p>;
 }

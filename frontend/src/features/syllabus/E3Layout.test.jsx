@@ -80,6 +80,15 @@ describe("E3Layout (marco del Figma)", () => {
     expect(within(panel()).getByRole("link", { name: "Cronograma" }).getAttribute("href")).toBe("/mis-cursos/7/cronograma");
   });
 
+  it("carga las secciones del alumno con la misma ruta que el profesor", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos", session(["student"], "alumno@prueba.cl"));
+
+    expect(await within(panel()).findByText("Período 2026-20")).toBeTruthy();
+    expect(api.getMySections).toHaveBeenCalledTimes(1);
+  });
+
   it("al Admin de Carrera le muestra la coordinación de su carrera", () => {
     const admin = session(["program_admin"], "jefe@prueba.cl");
     admin.user.program = { id: 1, name: "Ingeniería Civil", faculty_id: 1 };
@@ -131,3 +140,4 @@ describe("E3Layout (marco del Figma)", () => {
     expect(screen.getByText("Login")).toBeTruthy();
   });
 });
+

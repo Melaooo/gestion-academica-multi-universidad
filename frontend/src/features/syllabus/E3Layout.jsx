@@ -12,9 +12,9 @@ const COURSE_SOON = ["Módulos", "Material", "Tareas", "Notas", "Asistencia", "P
 // Rutas del Admin de Carrera dentro del marco: su revisión, sus cursos y sus secciones.
 const PROGRAM_ADMIN_PATHS = ["/coordinacion", "/cursos", "/secciones"];
 
-// Rol con el que se muestra E3: las rutas del Admin de Carrera; el resto, del profesor.
+// Cómo se muestra E3: las rutas del Admin de Carrera, o los cursos del profesor o del alumno.
 function roleFor(pathname) {
-  return PROGRAM_ADMIN_PATHS.some((path) => pathname.startsWith(path)) ? "program_admin" : "professor";
+  return PROGRAM_ADMIN_PATHS.some((path) => pathname.startsWith(path)) ? "program_admin" : "courses";
 }
 
 function rail(role) {
@@ -65,7 +65,7 @@ function panelFor(role, session, sections, sectionId) {
 }
 
 // Layout de las pantallas de E3 con el marco del Figma. Las pantallas reciben, además del
-// contexto de App, las secciones del profesor: `sections` (null mientras carga),
+// contexto de App, las secciones del profesor o del alumno: `sections` (null mientras carga),
 // `sectionsError` y `reloadSections` (para actualizar estados después de enviar o crear).
 export default function E3Layout() {
   const context = useOutletContext();
@@ -74,9 +74,12 @@ export default function E3Layout() {
   // El layout no es la ruta más profunda, así que lee los parámetros de la última.
   const { sectionId } = useMatches().at(-1)?.params ?? {};
   const role = roleFor(pathname);
-  // Solo el profesor tiene secciones que cargar.
-  const isProfessor =
-    role === "professor" && Boolean(session?.authenticated && session.user.roles.includes("professor"));
+  // El profesor y el alumno tienen secciones que cargar: my-sections/ le responde a cada uno
+  // las suyas (al alumno, las secciones donde está inscrito).
+  const hasSections =
+    role === "courses" &&
+    Boolean(session?.authenticated) &&
+    ["professor", "student"].some((r) => session.user.roles.includes(r));
   const [sections, setSections] = useState(null);
   const [sectionsError, setSectionsError] = useState(null);
 
@@ -92,8 +95,8 @@ export default function E3Layout() {
   );
 
   useEffect(() => {
-    if (isProfessor) reloadSections();
-  }, [isProfessor, reloadSections]);
+    if (hasSections) reloadSections();
+  }, [hasSections, reloadSections]);
 
   async function handleLogout() {
     await apiFetch("/api/accounts/logout/", { method: "POST" });
