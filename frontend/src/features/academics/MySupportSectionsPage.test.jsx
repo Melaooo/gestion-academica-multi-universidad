@@ -1,0 +1,82 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { apiFetch } from "../../api/client";
+import MySupportSectionsPage from "./MySupportSectionsPage";
+
+vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
+
+function section(fields) {
+  return {
+    id: 5,
+    number: 2,
+    is_active: true,
+    student_count: 31,
+    course: { id: 1, code: "ICC4204", name: "Ingeniería de Software" },
+    period: { id: 1, code: "2026-20" },
+    program: { id: 3, name: "Ingeniería Civil" },
+    faculty: { id: 7, name: "Facultad de Ingeniería" },
+    university: { id: 1, name: "Universidad de Prueba" },
+    roles: ["teaching_assistant"],
+    professor: { id: 9, email: "profe@prueba.cl", full_name: "Pedro Profe" },
+    ...fields,
+  };
+}
+
+function renderPage() {
+  const session = { authenticated: true, user: { email: "ayudante@prueba.cl", roles: ["teaching_assistant"] } };
+  const router = createMemoryRouter(
+    [
+      {
+        element: <Outlet context={{ session }} />,
+        children: [{ path: "/secciones-de-apoyo", element: <MySupportSectionsPage /> }],
+      },
+    ],
+    { initialEntries: ["/secciones-de-apoyo"] },
+  );
+  return render(<RouterProvider router={router} />);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+describe("MySupportSectionsPage (E2-18)", () => {
+  it("lista las secciones de apoyo con su profesor y el rol del usuario", async () => {
+    apiFetch.mockResolvedValueOnce([section()]);
+
+    renderPage();
+
+    const row = (await screen.findByText("ICC4204 · Ingeniería de Software")).closest("tr");
+    expect(apiFetch).toHaveBeenCalledWith("/api/academics/my-support-sections/");
+    for (const text of ["2026-20", "Ingeniería Civil", "Pedro Profe", "Ayudante", "Activa"]) {
+      expect(row.textContent).toContain(text);
+    }
+  });
+
+  it("muestra ambos roles cuando cumple los dos en la misma sección", async () => {
+    apiFetch.mockResolvedValueOnce([section({ roles: ["grader", "teaching_assistant"] })]);
+
+    renderPage();
+
+    expect(await screen.findByText("Corrector, Ayudante")).toBeTruthy();
+  });
+
+  it("avisa cuando todavía no lo asignan a ninguna sección", async () => {
+    apiFetch.mockResolvedValueOnce([]);
+
+    renderPage();
+
+    expect(await screen.findByText("Todavía no te asignan a ninguna sección.")).toBeTruthy();
+  });
+
+  it("muestra el error cuando no se pueden cargar", async () => {
+    apiFetch.mockRejectedValueOnce(new Error("falló"));
+
+    renderPage();
+
+    expect(await screen.findByText("No se pudieron cargar tus secciones de apoyo.")).toBeTruthy();
+  });
+});

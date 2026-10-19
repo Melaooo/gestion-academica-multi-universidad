@@ -4,7 +4,14 @@ from rest_framework import serializers
 from accounts.models import Role, User
 from user_management.services import assignable_users
 
-from .models import AcademicPeriod, Course, Section, TeachingStaffMember, MAX_SECTION_CAPACITY
+from .models import (
+    AcademicPeriod,
+    Course,
+    MAX_SECTION_CAPACITY,
+    Section,
+    SectionSupportStaffMember,
+    TeachingStaffMember,
+)
 
 CODE_TAKEN = 'Ya existe un curso con esa sigla en esta carrera.'
 STAFF_MEMBER_EXISTS = 'Este profesor ya está en la planta docente de esta carrera.'
@@ -16,6 +23,11 @@ MAX_SECTIONS_PER_COURSE = 20
 PERIOD_NOT_FOUND = 'El período académico no existe.'
 PERIOD_INACTIVE = 'El período académico está desactivado.'
 STUDENT_ALREADY_ENROLLED = 'Este alumno ya está inscrito en esta sección.'
+SUPPORT_USER_NOT_ACTIVE = {
+    SectionSupportStaffMember.SupportRole.TEACHING_ASSISTANT: 'Este usuario no es un ayudante activo de la universidad.',
+    SectionSupportStaffMember.SupportRole.GRADER: 'Este usuario no es un corrector activo de la universidad.',
+}
+SUPPORT_ALREADY_ASSIGNED = 'Este usuario ya tiene ese rol de apoyo en esta sección.'
 
 
 class AcademicPeriodSerializer(serializers.ModelSerializer):
@@ -319,3 +331,49 @@ class EnrollmentSerializer(serializers.Serializer):
         if not assignable_users(university, Role.STUDENT).filter(pk=user.pk).exists():
             raise serializers.ValidationError('Este usuario no es un alumno activo de la universidad.')
         return user
+
+
+def my_section_data(section):
+    """
+    Una sección del profesor (E2-20): el curso, el período y la universidad y carrera donde
+    la tiene asignada. `student_count` lo anota la vista con las inscripciones activas.
+    """
+    program = section.course.program
+    return {
+        'id': section.pk,
+        'number': section.number,
+        'is_active': section.is_active,
+        'student_count': section.student_count,
+        'course': {'id': section.course_id, 'code': section.course.code, 'name': section.course.name},
+        'period': {'id': section.academic_period_id, 'code': section.academic_period.code},
+        'program': {'id': program.pk, 'name': program.name},
+        'faculty': {'id': program.faculty_id, 'name': program.faculty.name},
+        'university': {'id': program.faculty.university_id, 'name': program.faculty.university.name},
+    }
+
+
+def support_data(member):
+    """Un ayudante o corrector asignado a una sección (E2-18): la asignación, su rol y el usuario."""
+    return {'id': member.pk, 'role': member.role, 'user': user_data(member.user)}
+
+
+class SectionSupportSerializer(serializers.Serializer):
+    """
+    Ayudante o corrector que el profesor asigna a su sección (E2-18). Se reciben `user` (el id
+    de un usuario) y `role` (`teaching_assistant` o `grader`). La sección viene del contexto
+    (`context={'section': ...}`). No guarda nada: la vista crea la asignación.
+    """
+
+    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
+    role = serializers.ChoiceField(choices=SectionSupportStaffMember.SupportRole.choices)
+
+    def validate(self, attrs):
+        section = self.context['section']
+        user, role = attrs['user'], attrs['role']
+        # Solo usuarios registrados de la universidad, con la cuenta activa y ese rol de apoyo.
+        university = section.academic_period.university
+        if not assignable_users(university, role).filter(pk=user.pk).exists():
+            raise serializers.ValidationError({'user': [SUPPORT_USER_NOT_ACTIVE[role]]})
+        if section.support_staff.filter(user=user, role=role).exists():
+            raise serializers.ValidationError({'user': [SUPPORT_ALREADY_ASSIGNED]})
+        return attrs

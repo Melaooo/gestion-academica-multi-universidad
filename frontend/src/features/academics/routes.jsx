@@ -3,9 +3,13 @@ import E3Layout from "../syllabus/E3Layout";
 import CourseDetailPage from "./CourseDetailPage";
 import CoursesPage from "./CoursesPage";
 import EditPeriodPage from "./EditPeriodPage";
+import MySectionsPage from "./MySectionsPage";
+import MySupportSectionsPage from "./MySupportSectionsPage";
 import NewCoursePage from "./NewCoursePage";
 import NewPeriodPage from "./NewPeriodPage";
 import PeriodsPage from "./PeriodsPage";
+import SectionStudentsPage from "./SectionStudentsPage";
+import SectionSupportPage from "./SectionSupportPage";
 import SectionsPage from "./SectionsPage";
 
 // Rutas de períodos, cursos, secciones e inscripciones. Se agregan al router en src/router.jsx.
@@ -13,6 +17,9 @@ import SectionsPage from "./SectionsPage";
 // facultades, así que se reutiliza el mismo guard. Los cursos (E2-05) y las secciones (E2-12),
 // el Admin de Carrera y el SuperAdmin, dentro del mismo marco del Figma que "Syllabus por
 // aprobar" (E3Layout), porque para el Admin de Carrera son parte de la misma sección.
+// Las secciones que el Profesor tiene asignadas, solo el Profesor (E2-20), los alumnos de cada
+// una (E2-21) y sus ayudantes y correctores (E2-18). Las secciones donde un Ayudante o
+// Corrector fue asignado, solo ellos (E2-18).
 export const academicsRoutes = [
   {
     element: <OrgGuard />,
@@ -36,5 +43,17 @@ export const academicsRoutes = [
         ],
       },
     ],
+  },
+  {
+    element: <OrgGuard roles={["professor"]} allowSuperadmin={false} />,
+    children: [
+      { path: "mis-secciones", element: <MySectionsPage /> },
+      { path: "mis-secciones/:sectionId/alumnos", element: <SectionStudentsPage /> },
+      { path: "mis-secciones/:sectionId/apoyo", element: <SectionSupportPage /> },
+    ],
+  },
+  {
+    element: <OrgGuard roles={["teaching_assistant", "grader"]} allowSuperadmin={false} />,
+    children: [{ path: "secciones-de-apoyo", element: <MySupportSectionsPage /> }],
   },
 ];

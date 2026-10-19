@@ -13,7 +13,12 @@ urlpatterns = [
     path('my-program/staff/candidates/', views.my_program_staff_candidates),
     path('my-program/staff/<int:pk>/', views.my_program_staff_member),
     path('sections/', views.sections),
+    path('my-sections/', views.my_sections),
     path('sections/<int:pk>/professor/', views.section_professor),
     path('sections/<int:pk>/transfer/', views.transfer_section),
     path('sections/<int:pk>/students/', views.section_students),
+    path('my-sections/<int:pk>/students/', views.my_section_students),
+    path('my-sections/<int:pk>/support/', views.my_section_support),
+    path('my-sections/<int:pk>/support/<int:member_pk>/', views.my_section_support_member),
+    path('my-support-sections/', views.my_support_sections),
 ]

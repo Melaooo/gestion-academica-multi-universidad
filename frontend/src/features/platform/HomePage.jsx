@@ -8,7 +8,8 @@ import { ROLE_NAMES } from "./session";
 // facultades, a sus usuarios (E1-25 y E1-26) y a los períodos académicos (E2-01 a E2-04),
 // el Admin de Facultad el enlace a su facultad (E1-20), y el Admin de Carrera el enlace a su
 // carrera (E1-21), a sus cursos (E2-06), a sus secciones (E2-12) y a las propuestas que debe
-// revisar (E3-07). El Profesor tiene el enlace a sus cursos, con el cronograma de cada uno (E3).
+// revisar (E3-07). El Profesor tiene el enlace a sus cursos, con el cronograma de cada uno (E3),
+// y a sus secciones (E2-20).
 export default function HomePage() {
   const { session, setSession } = useOutletContext();
   const { email, university, roles, faculty, program } = session.user;
@@ -42,7 +43,12 @@ export default function HomePage() {
       )}
       {roles.includes("professor") && (
         <nav>
-          <Link to="/mis-cursos">Mis cursos</Link>
+          <Link to="/mis-cursos">Mis cursos</Link> · <Link to="/mis-secciones">Mis secciones</Link>
+        </nav>
+      )}
+      {(roles.includes("teaching_assistant") || roles.includes("grader")) && (
+        <nav>
+          <Link to="/secciones-de-apoyo">Secciones de apoyo</Link>
         </nav>
       )}
       <p>

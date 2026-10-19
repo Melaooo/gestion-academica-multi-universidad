@@ -315,3 +315,57 @@ class Enrollment(models.Model):
         # La universidad de la sección es la de su período académico.
         if self.student.university_id != self.section.academic_period.university_id:
             raise ValidationError({'student': ['El alumno debe ser de la misma universidad que la sección.']})
+
+
+class SectionSupportStaffMember(models.Model):
+    """
+    Ayudante o corrector asignado a una sección (E2-18 y E2-19).
+
+    Lo asigna el profesor de la sección, entre los usuarios de su universidad que tienen ese
+    rol de apoyo. Quitarlo borra esta fila, no su cuenta ni sus roles. Un mismo usuario puede
+    ser ayudante y corrector de la misma sección, pero no repetir el mismo rol.
+    """
+
+    class SupportRole(models.TextChoices):
+        TEACHING_ASSISTANT = 'teaching_assistant', 'Ayudante'
+        GRADER = 'grader', 'Corrector'
+
+    section = models.ForeignKey(
+        Section,
+        on_delete=models.PROTECT,
+        related_name='support_staff',
+        verbose_name='sección',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='support_assignments',
+        verbose_name='usuario',
+    )
+    role = models.CharField('rol', max_length=20, choices=SupportRole.choices)
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'section__academic_period__university'
+
+    class Meta:
+        verbose_name = 'ayudante o corrector de sección'
+        verbose_name_plural = 'ayudantes y correctores de sección'
+        ordering = ['role', 'user__email']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['section', 'user', 'role'],
+                name='academics_sectionsupportstaffmember_rol_unico_por_seccion',
+                violation_error_message='Este usuario ya tiene ese rol de apoyo en esta sección.',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.user} · {self.get_role_display()} · {self.section}'
+
+    def clean(self):
+        super().clean()
+        if not (self.section_id and self.user_id):
+            return
+        # La universidad de la sección es la de su período académico.
+        if self.user.university_id != self.section.academic_period.university_id:
+            raise ValidationError({'user': ['El usuario debe ser de la misma universidad que la sección.']})

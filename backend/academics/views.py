@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError, RestrictedError
+from django.db.models import Count, ProtectedError, Q, RestrictedError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
@@ -12,9 +12,9 @@ from accounts.scoping import filter_by_university
 from organization.models import Program
 from organization.permissions import IsProgramAdmin
 from organization.views import _get_or_404, _target_university
-from user_management.services import assignable_users
+from user_management.services import SUPPORT_ROLES_DISABLED, assignable_users
 
-from .models import AcademicPeriod, Course, Enrollment, Section
+from .models import AcademicPeriod, Course, Enrollment, Section, SectionSupportStaffMember
 from .serializers import (
     AcademicPeriodSerializer,
     CourseDetailSerializer,
@@ -26,8 +26,12 @@ from .serializers import (
     STAFF_MEMBER_EXISTS,
     STUDENT_ALREADY_ENROLLED,
     SectionListSerializer,
+    SUPPORT_ALREADY_ASSIGNED,
     SectionProfessorSerializer,
+    SectionSupportSerializer,
     TeachingStaffMemberSerializer,
+    my_section_data,
+    support_data,
     user_data,
 )
 from .services import create_sections
@@ -45,6 +49,7 @@ SECTION_INACTIVE = 'La sección está desactivada.'
 SECTION_WITHOUT_PROFESSOR = 'La sección no tiene profesor: asígnale uno en vez de traspasarla.'
 SAME_PROFESSOR = 'La sección ya está a cargo de este profesor.'
 NOT_AN_INTEGER = 'Debe ser un número entero.'
+SUPPORT_MEMBER_NOT_FOUND = 'El ayudante o corrector no está asignado a la sección.'
 
 
 class CanViewOrCreatePeriods(BasePermission):
@@ -411,4 +416,140 @@ def section_students(request, pk):
     return Response(
         {'id': enrollment.pk, 'student': user_data(student)},
         status=status.HTTP_201_CREATED,
+    )
+
+
+def _taught_sections(user):
+    """Las secciones donde el usuario es el profesor responsable, de su universidad."""
+    return filter_by_university(Section.objects.filter(professor=user), user)
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def my_sections(request):
+    """
+    Las secciones que el profesor tiene asignadas (E2-20), con la carrera y la universidad
+    de cada una. Una sección de otro profesor no aparece. Las desactivadas se listan
+    marcadas, porque siguen siendo suyas.
+    """
+    sections = (
+        _taught_sections(request.user)
+        .select_related('course__program__faculty__university', 'academic_period')
+        .annotate(student_count=Count('enrollments', filter=Q(enrollments__is_active=True)))
+    )
+    return Response([my_section_data(section) for section in sections])
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def my_section_students(request, pk):
+    """
+    Los alumnos inscritos en una sección del profesor (E2-21). Solo las inscripciones
+    vigentes: quien se desinscribió (E2-17) no aparece. Una sección que el profesor no
+    tiene asignada responde igual que una que no existe.
+    """
+    sections = _taught_sections(request.user).select_related('course', 'academic_period')
+    section = _get_or_404(sections, SECTION_NOT_FOUND, pk=pk)
+    enrollments = section.enrollments.filter(is_active=True).select_related('student__profile')
+    return Response(
+        {
+            'section': {
+                'id': section.pk,
+                'number': section.number,
+                'is_active': section.is_active,
+                'course': {'code': section.course.code, 'name': section.course.name},
+                'period': {'code': section.academic_period.code},
+            },
+            'students': [{'id': e.pk, 'student': user_data(e.student)} for e in enrollments],
+        }
+    )
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def my_section_support(request, pk):
+    """
+    Lista los ayudantes y correctores de una sección del profesor, con los usuarios que puede
+    asignar, o asigna uno (E2-18). Solo está disponible si la universidad usa roles de apoyo
+    (E1-09): si no, el POST responde 409 y no se ofrecen candidatos. En una sección
+    desactivada el POST responde 409, igual que al asignar el profesor.
+    """
+    section = _get_or_404(
+        _taught_sections(request.user).select_related('academic_period__university'), SECTION_NOT_FOUND, pk=pk
+    )
+    university = section.academic_period.university
+
+    if request.method == 'GET':
+        assigned = list(section.support_staff.select_related('user__profile'))
+        candidates = {role: [] for role in SectionSupportStaffMember.SupportRole.values}
+        if university.uses_support_roles:
+            for role in candidates:
+                taken = [member.user_id for member in assigned if member.role == role]
+                users = assignable_users(university, role).exclude(pk__in=taken)
+                candidates[role] = [user_data(user) for user in users]
+        return Response(
+            {
+                'enabled': university.uses_support_roles,
+                'assignments': [support_data(member) for member in assigned],
+                'candidates': candidates,
+            }
+        )
+
+    if not university.uses_support_roles:
+        return Response({'detail': SUPPORT_ROLES_DISABLED}, status=status.HTTP_409_CONFLICT)
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = SectionSupportSerializer(data=request.data, context={'section': section})
+    serializer.is_valid(raise_exception=True)
+    try:
+        # La UniqueConstraint decide si dos peticiones asignan lo mismo al mismo tiempo.
+        with transaction.atomic():
+            member = SectionSupportStaffMember.objects.create(section=section, **serializer.validated_data)
+    except IntegrityError:
+        raise ValidationError({'user': [SUPPORT_ALREADY_ASSIGNED]}) from None
+    return Response(support_data(member), status=status.HTTP_201_CREATED)
+
+
+@api_view(['DELETE'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def my_section_support_member(request, pk, member_pk):
+    """
+    Quita a un ayudante o corrector de una sección del profesor (E2-19). Borra solo la
+    asignación: la cuenta y sus roles quedan igual, y el usuario deja de ver la sección.
+    Siempre se puede quitar, aunque la universidad ya no use roles de apoyo o la sección
+    esté desactivada, porque quitar solo revoca permisos.
+    """
+    section = _get_or_404(_taught_sections(request.user), SECTION_NOT_FOUND, pk=pk)
+    member = _get_or_404(section.support_staff.all(), SUPPORT_MEMBER_NOT_FOUND, pk=member_pk)
+    member.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.TEACHING_ASSISTANT, Role.GRADER)])
+def my_support_sections(request):
+    """
+    Las secciones donde el profesor asignó al ayudante o corrector (E2-18). Cada una trae los
+    roles de apoyo que cumple en ella; solo cuenta el rol que la cuenta todavía tiene.
+    """
+    user_roles = list(request.user.role_assignments.values_list('role', flat=True))
+    members = SectionSupportStaffMember.objects.filter(user=request.user, role__in=user_roles)
+    roles_by_section = {}
+    for role, section_id in members.values_list('role', 'section_id'):
+        roles_by_section.setdefault(section_id, []).append(role)
+    sections = (
+        filter_by_university(Section.objects.filter(pk__in=roles_by_section), request.user)
+        .select_related('course__program__faculty__university', 'academic_period', 'professor__profile')
+        .annotate(student_count=Count('enrollments', filter=Q(enrollments__is_active=True)))
+    )
+    return Response(
+        [
+            {
+                **my_section_data(section),
+                'roles': sorted(roles_by_section[section.pk]),
+                'professor': section.professor and user_data(section.professor),
+            }
+            for section in sections
+        ]
     )
