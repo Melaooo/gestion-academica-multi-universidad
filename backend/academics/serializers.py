@@ -28,6 +28,7 @@ SUPPORT_USER_NOT_ACTIVE = {
     SectionSupportStaffMember.SupportRole.GRADER: 'Este usuario no es un corrector activo de la universidad.',
 }
 SUPPORT_ALREADY_ASSIGNED = 'Este usuario ya tiene ese rol de apoyo en esta sección.'
+CAPACITY_BELOW_ENROLLED = 'Los cupos no pueden ser menos que los alumnos inscritos ({count}).'
 
 
 class AcademicPeriodSerializer(serializers.ModelSerializer):
@@ -294,6 +295,32 @@ class SectionListSerializer(SectionSerializer):
     def get_university(self, section):
         university = section.course.program.faculty.university
         return {'id': university.id, 'name': university.name}
+
+
+class SectionCapacitySerializer(SectionSerializer):
+    """
+    Cupos de una sección, al editarla o al agregarla al final de su curso (E2-13).
+
+    Solo se escriben los cupos. El número, el estado, el período y el profesor son
+    de solo lectura y el curso no es un campo, así que si llegan en el body se
+    ignoran: al agregar, la vista los entrega en save(). Al editar no se aceptan
+    menos cupos que alumnos inscritos vigentes. Responde la sección igual que
+    SectionSerializer, la forma que trae cada sección en el detalle del curso.
+    """
+
+    capacity = serializers.IntegerField(min_value=1, max_value=MAX_SECTION_CAPACITY)
+
+    class Meta(SectionSerializer.Meta):
+        read_only_fields = ['number', 'is_active']
+
+    def validate_capacity(self, value):
+        # Una sección nueva todavía no tiene inscritos.
+        if self.instance is None:
+            return value
+        enrolled = self.instance.enrollments.filter(is_active=True).count()
+        if value < enrolled:
+            raise serializers.ValidationError(CAPACITY_BELOW_ENROLLED.format(count=enrolled))
+        return value
 
 
 class CourseDetailSerializer(CourseSerializer):

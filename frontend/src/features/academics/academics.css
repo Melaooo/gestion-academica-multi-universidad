@@ -147,6 +147,12 @@
   opacity: 0.6;
 }
 
+/* Campo de cupos en la tabla de secciones (E2-13): angosto, para que quepa en la fila
+   junto a Guardar y Cancelar. */
+.org-input.academics-capacity-input {
+  width: 90px;
+}
+
 /* Chips de período de la lista de secciones (E2-12), como los filtros de "01 Directorio de
    profesores" (J1): el elegido en tono cobre y los demás en blanco. */
 .academics-chips {

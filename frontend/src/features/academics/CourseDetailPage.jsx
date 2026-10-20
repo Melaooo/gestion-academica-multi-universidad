@@ -6,7 +6,7 @@ import "../organization/organization.css";
 import OrgTopbar from "../organization/OrgTopbar";
 
 import "./academics.css";
-import SectionsTable from "./SectionsTable";
+import SectionsTable, { AddSectionControl } from "./SectionsTable";
 
 const MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -55,6 +55,8 @@ export default function CourseDetailPage() {
   const { session } = useOutletContext();
   // El traspaso es del Admin de Carrera: la API responde 403 al SuperAdmin, que sí puede ver el curso.
   const canTransfer = session.user.roles.includes("program_admin");
+  // Editar y agregar secciones (E2-13) también lo puede el SuperAdmin.
+  const canEdit = canTransfer || session.user.roles.includes("superadmin");
   const justCreated = location.state?.created;
   const justEdited = location.state?.edited;
   const firstSection = course?.sections.find((section) => section.number === 1);
@@ -66,6 +68,18 @@ export default function CourseDetailPage() {
       .then(setCourse)
       .catch((err) => setError(err.status === 404 ? "El curso no existe." : "No se pudo cargar el curso."));
   }, [courseUrl]);
+
+  // Al editar o agregar una sección, la API la responde tal como viene en `sections`.
+  function handleEdited(section) {
+    setCourse((current) => ({
+      ...current,
+      sections: current.sections.map((s) => (s.id === section.id ? section : s)),
+    }));
+  }
+
+  function handleAdded(section) {
+    setCourse((current) => ({ ...current, sections: [...current.sections, section] }));
+  }
 
   // Después de traspasar una sección, solo cambia su profesor: lo demás del curso sigue igual.
   function handleTransferred(sectionId, professor) {
@@ -236,7 +250,17 @@ export default function CourseDetailPage() {
                   sections={course.sections}
                   canTransfer={canTransfer}
                   onTransferred={handleTransferred}
+                  canEdit={canEdit}
+                  onEdited={handleEdited}
                 />
+                {/* Un curso desactivado no admite secciones nuevas: la API respondería 409. */}
+                {canEdit && course.is_active && (
+                  <AddSectionControl
+                    courseId={course.id}
+                    defaultCapacity={firstSection?.capacity}
+                    onAdded={handleAdded}
+                  />
+                )}
               </>
             )}
             {justCreated && (

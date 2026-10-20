@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Count, ProtectedError, Q, RestrictedError
+from django.db.models import Count, Max, ProtectedError, Q, RestrictedError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
@@ -21,11 +21,13 @@ from .serializers import (
     CourseSerializer,
     CourseUpdateSerializer,
     EnrollmentSerializer,
+    MAX_SECTIONS_PER_COURSE,
     NewSectionsSerializer,
     PERIOD_INACTIVE,
     PERIOD_NOT_FOUND,
     STAFF_MEMBER_EXISTS,
     STUDENT_ALREADY_ENROLLED,
+    SectionCapacitySerializer,
     SectionListSerializer,
     SUPPORT_ALREADY_ASSIGNED,
     SectionProfessorSerializer,
@@ -55,6 +57,9 @@ SECTION_WITHOUT_PROFESSOR = 'La sección no tiene profesor: asígnale uno en vez
 SAME_PROFESSOR = 'La sección ya está a cargo de este profesor.'
 NOT_AN_INTEGER = 'Debe ser un número entero.'
 SUPPORT_MEMBER_NOT_FOUND = 'El ayudante o corrector no está asignado a la sección.'
+COURSE_WITHOUT_FIRST_SECTION = 'El curso no tiene sección 1: no se sabe en qué período agregar la sección.'
+SECTION_LIMIT_REACHED = f'El curso ya tiene el máximo de {MAX_SECTIONS_PER_COURSE} secciones en este período.'
+SECTION_ADDED_AT_THE_SAME_TIME = 'Se agregó otra sección al mismo tiempo; vuelve a intentarlo.'
 
 
 class CanViewOrCreatePeriods(BasePermission):
@@ -364,7 +369,7 @@ def my_program_staff_member(request, pk):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-@api_view(['GET'])
+@api_view(['GET', 'POST'])
 @permission_classes([HasRole(Role.PROGRAM_ADMIN)])
 def sections(request):
     """
@@ -372,7 +377,12 @@ def sections(request):
     ve las de todas las carreras. Se puede filtrar por un período con `?academic_period=<id>`:
     un id que no es un número entero responde 400, y uno de otra universidad, una lista vacía.
     El orden es el de Section.Meta: período, curso y número.
+
+    El POST agrega una sección al final de un curso (E2-13); ver _add_section.
     """
+    if request.method == 'POST':
+        return _add_section(request)
+
     sections = _visible_sections(request)
     param = request.query_params.get('academic_period')
     if param is not None:
@@ -382,6 +392,93 @@ def sections(request):
             raise ValidationError({'academic_period': [NOT_AN_INTEGER]})
         sections = sections.filter(academic_period_id=period_id)
     return Response(SectionListSerializer(sections, many=True).data)
+
+
+def _target_course(request):
+    # El curso viene en el body y se busca solo entre los visibles: uno de otra carrera
+    # responde lo mismo que uno que no existe, como un período de otra universidad.
+    course_id = request.data.get('course')
+    if course_id in (None, ''):
+        raise ValidationError({'course': ['Este campo es obligatorio.']})
+    try:
+        course_id = int(course_id)
+    except (TypeError, ValueError):
+        raise ValidationError({'course': [NOT_AN_INTEGER]})
+    try:
+        return _visible_courses(request).get(pk=course_id)
+    except Course.DoesNotExist:
+        raise ValidationError({'course': [COURSE_NOT_FOUND]}) from None
+
+
+def _add_section(request):
+    """
+    Agrega una sección al final de un curso (E2-13), con los cupos del body.
+
+    El número nunca se elige: las secciones van de 1 a n sin huecos, así que la nueva
+    queda con el siguiente al mayor. Va en el período de la sección 1 y sin profesor.
+    No se puede si están desactivados la universidad, la facultad, la carrera, el
+    curso o ese período (409), ni si el curso ya tiene MAX_SECTIONS_PER_COURSE
+    secciones en el período (400). Responde la sección con 201.
+    """
+    course = _target_course(request)
+    program = course.program
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not course.is_active:
+        return Response({'detail': COURSE_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    first_section = course.sections.select_related('academic_period').filter(number=1).first()
+    if first_section is None:
+        return Response({'detail': COURSE_WITHOUT_FIRST_SECTION}, status=status.HTTP_409_CONFLICT)
+    period = first_section.academic_period
+    if not period.is_active:
+        return Response({'detail': PERIOD_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = SectionCapacitySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    last_number = course.sections.filter(academic_period=period).aggregate(Max('number'))['number__max']
+    if last_number >= MAX_SECTIONS_PER_COURSE:
+        raise ValidationError({'course': [SECTION_LIMIT_REACHED]})
+    try:
+        with transaction.atomic():
+            serializer.save(course=course, academic_period=period, number=last_number + 1)
+    except IntegrityError:
+        # Otra petición se llevó el mismo número y la restricción única detuvo esta.
+        return Response({'detail': SECTION_ADDED_AT_THE_SAME_TIME}, status=status.HTTP_409_CONFLICT)
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def section_detail(request, pk):
+    """
+    Edita los cupos de una sección de la carrera (E2-13); el SuperAdmin, de cualquiera.
+
+    Una sección de otra carrera responde 404. El número, el curso, el período y el
+    profesor no se editan aquí (el profesor tiene E2-15 y E2-22): si llegan, se ignoran.
+    Cambiar los cupos no toca las inscripciones, los ayudantes ni la estructura de la
+    sección. Responde la sección como la trae el detalle del curso.
+    """
+    section = _get_or_404(_visible_sections(request), SECTION_NOT_FOUND, pk=pk)
+    program = section.course.program
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    # Si lo desactivado es el curso o el período, la sección sigue activa y se puede
+    # editar, igual que al asignar el profesor o inscribir (Section.clean).
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = SectionCapacitySerializer(section, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)
 
 
 @api_view(['PUT'])

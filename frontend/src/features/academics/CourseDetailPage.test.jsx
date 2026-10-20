@@ -121,7 +121,8 @@ describe("CourseDetailPage: la sección 1 (E2-11)", () => {
     renderPage();
 
     expect(await screen.findByText("Sección 1")).toBeTruthy();
-    expect(screen.getByText("45")).toBeTruthy();
+    // La tabla de secciones también tiene una columna "Cupos" (E2-13): se lee la tarjeta.
+    expect(screen.getByText("Cupos", { selector: ".academics-card-label" }).nextSibling.textContent).toBe("45");
     expect(screen.getByText("0 inscritos")).toBeTruthy();
     expect(screen.getByText("2026-20")).toBeTruthy();
     expect(screen.getByText("Activo")).toBeTruthy();
@@ -162,8 +163,7 @@ describe("CourseDetailPage: la sección 1 (E2-11)", () => {
     renderPage();
 
     expect(await screen.findByText("Sección 1")).toBeTruthy();
-    expect(screen.getByText("40")).toBeTruthy();
-    expect(screen.queryByText("30")).toBeNull();
+    expect(screen.getByText("Cupos", { selector: ".academics-card-label" }).nextSibling.textContent).toBe("40");
   });
 
   it("muestra desactivado si la sección 1 está desactivada", async () => {
