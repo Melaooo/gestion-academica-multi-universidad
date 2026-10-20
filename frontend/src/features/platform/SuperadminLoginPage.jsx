@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import { Alert, Brand, Button, Field, Icon, PasswordField } from "./components/ui";
+import AuthLayout from "../../components/AuthLayout";
+import { Button, Field, FormError, Notice, PasswordField } from "../../components/ui";
 import { isSuperadmin } from "./session";
 
 function loginError(error) {
@@ -13,6 +14,7 @@ function loginError(error) {
   return "No se pudo iniciar sesión. Revisa los datos e intenta nuevamente.";
 }
 
+// Inicio de sesión del SuperAdmin (E1-01) y aviso de sesión expirada (E1-02).
 export default function SuperadminLoginPage() {
   const { session, setSession, sessionExpired, clearSessionExpired } = useOutletContext();
   const [showSessionExpired, setShowSessionExpired] = useState(sessionExpired);
@@ -59,39 +61,50 @@ export default function SuperadminLoginPage() {
   }
 
   return (
-    <main className="sa-login bo-auth">
-      <title>Acceso SuperAdmin · Berliné</title>
-      <section className="bo-auth__panel" aria-labelledby="sa-login-title">
-        <Brand ocean />
-        <div className="bo-auth__form">
-          <span className="bo-auth__access"><Icon name="lock" /> Acceso SuperAdmin</span>
-          <h1 className="bo-page-title" id="sa-login-title">Bienvenido a Berliné</h1>
-          <p className="bo-page-desc">Ingresa a tu espacio de administración.</p>
-          {showSessionExpired && <p className="bo-alert bo-alert--warning" role="status">Tu sesión expiró. Inicia sesión nuevamente para continuar</p>}
-          <form className="bo-form" onSubmit={handleSubmit} aria-label="Iniciar sesión como SuperAdmin" aria-busy={sending}>
-            <Field label="Correo electrónico" name="email" type="email" autoComplete="username" placeholder="tu@correo.cl" required readOnly={sending} error={fieldErrors.email} />
-            <PasswordField label="Contraseña" name="password" type="password" autoComplete="current-password" required readOnly={sending} error={fieldErrors.password} />
-            {error && <Alert>{error}</Alert>}
-            <Button type="submit" pending={sending} className="sa-button--full">{sending ? "Iniciando sesión…" : "Iniciar sesión"}<Icon name="arrow" /></Button>
-            {sending && <span className="sa-sr-only" role="status">Verificando tus credenciales…</span>}
-          </form>
-          <p className="bo-auth__institutional">¿Perteneces a una universidad? <Link className="bo-link" to="/login">Acceso institucional <span aria-hidden="true">↗</span></Link></p>
-        </div>
-        <p className="bo-auth__footer">Berliné · Sistema de gestión académica</p>
-      </section>
-      <aside className="bo-auth__brand" aria-label="Administración Berliné">
-        <div>
-          <p className="sa-eyebrow">Una plataforma. Cada universidad.</p>
-          <h2>La gestión académica<br /> empieza aquí.</h2>
-          <p>Un espacio central para administrar las universidades y sus responsables.</p>
-          <ul className="bo-auth__points">
-            <li><Icon name="check" /> Registro y consulta de universidades</li>
-            <li><Icon name="check" /> Gestión de administradores institucionales</li>
-            <li><Icon name="check" /> Control de acceso por rol</li>
-          </ul>
-        </div>
-        <span className="bo-sr-only">BERLINÉ / ADMINISTRACIÓN</span>
-      </aside>
-    </main>
+    <AuthLayout
+      title="Administración de la plataforma"
+      subtitle="Acceso SuperAdmin"
+      footer={
+        <>
+          ¿Perteneces a una universidad?{" "}
+          <Link className="sga-link" to="/login">
+            Acceso institucional
+          </Link>
+        </>
+      }
+    >
+      <title>Administración de la plataforma · Berliné</title>
+      {showSessionExpired && <Notice tone="warning">Tu sesión expiró. Inicia sesión nuevamente para continuar</Notice>}
+      <form onSubmit={handleSubmit} aria-label="Iniciar sesión como SuperAdmin" aria-busy={sending}>
+        <Field
+          label="Correo electrónico"
+          name="email"
+          type="email"
+          autoComplete="username"
+          spellCheck={false}
+          autoCapitalize="none"
+          required
+          readOnly={sending}
+          error={fieldErrors.email}
+        />
+        <PasswordField
+          label="Contraseña"
+          name="password"
+          autoComplete="current-password"
+          required
+          readOnly={sending}
+          error={fieldErrors.password}
+        />
+        <FormError>{error}</FormError>
+        <Button type="submit" size="lg" pending={sending}>
+          {sending ? "Iniciando sesión…" : "Iniciar sesión"}
+        </Button>
+        {sending && (
+          <span className="sga-sr-only" role="status">
+            Verificando tus credenciales…
+          </span>
+        )}
+      </form>
+    </AuthLayout>
   );
 }

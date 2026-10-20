@@ -1,23 +1,34 @@
+import { StatusChip } from "../../components/ui";
+
 // Estados de una propuesta, como los manda la API (campo `status`), con la etiqueta que
-// se muestra y la clase de su badge (syllabus.css). Igual que ROLE_NAMES con los roles.
+// se muestra y el tono de su chip (StatusChip). Igual que ROLE_NAMES con los roles.
 export const STATUS = {
-  draft: { label: "Borrador", className: "syl-badge-draft" },
-  in_review: { label: "En revisión", className: "syl-badge-review" },
-  approved: { label: "Aprobada", className: "syl-badge-approved" },
-  rejected: { label: "Rechazada", className: "syl-badge-rejected" },
-  superseded: { label: "Reemplazada", className: "syl-badge-draft" },
+  draft: { label: "Borrador", tone: "neutral" },
+  in_review: { label: "En revisión", tone: "warning" },
+  approved: { label: "Aprobada", tone: "success" },
+  rejected: { label: "Rechazada", tone: "danger" },
+  superseded: { label: "Reemplazada", tone: "neutral" },
 };
 
 // Solo se edita y se envía una propuesta en borrador o rechazada (contrato de E3).
 export const EDITABLE_STATUSES = ["draft", "rejected"];
 
-export function StatusBadge({ status }) {
+// Chip del estado de una propuesta. Un estado desconocido se muestra como guion.
+export function ProposalStatus({ status }) {
   const info = STATUS[status];
-  return info ? <span className={`org-badge ${info.className}`}>{info.label}</span> : "—";
+  if (info) return <StatusChip tone={info.tone}>{info.label}</StatusChip>;
+  return (
+    <span className="sga-dash">
+      —<span className="sga-sr-only"> sin estado</span>
+    </span>
+  );
 }
 
-// Fecha de la API (AAAA-MM-DD, o el inicio de una fecha con hora ISO 8601) como DD-MM-AAAA,
-// sin pasar por Date para no correrla de día por la zona horaria.
+const DATE_FORMAT = new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
+
+// Fecha de la API (AAAA-MM-DD, o el inicio de una fecha con hora ISO 8601) en formato chileno
+// (DD-MM-AAAA). Se toma solo el día que manda la API y se formatea en UTC, para no correrlo
+// de día por la zona horaria del navegador.
 export function formatDate(value) {
-  return value.slice(0, 10).split("-").reverse().join("-");
+  return DATE_FORMAT.format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
 }

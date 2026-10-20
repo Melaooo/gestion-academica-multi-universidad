@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "./api";
@@ -48,12 +48,16 @@ function pdf(name = "Nuevo.pdf", type = "application/pdf", size = 1000) {
   return file;
 }
 
+// El selector de PDF: «Subir PDF del syllabus» o «Reemplazar el PDF del syllabus».
+const PICKER = /PDF del syllabus$/;
+const NEW_TAB = " (abre en otra pestaña)";
+
 function renderPage() {
   return renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus");
 }
 
 function pick(file) {
-  fireEvent.change(screen.getByLabelText("Archivo PDF del syllabus"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText(PICKER), { target: { files: [file] } });
 }
 
 afterEach(() => {
@@ -71,7 +75,9 @@ describe("CourseSyllabusPage: sin propuesta abierta (E3-01, E3-02, E3-12)", () =
 
     expect(await screen.findByText("Este curso todavía no tiene syllabus.")).toBeTruthy();
     expect(api.getSyllabusState).toHaveBeenCalledWith(2);
-    expect(screen.getByText("ICC4204")).toBeTruthy();
+    expect(screen.getByLabelText("Sigla").value).toBe("ICC4204");
+    expect(screen.getByLabelText("Curso").value).toBe("Introducción a la Ingeniería de Software");
+    expect(screen.getByRole("link", { name: "Ver cronograma" }).getAttribute("href")).toBe("/mis-cursos/7/cronograma");
     fireEvent.click(screen.getByRole("button", { name: "Crear syllabus" }));
 
     expect(await screen.findByText("Todavía no subes el syllabus. Sube el PDF.")).toBeTruthy();
@@ -85,8 +91,11 @@ describe("CourseSyllabusPage: sin propuesta abierta (E3-01, E3-02, E3-12)", () =
 
     renderPage();
 
-    expect(await screen.findByRole("link", { name: "Vigente.pdf" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Vigente.pdf" }).getAttribute("href")).toBe("http://api/api/syllabus/syllabi/1/file/");
+    const link = await screen.findByRole("link", { name: `Vigente.pdf${NEW_TAB}` });
+    expect(link.getAttribute("href")).toBe("http://api/api/syllabus/syllabi/1/file/");
+    // Abre en otra pestaña, y lo avisa en su nombre.
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(screen.getByText(/2 KB/)).toBeTruthy();
     expect(screen.getByText(/vigente, aprobado el 02-08-2026/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Proponer cambio" })).toBeTruthy();
   });
@@ -112,18 +121,23 @@ describe("CourseSyllabusPage: propuesta abierta (E3-03, E3-06, E3-10, E3-11, E3-
     await screen.findByText("Todavía no subes el syllabus. Sube el PDF.");
     expect(screen.getByRole("button", { name: "Guardar borrador" }).disabled).toBe(true);
     // El campo se oculta a la vista, no con hidden: así recibe el foco y se usa con el teclado.
-    const input = screen.getByLabelText("Archivo PDF del syllabus");
+    const input = screen.getByLabelText(PICKER);
     expect(input.hidden).toBe(false);
+    // Su nombre accesible empieza por el texto visible del botón.
+    expect(input.getAttribute("aria-label")).toBe("Subir PDF del syllabus");
     input.focus();
     expect(document.activeElement).toBe(input);
-    const file = pdf();
+    const file = pdf("Nuevo.pdf", "application/pdf", 1.5 * 1024 * 1024);
     pick(file);
     expect(screen.getByText(/sin guardar/)).toBeTruthy();
+    expect(screen.getByText("1,5 MB")).toBeTruthy();
+    // El selector pasa a la fila del archivo («Reemplazar») y el foco lo sigue.
+    expect(document.activeElement.getAttribute("aria-label")).toBe("Reemplazar el PDF del syllabus");
     fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
 
     expect(await screen.findByText("Borrador guardado.")).toBeTruthy();
     expect(api.saveSyllabus).toHaveBeenCalledWith(3, { file, changeReason: "" });
-    expect(screen.getByRole("link", { name: "Syllabus_ICC4204.pdf" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: `Syllabus_ICC4204.pdf${NEW_TAB}` }).getAttribute("href")).toBe(
       "http://api/api/syllabus/syllabi/3/file/",
     );
   });
@@ -149,7 +163,11 @@ describe("CourseSyllabusPage: propuesta abierta (E3-03, E3-06, E3-10, E3-11, E3-
     pick(pdf("disfrazado.pdf"));
     fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
 
-    expect(await screen.findByText("El archivo debe ser un PDF.")).toBeTruthy();
+    const message = await screen.findByText("El archivo debe ser un PDF.");
+    // El error queda enlazado al selector del archivo.
+    const input = screen.getByLabelText(PICKER);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe(message.id);
   });
 
   it("guarda y envía a aprobación tras confirmar", async () => {
@@ -160,7 +178,7 @@ describe("CourseSyllabusPage: propuesta abierta (E3-03, E3-06, E3-10, E3-11, E3-
     );
 
     renderPage();
-    await screen.findByRole("link", { name: "Syllabus_ICC4204.pdf" });
+    await screen.findByRole("link", { name: `Syllabus_ICC4204.pdf${NEW_TAB}` });
     pick(pdf());
     fireEvent.click(screen.getByRole("button", { name: "Enviar a aprobación" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, enviar" }));
@@ -170,7 +188,7 @@ describe("CourseSyllabusPage: propuesta abierta (E3-03, E3-06, E3-10, E3-11, E3-
     expect(api.submitSyllabus).toHaveBeenCalledWith(3);
     expect(screen.getByText("En revisión")).toBeTruthy();
     expect(screen.getByText("Enviado el 17-10-2026 por profesor@prueba.cl")).toBeTruthy();
-    expect(screen.queryByLabelText("Archivo PDF del syllabus")).toBeNull();
+    expect(screen.queryByLabelText(PICKER)).toBeNull();
   });
 
   it("envía sin volver a guardar si no cambió nada, y muestra el detail si falta el PDF", async () => {
@@ -193,6 +211,9 @@ describe("CourseSyllabusPage: propuesta abierta (E3-03, E3-06, E3-10, E3-11, E3-
     renderPage();
     const reason = await screen.findByLabelText("Motivo del cambio");
     expect(screen.getByText(/Los alumnos la siguen viendo hasta que se apruebe la nueva/)).toBeTruthy();
+    // Que es obligatorio para enviarlo se dice en una ayuda visible, no en el placeholder.
+    expect(reason.getAttribute("placeholder")).toBeNull();
+    expect(document.getElementById(reason.getAttribute("aria-describedby")).textContent).toMatch(/Es obligatorio para enviarlo/);
     fireEvent.change(reason, { target: { value: "Se agrega una evaluación." } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
 
@@ -232,7 +253,7 @@ describe("CourseSyllabusPage: propuesta abierta (E3-03, E3-06, E3-10, E3-11, E3-
     });
     renderPage();
     expect(await screen.findByText(/El curso está desactivado/)).toBeTruthy();
-    expect(screen.queryByLabelText("Archivo PDF del syllabus")).toBeNull();
+    expect(screen.queryByLabelText(PICKER)).toBeNull();
   });
 });
 
@@ -242,14 +263,18 @@ describe("CourseSyllabusPage: alumno (E3-13)", () => {
   it("muestra solo el syllabus vigente, para verlo o descargarlo, sin quién lo aprobó", async () => {
     api.getCurrentSyllabus.mockResolvedValue({ id: 1, course: COURSE, status: "approved", file: CURRENT.file, reviewed_at: CURRENT.reviewed_at });
 
-    renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus", student);
+    renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus", student, {
+      shell: true,
+    });
 
-    expect(await screen.findByRole("link", { name: "Ver PDF" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ver PDF" }).getAttribute("href")).toBe("http://api/api/syllabus/syllabi/1/file/");
+    const link = await screen.findByRole("link", { name: `Ver PDF${NEW_TAB}` });
+    expect(link.getAttribute("href")).toBe("http://api/api/syllabus/syllabi/1/file/");
+    expect(link.getAttribute("target")).toBe("_blank");
     expect(api.getCurrentSyllabus).toHaveBeenCalledWith(2);
     expect(screen.getByText(/aprobado el 02-08-2026/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Syllabus" })).toBeTruthy();
-    expect(screen.queryByLabelText("Archivo PDF del syllabus")).toBeNull();
+    // El título lo pone el marco (usePageTitle): «Syllabus» para el alumno, no «Proponer syllabus».
+    expect(screen.getByRole("heading", { level: 1, name: "Syllabus" })).toBeTruthy();
+    expect(screen.queryByLabelText(PICKER)).toBeNull();
     expect(api.getSyllabusState).not.toHaveBeenCalled();
   });
 
@@ -259,5 +284,67 @@ describe("CourseSyllabusPage: alumno (E3-13)", () => {
     renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus", student);
 
     expect(await screen.findByText("El curso todavía no tiene un syllabus aprobado.")).toBeTruthy();
+  });
+
+  it("si falla la carga, deja reintentarla", async () => {
+    api.getCurrentSyllabus
+      .mockRejectedValueOnce(apiError(500, { detail: "Error del servidor." }))
+      .mockResolvedValueOnce({ id: 1, course: COURSE, status: "approved", file: CURRENT.file, reviewed_at: CURRENT.reviewed_at });
+
+    renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus", student);
+    expect(await screen.findByText("Error del servidor.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    expect(await screen.findByRole("link", { name: `Ver PDF${NEW_TAB}` })).toBeTruthy();
+    expect(api.getCurrentSyllabus).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("CourseSyllabusPage: cambios sin guardar", () => {
+  function renderWithSchedule() {
+    return renderE3(
+      [
+        { path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> },
+        { path: "/mis-cursos/:sectionId/cronograma", element: <p>Pantalla del cronograma</p> },
+      ],
+      "/mis-cursos/7/syllabus",
+    );
+  }
+
+  it("pide confirmación antes de salir con un PDF sin guardar", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus() });
+
+    renderWithSchedule();
+    await screen.findByText("Todavía no subes el syllabus. Sube el PDF.");
+    pick(pdf());
+
+    // Cerrar o recargar la pestaña también avisa.
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("link", { name: "Ver cronograma" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("¿Salir sin guardar?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Seguir editando" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(/sin guardar/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("link", { name: "Ver cronograma" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Salir sin guardar" }));
+    expect(await screen.findByText("Pantalla del cronograma")).toBeTruthy();
+  });
+
+  it("sin cambios sale sin preguntar", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus({ file: FILE }) });
+
+    renderWithSchedule();
+    await screen.findByRole("link", { name: `Syllabus_ICC4204.pdf${NEW_TAB}` });
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+    fireEvent.click(screen.getByRole("link", { name: "Ver cronograma" }));
+
+    expect(await screen.findByText("Pantalla del cronograma")).toBeTruthy();
   });
 });

@@ -94,6 +94,7 @@ describe("EditPeriodPage (E2-03)", () => {
     submit();
 
     expect(await screen.findByText("La fecha de término debe ser posterior a la de inicio.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Fecha de término")));
     expect(router.state.location.pathname).toBe("/periodos/4/editar");
   });
 
@@ -107,6 +108,7 @@ describe("EditPeriodPage (E2-03)", () => {
     submit();
 
     expect(await screen.findByText("La universidad está desactivada.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement.textContent).toBe("La universidad está desactivada."));
   });
 
   it("un período desactivado muestra el aviso y no deja guardar", async () => {

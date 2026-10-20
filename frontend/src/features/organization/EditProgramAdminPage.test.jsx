@@ -51,7 +51,10 @@ describe("EditProgramAdminPage (E1-23)", () => {
 
     renderPage();
 
-    expect((await screen.findByLabelText("Correo")).value).toBe("jefe@prueba.cl");
+    const email = await screen.findByLabelText("Correo");
+    expect(email.value).toBe("jefe@prueba.cl");
+    expect(email.getAttribute("autocapitalize")).toBe("none");
+    expect(email.getAttribute("spellcheck")).toBe("false");
     expect(screen.getByLabelText("Carrera").value).toBe("3");
     expect(screen.getByRole("option", { name: "Arquitectura" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Antigua" })).toBeNull();

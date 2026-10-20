@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import PeriodsPage from "./PeriodsPage";
+import { answerDialog, dialog, installDialogMock } from "./testUtils";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
+
+installDialogMock();
 
 const UNIVERSITY = { id: 1, name: "Universidad de Prueba" };
 
@@ -50,7 +53,6 @@ function row(code) {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe("PeriodsPage (E2-02)", () => {
@@ -127,9 +129,16 @@ describe("PeriodsPage, botones según el estado (E2-03 y E2-04)", () => {
     await screen.findByText("2026-20");
     const actions = within(row("2026-20"));
 
-    expect(actions.getByRole("link", { name: "Editar" }).getAttribute("href")).toBe("/periodos/1/editar");
-    expect(actions.getByRole("button", { name: "Desactivar" })).toBeTruthy();
-    expect(actions.getByRole("button", { name: "Eliminar" }).disabled).toBe(true);
+    expect(actions.getByRole("link", { name: "Editar el período 2026-20" }).getAttribute("href")).toBe("/periodos/1/editar");
+    expect(actions.getByRole("button", { name: "Desactivar el período 2026-20" })).toBeTruthy();
+    expect(actions.getByRole("button", { name: "Eliminar el período 2026-20" }).disabled).toBe(true);
+    // El motivo no queda solo en el title: también es la descripción accesible del botón.
+    expect(
+      actions.getByRole("button", {
+        name: "Eliminar el período 2026-20",
+        description: "Primero desactívalo para poder eliminarlo.",
+      }),
+    ).toBeTruthy();
   });
 
   it("un período desactivado no se edita, pero se reactiva y se elimina", async () => {
@@ -139,73 +148,76 @@ describe("PeriodsPage, botones según el estado (E2-03 y E2-04)", () => {
     await screen.findByText("2026-20");
     const actions = within(row("2026-20"));
 
-    expect(actions.getByRole("button", { name: "Editar" }).disabled).toBe(true);
-    expect(actions.queryByRole("link", { name: "Editar" })).toBeNull();
-    expect(actions.getByRole("button", { name: "Reactivar" })).toBeTruthy();
-    expect(actions.getByRole("button", { name: "Eliminar" }).disabled).toBe(false);
+    expect(actions.getByRole("button", { name: "Editar el período 2026-20" }).disabled).toBe(true);
+    expect(
+      actions.getByRole("button", {
+        name: "Editar el período 2026-20",
+        description: "Primero reactívalo para poder editarlo.",
+      }),
+    ).toBeTruthy();
+    expect(actions.queryByRole("link", { name: "Editar el período 2026-20" })).toBeNull();
+    expect(actions.getByRole("button", { name: "Reactivar el período 2026-20" })).toBeTruthy();
+    expect(actions.getByRole("button", { name: "Eliminar el período 2026-20" }).disabled).toBe(false);
   });
 });
 
 describe("PeriodsPage, acciones (E2-04)", () => {
   it("desactiva tras confirmar y actualiza la fila con la respuesta", async () => {
-    vi.stubGlobal("confirm", vi.fn(() => true));
     apiFetch
       .mockResolvedValueOnce([period()])
       .mockResolvedValueOnce(period({ is_active: false, status: "inactive" }));
 
     renderPage();
     await screen.findByText("2026-20");
-    fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desactivar el período 2026-20" }));
+    expect(dialog().textContent).toContain("¿Desactivar el período 2026-20?");
+    answerDialog("Desactivar período");
 
     expect(await screen.findByText("Desactivado")).toBeTruthy();
     expect(apiFetch).toHaveBeenLastCalledWith("/api/academics/periods/1/deactivate/", { method: "POST" });
-    expect(screen.getByRole("button", { name: "Reactivar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reactivar el período 2026-20" })).toBeTruthy();
   });
 
   it("no desactiva si no se confirma", async () => {
-    vi.stubGlobal("confirm", vi.fn(() => false));
     apiFetch.mockResolvedValueOnce([period()]);
 
     renderPage();
     await screen.findByText("2026-20");
-    fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desactivar el período 2026-20" }));
+    answerDialog("Cancelar");
 
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Vigente")).toBeTruthy();
   });
 
   it("reactiva sin pedir confirmación", async () => {
-    const confirm = vi.fn(() => true);
-    vi.stubGlobal("confirm", confirm);
     apiFetch
       .mockResolvedValueOnce([period({ is_active: false, status: "inactive" })])
       .mockResolvedValueOnce(period());
 
     renderPage();
     await screen.findByText("2026-20");
-    fireEvent.click(screen.getByRole("button", { name: "Reactivar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reactivar el período 2026-20" }));
 
     expect(await screen.findByText("Vigente")).toBeTruthy();
     expect(apiFetch).toHaveBeenLastCalledWith("/api/academics/periods/1/activate/", { method: "POST" });
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("al eliminar avisa que solo se puede si no tiene secciones, y quita la fila", async () => {
-    const confirm = vi.fn(() => true);
-    vi.stubGlobal("confirm", confirm);
     apiFetch.mockResolvedValueOnce([period({ is_active: false, status: "inactive" })]).mockResolvedValueOnce(null);
 
     renderPage();
     await screen.findByText("2026-20");
-    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar el período 2026-20" }));
+    expect(dialog().textContent).toContain("Solo se puede eliminar si no tiene secciones.");
+    answerDialog("Eliminar período");
 
     await waitFor(() => expect(screen.queryByText("2026-20")).toBeNull());
-    expect(confirm.mock.calls[0][0]).toContain("Solo se puede eliminar si no tiene secciones.");
     expect(apiFetch).toHaveBeenLastCalledWith("/api/academics/periods/1/", { method: "DELETE" });
   });
 
   it("muestra el mensaje del 409 si el período tiene secciones, y no quita la fila", async () => {
-    vi.stubGlobal("confirm", vi.fn(() => true));
     apiFetch
       .mockResolvedValueOnce([period({ is_active: false, status: "inactive" })])
       .mockRejectedValueOnce(
@@ -217,7 +229,8 @@ describe("PeriodsPage, acciones (E2-04)", () => {
 
     renderPage();
     await screen.findByText("2026-20");
-    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar el período 2026-20" }));
+    answerDialog("Eliminar período");
 
     expect(await screen.findByText("El período académico tiene secciones; no se puede eliminar.")).toBeTruthy();
     expect(screen.getByText("2026-20")).toBeTruthy();

@@ -1,0 +1,83 @@
+/* Piezas propias de la feature de usuarios (frontend/DESIGN.md). Solo variables --sga-*. */
+
+/* Filtros del directorio: los roles a la izquierda y el estado a la derecha. */
+.sga-users-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sga-space-2) var(--sga-space-6);
+}
+
+/* Grupo de roles del formulario: cada casilla es una opción con borde de control. */
+.sga-users-roles {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sga-users-roles__legend {
+  padding: 0;
+  margin-bottom: var(--sga-space-2);
+}
+
+.sga-users-roles__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+}
+
+.sga-users-roles__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sga-space-2);
+  height: var(--sga-control-h);
+  padding: 0 var(--sga-space-3);
+  border: 1px solid var(--sga-control);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-surface);
+  cursor: pointer;
+  transition: border-color var(--sga-dur) var(--sga-ease), background-color var(--sga-dur) var(--sga-ease);
+}
+
+.sga-users-roles__option:hover {
+  border-color: var(--sga-slate);
+}
+
+.sga-users-roles__option:has(input:checked) {
+  border-color: var(--sga-primary);
+  background: var(--sga-accent-tint);
+}
+
+.sga-users-roles__check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--sga-primary);
+}
+
+.sga-users-roles__check:focus-visible {
+  outline: 2px solid var(--sga-focus);
+  outline-offset: 2px;
+}
+
+.sga-users-roles .sga-field__error {
+  margin-top: var(--sga-space-2);
+}
+
+/* Estado de la cuenta en la edición: chip y explicación en una línea. */
+.sga-users-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sga-space-3);
+}
+
+.sga-users-status__text {
+  color: var(--sga-muted);
+}
+
+.sga-users-status__error {
+  margin-top: var(--sga-space-4);
+}

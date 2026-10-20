@@ -101,12 +101,27 @@ describe("SectionProfessorCell (E2-15)", () => {
     expect(screen.getByRole("button", { name: "Guardar" }).disabled).toBe(true);
   });
 
-  it("no deja guardar sin elegir un profesor", () => {
+  it("no guarda sin elegir un profesor: el selector es obligatorio y Guardar queda habilitado", () => {
     renderCell();
 
     openEditor(/Asignar profesor/);
+    const save = screen.getByRole("button", { name: "Guardar" });
 
-    expect(screen.getByRole("button", { name: "Guardar" }).disabled).toBe(true);
+    expect(save.disabled).toBe(false);
+    expect(screen.getByRole("combobox").required).toBe(true);
+    fireEvent.click(save);
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox")).toBeTruthy();
+  });
+
+  it("al abrir lleva el foco al selector y al cancelar lo devuelve al botón", () => {
+    renderCell();
+
+    openEditor(/Asignar profesor/);
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Asignar profesor/ }));
   });
 
   it("guarda con un PUT al profesor elegido, avisa con la respuesta y cierra el selector", async () => {
@@ -123,6 +138,8 @@ describe("SectionProfessorCell (E2-15)", () => {
       body: { professor: 4 },
     });
     expect(screen.queryByRole("combobox")).toBeNull();
+    // Al cerrarse, el foco vuelve al botón que lo abrió.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /profesor de ICC4204/ })));
   });
 
   it("al cambiar, reemplaza al profesor actual por el elegido", async () => {
@@ -173,7 +190,11 @@ describe("SectionProfessorCell (E2-15)", () => {
 
     expect(await screen.findByText("Este profesor no pertenece a la planta docente de la carrera.")).toBeTruthy();
     expect(onAssigned).not.toHaveBeenCalled();
-    expect(screen.getByRole("combobox")).toBeTruthy();
+    // El error queda asociado al selector.
+    const select = screen.getByRole("combobox", {
+      description: "Este profesor no pertenece a la planta docente de la carrera.",
+    });
+    expect(select.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("button", { name: "Guardar" }).disabled).toBe(false);
   });
 

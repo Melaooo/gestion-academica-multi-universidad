@@ -13,7 +13,7 @@ let rows, session, api, router;
 installDialogMock();
 beforeEach(() => {
   rows = [{ ...active }, { ...inactive }];
-  session = { authenticated: true, user: { email: "superadmin@example.com", roles: ["superadmin"], university: null } };
+  session = { authenticated: true, user: { email: "superadmin@berline.cl", roles: ["superadmin"], university: null } };
   api = vi.fn((path, options) => {
     if (path === URL && options.method === "GET") return json(rows);
     if (path === `${URL}1/` && options.method === "GET") return json(rows[0]);
@@ -31,11 +31,12 @@ function mount(path = "/superadmin/universidades") {
   router = createMemoryRouter([{ path: "/", element: <App />, children: platformRoutes }], { initialEntries: [path] });
   render(<RouterProvider router={router} />);
 }
-const getRow = (name) => screen.getByRole("rowheader", { name }).closest("tr");
+const getRow = (name) => screen.getByRole("cell", { name }).closest("tr");
+const bodyRows = () => screen.getAllByRole("row").slice(1);
 const mutations = () => api.mock.calls.filter(([, options]) => options.method !== "GET");
-async function loaded() { await screen.findByRole("rowheader", { name: active.name }); }
+async function loaded() { await screen.findByRole("cell", { name: active.name }); }
 async function openAction(name, action) {
-  await screen.findByRole("rowheader", { name });
+  await screen.findByRole("cell", { name });
   const button = within(getRow(name)).getByRole("button", { name: action });
   button.focus();
   fireEvent.click(button);
@@ -68,28 +69,28 @@ describe("Directorio de universidades", () => {
     mount(); await loaded();
     const search = screen.getByLabelText("Buscar universidad");
     fireEvent.change(search, { target: { value: "  AUSTRAL  " } });
-    expect(screen.queryByRole("rowheader", { name: inactive.name })).toBeNull();
+    expect(screen.queryByRole("cell", { name: inactive.name })).toBeNull();
     fireEvent.change(search, { target: { value: "norte.cl" } });
-    expect(screen.queryByRole("rowheader", { name: active.name })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Activas", exact: true }));
-    expect(screen.getByRole("heading", { name: "No encontramos coincidencias" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Desactivadas", exact: true }));
-    expect(screen.getByRole("rowheader", { name: inactive.name })).toBeTruthy();
+    expect(screen.queryByRole("cell", { name: active.name })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Activas/ }));
+    expect(screen.getByText("No encontramos coincidencias")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Desactivadas/ }));
+    expect(screen.getByRole("cell", { name: inactive.name })).toBeTruthy();
     fireEvent.change(search, { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Todas", exact: true }));
-    expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Todas/ }));
+    expect(bodyRows()).toHaveLength(2);
     expect(api).toHaveBeenCalledTimes(1);
   });
   it("distingue un listado vacío de una búsqueda sin resultados", async () => {
     rows = []; mount();
-    await screen.findByRole("heading", { name: "No hay universidades registradas." });
+    await screen.findByText("No hay universidades registradas.");
     expect(screen.queryByRole("button", { name: "Limpiar búsqueda y filtros" })).toBeNull();
   });
   it("limpia la búsqueda y los filtros", async () => {
     mount(); await loaded();
     fireEvent.change(screen.getByLabelText("Buscar universidad"), { target: { value: "inexistente" } });
     fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda y filtros" }));
-    expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+    expect(bodyRows()).toHaveLength(2);
   });
   it("muestra carga, error de red y permite recuperar la consulta", async () => {
     let reject;
@@ -103,10 +104,10 @@ describe("Directorio de universidades", () => {
   });
   it("conserva los filtros al actualizar los datos", async () => {
     mount(); await loaded();
-    fireEvent.click(screen.getByRole("button", { name: "Desactivadas", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Desactivadas/ }));
     fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
-    await screen.findByRole("rowheader", { name: inactive.name });
-    expect(screen.queryByRole("rowheader", { name: active.name })).toBeNull();
+    await screen.findByRole("cell", { name: inactive.name });
+    expect(screen.queryByRole("cell", { name: active.name })).toBeNull();
     expect(api).toHaveBeenCalledTimes(2);
   });
 });
@@ -163,11 +164,11 @@ describe("Acciones administrativas", () => {
     await openAction(inactive.name, "Eliminar");
     confirm("Eliminar universidad");
     await waitFor(() => expect(resolve).toBeTypeOf("function"));
-    expect(screen.getByRole("rowheader", { name: inactive.name })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: inactive.name })).toBeTruthy();
     await act(async () => resolve(new Response(null, { status: 204 })));
-    await waitFor(() => expect(screen.queryByRole("rowheader", { name: inactive.name })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("cell", { name: inactive.name })).toBeNull());
     expect(mutations()[0][1].method).toBe("DELETE");
-    expect(document.activeElement.id).toBe("sa-content");
+    await waitFor(() => expect(document.activeElement.id).toBe("superadmin-content"));
   });
   it.each([
     ["Eliminar", "La universidad tiene datos asociados; no se puede eliminar."],
@@ -179,7 +180,7 @@ describe("Acciones administrativas", () => {
     await openAction(inactive.name, label);
     confirm(`${label} universidad`);
     expect((await screen.findByRole("alert")).textContent).toBe(detail);
-    expect(screen.getByRole("rowheader", { name: inactive.name })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: inactive.name })).toBeTruthy();
     expect(within(getRow(inactive.name)).getByText("Desactivada")).toBeTruthy();
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: `${label} universidad` }).disabled).toBe(false);
   });
@@ -208,7 +209,7 @@ describe("Registro de universidad", () => {
     expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: "Universidad del Sur", domain: "sur.cl" });
     await act(async () => resolve(json({ id: 3, name: "Universidad del Sur", domain: "sur.cl", is_active: true }, 201)));
     const heading = await screen.findByRole("heading", { name: "Universidad registrada" });
-    expect(document.activeElement).toBe(heading);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(screen.getByRole("link", { name: "Ver universidad" }).getAttribute("href")).toBe("/superadmin/universidades/3");
     expect(screen.getByRole("link", { name: "Volver al listado" })).toBeTruthy();
   });
@@ -217,13 +218,13 @@ describe("Registro de universidad", () => {
     expect(screen.getByLabelText("Nombre").required).toBe(true);
     expect(screen.getByLabelText("Nombre").maxLength).toBe(200);
     expect(screen.getByLabelText("Dominio institucional").maxLength).toBe(253);
-    submit(); await screen.findByRole("alert");
+    submit(); await screen.findAllByRole("alert");
     expect(mutations()).toHaveLength(0);
   });
   it("muestra errores de unicidad y dominio asociados a los campos, conservando sus valores", async () => {
     api.mockImplementation(() => json({ name: ["Ya existe una universidad activa con este nombre."], domain: ["Introduzca un nombre de dominio válido."] }, 400));
     mount("/superadmin/universidades/nueva"); await fillForm("Universidad del Sur", "https://sur.cl"); submit();
-    await screen.findByRole("alert");
+    await screen.findAllByRole("alert");
     const input = screen.getByLabelText("Dominio institucional");
     expect(input.value).toBe("https://sur.cl");
     expect(input.getAttribute("aria-invalid")).toBe("true");
@@ -275,7 +276,7 @@ describe("Edición SuperAdmin e integración institucional", () => {
     mount("/superadmin/universidades/1/editar"); await screen.findByDisplayValue(active.name);
     fireEvent.change(screen.getByLabelText("Dominio institucional"), { target: { value: "norte.cl" } });
     api.mockImplementationOnce(() => json({ domain: ["Ya existe una universidad con este dominio."] }, 400));
-    submit(); confirm("Cambiar dominio y guardar"); await screen.findByRole("alert");
+    submit(); confirm("Cambiar dominio y guardar"); await screen.findAllByRole("alert");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByLabelText("Dominio institucional").getAttribute("aria-invalid")).toBe("true");
   });
@@ -311,12 +312,15 @@ describe("Edición SuperAdmin e integración institucional", () => {
   });
   it("preserva el formulario institucional y su confirmación de dominio", async () => {
     session = { authenticated: true, user: { email: "admin@austral.cl", roles: ["university_admin"], university: { id: 1, name: active.name } } };
-    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
     mount("/mi-universidad"); await screen.findByDisplayValue(active.name);
-    expect(document.querySelector(".sa-editor")).toBeNull();
+    expect(screen.queryByRole("form", { name: "Editar universidad" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Dominio institucional"), { target: { value: "nuevo.cl" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(ask).toHaveBeenCalled();
+    // El cambio de dominio se confirma en el diálogo del sistema; cancelar no guarda nada.
+    const dialog = await screen.findByRole("dialog", { name: `¿Cambiar el dominio de ${active.name}?` });
+    expect(dialog.textContent).toContain("@nuevo.cl");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mutations()).toHaveLength(0);
   });
 });
@@ -325,7 +329,7 @@ describe("Protección por rol", () => {
   it.each(["/superadmin/universidades", "/superadmin/universidades/nueva", "/superadmin/universidades/1/editar"])("rechaza el acceso institucional a %s sin consultar universidades", async (path) => {
     session = { authenticated: true, user: { email: "admin@austral.cl", roles: ["university_admin"], university: { id: 1 } } };
     mount(path);
-    await screen.findByRole("heading", { name: "Bienvenido a Berliné" });
+    await screen.findByRole("heading", { level: 1, name: "Administración de la plataforma" });
     expect(api).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe("/superadmin/login");
   });

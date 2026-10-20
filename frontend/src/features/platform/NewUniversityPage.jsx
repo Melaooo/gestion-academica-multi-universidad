@@ -1,23 +1,17 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { PageHeader } from "./components/ui";
+
+import { usePageTitle } from "../../components/AppShell";
 import UniversityEditor from "./components/UniversityEditor";
 import UniversitySaved from "./components/UniversitySaved";
+import "./platform.css";
 
+// Registro de una universidad (E1-03).
 export default function NewUniversityPage() {
   const [saved, setSaved] = useState(null);
-  return (
-    <section className="sa-universities bo-editor-page">
-      <title>Registrar universidad · Berliné</title>
-      <Link className="bo-back" to="/superadmin/universidades">← Universidades</Link>
-      {saved ? <UniversitySaved university={saved} /> : (
-        <>
-          <PageHeader eyebrow="Gestión institucional" title="Registrar universidad">
-            Incorpora una nueva institución a Berliné con su nombre y dominio.
-          </PageHeader>
-          <UniversityEditor onSaved={setSaved} />
-        </>
-      )}
-    </section>
-  );
+  usePageTitle("Registrar universidad", [
+    { label: "Inicio", to: "/superadmin" },
+    { label: "Universidades", to: "/superadmin/universidades" },
+    { label: "Nueva" },
+  ]);
+  return <div className="sga-page">{saved ? <UniversitySaved university={saved} /> : <UniversityEditor onSaved={setSaved} />}</div>;
 }

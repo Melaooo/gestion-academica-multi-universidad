@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
+import { usePageTitle } from "../../components/AppShell";
+import { Card, Field, FormError, LoadingRows, Select } from "../../components/ui";
 import { canSeeFaculty, facultyPath } from "./facultyAccess";
-import OrgTopbar from "./OrgTopbar";
-import "./organization.css";
+import FormCard from "./FormCard";
 
 // Editar el correo y la carrera de un Admin de Carrera (E1-23).
 export default function EditProgramAdminPage() {
@@ -19,6 +20,12 @@ export default function EditProgramAdminPage() {
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+
+  usePageTitle("Editar administrador de carrera", [
+    { label: "Inicio", to: "/inicio" },
+    canSeeFaculty(session) ? { label: "Facultades", to: "/facultades" } : { label: "Mi facultad", to: backTo },
+    { label: "Editar administrador" },
+  ]);
 
   useEffect(() => {
     apiFetch(adminUrl)
@@ -50,48 +57,47 @@ export default function EditProgramAdminPage() {
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          canSeeFaculty(session)
-            ? { label: "Facultad", to: "/facultades" }
-            : { label: "Mi facultad", to: backTo },
-          { label: "Editar administrador" },
-        ]}
-        title="Editar administrador de carrera"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        {admin && (
-          <form onSubmit={handleSubmit}>
-            <div className="org-field">
-              <label htmlFor="email">Correo</label>
-              <input className="org-input" id="email" name="email" type="email" defaultValue={admin.email} required />
-            </div>
-            {errors.email && <p className="org-error">{errors.email.join(" ")}</p>}
-            <div className="org-field">
-              <label htmlFor="program">Carrera</label>
-              <select className="org-input" id="program" name="program" defaultValue={admin.program.id}>
-                {programs.map((program) => (
-                  <option key={program.id} value={program.id}>
-                    {program.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {errors.program && <p className="org-error">{errors.program.join(" ")}</p>}
-            <div className="org-actions">
-              <button className="org-btn-primary" type="submit" disabled={sending}>
-                Guardar
-              </button>
-              <Link className="org-btn-secondary" to={backTo}>
-                Cancelar
-              </Link>
-            </div>
-          </form>
-        )}
-      </div>
-    </section>
+    <div className="sga-page">
+      {!admin && (
+        <Card title="Datos del administrador">
+          {errors.detail ? (
+            <FormError>{errors.detail}</FormError>
+          ) : (
+            <LoadingRows rows={1} columns={2} label="Cargando el administrador…" />
+          )}
+        </Card>
+      )}
+      {admin && (
+        <FormCard
+          title="Datos del administrador"
+          onSubmit={handleSubmit}
+          error={errors.detail}
+          submitLabel="Guardar cambios"
+          sending={sending}
+          cancelTo={backTo}
+        >
+          <Field
+            label="Correo"
+            id="email"
+            name="email"
+            type="email"
+            defaultValue={admin.email}
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            error={errors.email?.join(" ")}
+          />
+          <Select
+            label="Carrera"
+            id="program"
+            name="program"
+            defaultValue={admin.program.id}
+            options={programs.map((program) => ({ value: program.id, label: program.name }))}
+            error={errors.program?.join(" ")}
+          />
+        </FormCard>
+      )}
+    </div>
   );
 }

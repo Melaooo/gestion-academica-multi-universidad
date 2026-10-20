@@ -1,0 +1,64 @@
+.sga-auth {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--sga-space-4);
+  min-height: 100vh;
+  padding: var(--sga-space-6) var(--sga-space-4);
+  background: var(--sga-ground);
+}
+
+.sga-auth__card {
+  display: grid;
+  gap: var(--sga-space-4);
+  width: min(400px, 100%);
+  padding: var(--sga-space-8);
+  background: var(--sga-surface);
+  border: 1px solid var(--sga-border);
+  border-radius: var(--sga-radius-card);
+  box-shadow: var(--sga-shadow-card); /* taste-skill-ignore: borde + sombra suave, DESIGN.md §9.5 */
+}
+
+.sga-auth__logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--sga-rail-logo);
+  color: var(--sga-text-on-dark);
+  font-size: var(--sga-fs-label);
+  font-weight: var(--sga-fw-logo);
+}
+
+.sga-auth__brand {
+  margin-top: calc(-1 * var(--sga-space-2));
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+}
+
+.sga-auth__title {
+  font-size: var(--sga-fs-title);
+  line-height: var(--sga-lh-title);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-auth__subtitle {
+  margin-top: calc(-1 * var(--sga-space-2));
+  color: var(--sga-muted);
+}
+
+.sga-auth__card form {
+  display: grid;
+  gap: var(--sga-space-4);
+}
+
+.sga-auth__card .sga-btn {
+  width: 100%;
+}
+
+.sga-auth__footer {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+}

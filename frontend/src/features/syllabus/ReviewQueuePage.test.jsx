@@ -44,10 +44,28 @@ const STRUCTURE = {
   schedule: [{ date: "2027-01-10", activity: "Fuera del período", unit: 1 }],
 };
 
-function renderPage() {
-  return renderE3([{ path: "/coordinacion/por-aprobar", element: <ReviewQueuePage /> }], "/coordinacion/por-aprobar", {
-    session: session(["program_admin"], "jefe@prueba.cl"),
-  });
+function renderPage(options) {
+  return renderE3(
+    [{ path: "/coordinacion/por-aprobar", element: <ReviewQueuePage /> }],
+    "/coordinacion/por-aprobar",
+    { session: session(["program_admin"], "jefe@prueba.cl") },
+    options,
+  );
+}
+
+// Chip de un chequeo de la revisión automática y si se cumple.
+function check(label) {
+  const chip = screen.getByText(label).closest(".sga-chip");
+  return chip.className.includes("sga-chip--success") ? "cumple" : "no cumple";
+}
+
+// Las métricas de la tira (Figma: Pendientes, Aprobados, Rechazados).
+function metrics() {
+  return [...document.querySelectorAll(".sga-metric")].map((card) => [
+    card.querySelector(".sga-metric__label").textContent,
+    card.querySelector(".sga-metric__value").textContent,
+    card.querySelector(".sga-metric__caption").textContent,
+  ]);
 }
 
 function mockQueue(structures = [STRUCTURE_SUMMARY], syllabi = []) {
@@ -72,7 +90,7 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
       { ...STRUCTURE_SUMMARY, id: 13, status: "superseded" },
     ]);
 
-    renderPage();
+    renderPage({ shell: true });
 
     const rows = (await screen.findAllByRole("row")).slice(1);
     expect(rows).toHaveLength(1);
@@ -80,18 +98,17 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     expect(within(row).getAllByRole("cell")[1].textContent).toBe("Cronograma");
     expect(within(row).getByText("Sección 1 · 2026-20")).toBeTruthy();
     expect(within(row).getByText("profesor@prueba.cl")).toBeTruthy();
-    const stats = [...document.querySelectorAll(".org-stat")].map((card) => [
-      card.querySelector(".org-stat-label").textContent,
-      card.querySelector(".org-stat-value").textContent,
-      card.querySelector(".org-stat-caption").textContent,
-    ]);
-    expect(stats).toEqual([
+    expect(metrics()).toEqual([
       ["Pendientes", "1", "por revisar: 0 syllabus · 1 cronograma"],
       ["Aprobados", "2", "vigentes: 0 syllabus · 2 cronogramas"],
       ["Rechazados", "1", "por corregir: 0 syllabus · 1 cronograma"],
     ]);
     expect(api.getReviewableStructures).toHaveBeenCalledWith();
-    expect(document.querySelector(".org-breadcrumb").textContent).toBe("Inicio / Cursos / Syllabus");
+    const breadcrumb = screen.getByRole("navigation", { name: "Ubicación" });
+    expect(within(breadcrumb).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Inicio", "Syllabus por aprobar"]);
+    expect(screen.getByRole("heading", { level: 1, name: "Syllabus por aprobar" })).toBeTruthy();
+    // Un estado sin propuestas no se colorea; uno con propuestas, sí.
+    expect(document.querySelector(".sga-metric__value--warning").textContent).toBe("1");
   });
 
   it("aprueba un cronograma tras confirmar y lo saca de la lista", async () => {
@@ -101,12 +118,15 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Revisar cronograma de ICC4204" }));
     mockQueue([]);
-    fireEvent.click(screen.getByRole("button", { name: "Aprobar propuesta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar cronograma" }));
+    expect(within(screen.getByRole("dialog")).getByText("¿Aprobar el cronograma de ICC4204?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sí, aprobar" }));
 
     expect(await screen.findByText("Cronograma de ICC4204 aprobado.")).toBeTruthy();
     expect(api.approveStructure).toHaveBeenCalledWith(9);
     expect(await screen.findByText("No hay propuestas pendientes de revisión.")).toBeTruthy();
+    // La tarjeta de revisión desaparece: el foco vuelve al título de la lista.
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Propuestas pendientes" }));
   });
 
   it("revisa un cronograma: chequeos de su contenido y rechazo con motivo obligatorio", async () => {
@@ -116,15 +136,25 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Revisar cronograma de ICC4204" }));
 
-    expect(await screen.findByText("Tiene unidades ✓")).toBeTruthy();
-    expect(screen.getByText("Fechas dentro del período ✗")).toBeTruthy();
+    expect(await screen.findByText("Tiene unidades")).toBeTruthy();
+    expect(check("Tiene unidades")).toBe("cumple");
+    expect(check("Fechas dentro del período")).toBe("no cumple");
+    expect(screen.getByText("Fechas dentro del período").closest(".sga-chip").textContent).toBe("Fechas dentro del período (no cumple)");
     expect(screen.getByRole("link", { name: "Ver cronograma completo (1 unidad, 1 actividad)" }).getAttribute("href")).toBe(
       "/coordinacion/cronogramas/9",
     );
 
+    // Abrir el campo del motivo lo enfoca; cancelar devuelve el foco al botón.
     fireEvent.click(screen.getByRole("button", { name: "Rechazar con observaciones" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Motivo del rechazo"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rechazar con observaciones" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar con observaciones" }));
+    expect(screen.getByLabelText("Motivo del rechazo").getAttribute("placeholder")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Rechazar propuesta" }));
     expect(screen.getByText("El motivo de rechazo es obligatorio.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Motivo del rechazo"));
     expect(api.rejectStructure).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Motivo del rechazo"), { target: { value: " Revisa las fechas. " } });
@@ -140,10 +170,43 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
 
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Revisar cronograma de ICC4204" }));
-    fireEvent.click(screen.getByRole("button", { name: "Aprobar propuesta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar cronograma" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, aprobar" }));
 
     await waitFor(() => expect(api.getReviewableStructures).toHaveBeenCalledTimes(2));
+  });
+
+  it("elige la propuesta también al hacer clic en su fila", async () => {
+    mockQueue();
+
+    renderPage();
+    const [row] = (await screen.findAllByRole("row")).slice(1);
+    fireEvent.click(row);
+
+    expect(await screen.findByText("Tiene unidades")).toBeTruthy();
+    expect(api.getStructureForReview).toHaveBeenCalledWith(9);
+    expect(screen.getByRole("button", { name: "Revisar cronograma de ICC4204" }).getAttribute("aria-pressed")).toBe("true");
+    // La fila queda marcada como elegida y el foco pasa al título de la tarjeta de revisión.
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "ICC4204 · Introducción a la Ingeniería de Software" }),
+    );
+  });
+
+  it("elige la propuesta con el teclado y mueve el foco a su revisión", async () => {
+    mockQueue([STRUCTURE_SUMMARY], [SYLLABUS_SUMMARY]);
+
+    renderPage();
+    const rows = (await screen.findAllByRole("row")).slice(1);
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["false", "false"]);
+    rows[1].focus();
+    fireEvent.keyDown(rows[1], { key: "Enter" });
+
+    expect(await screen.findByText("PDF adjunto")).toBeTruthy();
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "ICC2304 · Bases de Datos" }));
+    // La columna de acciones tiene encabezado para lectores de pantalla.
+    expect(screen.getAllByRole("columnheader").at(-1).textContent).toBe("Acciones");
   });
 
   it("avisa si no hay pendientes", async () => {
@@ -175,9 +238,7 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     expect(rows.map((r) => within(r).getAllByRole("cell")[1].textContent)).toEqual(["Cronograma", "Syllabus"]);
     expect(within(rows[1]).getByText("Todo el curso")).toBeTruthy();
     // Un curso tiene su syllabus y cada sección su cronograma: el total se separa por tipo.
-    const stats = [...document.querySelectorAll(".org-stat")].map(
-      (card) => `${card.querySelector(".org-stat-value").textContent} (${card.querySelector(".org-stat-caption").textContent})`,
-    );
+    const stats = metrics().map(([, value, caption]) => `${value} (${caption})`);
     expect(stats).toEqual([
       "2 (por revisar: 1 syllabus · 1 cronograma)",
       "2 (vigentes: 1 syllabus · 1 cronograma)",
@@ -192,16 +253,17 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Revisar syllabus de ICC2304" }));
 
-    expect(await screen.findByText("PDF adjunto ✓")).toBeTruthy();
+    expect(await screen.findByText("PDF adjunto")).toBeTruthy();
+    expect(check("PDF adjunto")).toBe("cumple");
     expect(api.getSyllabusForReview).toHaveBeenCalledWith(3);
-    expect(screen.getByRole("link", { name: "Abrir PDF: Syllabus_ICC2304.pdf" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Abrir PDF: Syllabus_ICC2304.pdf (abre en otra pestaña)" }).getAttribute("href")).toBe(
       "http://api/api/syllabus/syllabi/3/file/",
     );
     expect(screen.getByText("Se agrega una evaluación.")).toBeTruthy();
     expect(screen.getByText("Falta la bibliografía.")).toBeTruthy();
 
     mockQueue([], []);
-    fireEvent.click(screen.getByRole("button", { name: "Aprobar propuesta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar syllabus" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, aprobar" }));
 
     expect(await screen.findByText("Syllabus de ICC2304 aprobado.")).toBeTruthy();
@@ -233,6 +295,6 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
       screen.getByText("No se pudieron cargar los syllabus. La tabla y los contadores muestran solo los cronogramas."),
     ).toBeTruthy();
     // El tipo que falló se cuenta como "—", no como 0.
-    expect(document.querySelector(".org-stat-caption").textContent).toBe("por revisar: — syllabus · 1 cronograma");
+    expect(document.querySelector(".sga-metric__caption").textContent).toBe("por revisar: — syllabus · 1 cronograma");
   });
 });

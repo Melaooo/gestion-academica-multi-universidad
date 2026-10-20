@@ -1,102 +1,159 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import useUniversityOperations from "./hooks/useUniversityOperations";
+
+import { usePageTitle } from "../../components/AppShell";
+import { Button, Card, DataTable, EmptyState, ErrorBlock, FilterChips, LoadingRows, Notice, SearchBar, StatusChip } from "../../components/ui";
 import { adminError } from "./components/adminErrors";
 import ResultsCount from "./components/ResultsCount";
 import UniversityOperationDialog from "./components/UniversityOperationDialog";
-import { Alert, Button, EmptyState, Icon, IconButton, LoadingState, PageHeader, SearchField, SegmentedFilter, StatusBadge } from "./components/ui";
+import useUniversityOperations from "./hooks/useUniversityOperations";
 import useUniversityResource from "./hooks/useUniversityResource";
 
 const URL = "/api/institutions/universities/";
 
+// Directorio de universidades (E1-03, E1-04): búsqueda local por nombre o dominio, filtro por
+// estado y las operaciones de desactivar, reactivar y eliminar.
 export default function UniversitiesPage() {
+  usePageTitle("Universidades", [{ label: "Inicio", to: "/superadmin" }, { label: "Universidades" }]);
   const { data: universities, error, retry, setData } = useUniversityResource(URL);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const operations = useUniversityOperations(({ action, university }) => {
-    setData(current => action === "remove" ? current.filter(item => item.id !== university.id)
-      : current.map(item => item.id === university.id ? university : item));
+    setData((current) =>
+      action === "remove" ? current.filter((item) => item.id !== university.id) : current.map((item) => (item.id === university.id ? university : item)),
+    );
   });
   const { pending, notice, setNotice, selectOperation } = operations;
 
   const search = query.trim().toLocaleLowerCase("es");
-  const visible = universities?.filter((university) =>
-    (filter === "all" || university.is_active === (filter === "active")) &&
-    [university.name, university.domain].some((value) => value.toLocaleLowerCase("es").includes(search)),
+  const visible = universities?.filter(
+    (university) =>
+      (filter === "all" || university.is_active === (filter === "active")) &&
+      [university.name, university.domain].some((value) => value.toLocaleLowerCase("es").includes(search)),
   );
+  const activeCount = universities?.filter((university) => university.is_active).length;
+  const filters = [
+    { value: "all", label: "Todas", count: universities?.length },
+    { value: "active", label: "Activas", count: activeCount },
+    { value: "inactive", label: "Desactivadas", count: universities ? universities.length - activeCount : undefined },
+  ];
 
+  function refresh() {
+    if (universities && !pending) {
+      setNotice(null);
+      retry();
+    }
+  }
+
+  const columns = [
+    {
+      key: "name",
+      label: "Universidad",
+      render: (university) => (
+        <span className="sga-table__cell-main">
+          <Link className="sga-link" to={`/superadmin/universidades/${university.id}`}>
+            {university.name}
+          </Link>
+        </span>
+      ),
+    },
+    { key: "domain", label: "Dominio institucional" },
+    {
+      key: "status",
+      label: "Estado",
+      render: (university) => (
+        <StatusChip tone={university.is_active ? "success" : "neutral"}>{university.is_active ? "Activa" : "Desactivada"}</StatusChip>
+      ),
+    },
+    {
+      key: "actions",
+      label: "Acciones",
+      align: "right",
+      render: (university) => (
+        <div className="sga-table__actions" role="group" aria-label={`Acciones de ${university.name}`}>
+          {university.is_active ? (
+            <>
+              <Button variant="ghost" to={`/superadmin/universidades/${university.id}/editar`}>
+                Editar
+              </Button>
+              <Button key="deactivate" variant="ghost" disabled={pending} onClick={() => selectOperation("deactivate", university)}>
+                Desactivar
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button key="activate" variant="ghost" disabled={pending} onClick={() => selectOperation("activate", university)}>
+                Reactivar
+              </Button>
+              <Button key="remove" variant="ghost" disabled={pending} onClick={() => selectOperation("remove", university)}>
+                Eliminar
+              </Button>
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  let content;
+  if (error) {
+    content = <ErrorBlock message={adminError(error, "No se pudieron cargar las universidades.")} onRetry={retry} />;
+  } else if (!universities) {
+    content = <LoadingRows rows={4} columns={4} label="Cargando universidades…" />;
+  } else if (visible.length === 0) {
+    content = universities.length ? (
+      <EmptyState
+        title="No encontramos coincidencias"
+        action={{
+          label: "Limpiar búsqueda y filtros",
+          onClick: () => {
+            setQuery("");
+            setFilter("all");
+          },
+        }}
+      >
+        Prueba con otro nombre, dominio o estado.
+      </EmptyState>
+    ) : (
+      <EmptyState title="No hay universidades registradas.">
+        Registra la primera institución para comenzar a gestionar sus administradores.
+      </EmptyState>
+    );
+  } else {
+    content = <DataTable columns={columns} rows={visible} caption="Universidades y acciones disponibles según su estado" />;
+  }
 
   return (
-    <section className="sa-universities bo-directory">
-      <title>Universidades · Berliné</title>
-      <div className="bo-page-header">
-        <PageHeader eyebrow="Gestión institucional" title="Universidades">
-          Consulta las instituciones de Berliné y administra su disponibilidad.
-        </PageHeader>
-        <Link className="bo-btn bo-btn--primary" to="/superadmin/universidades/nueva">
-          <Icon name="plus" /> Registrar universidad
-        </Link>
-      </div>
-      {notice && <div className="bo-alert bo-alert--success" role="status"><Icon name="check" /><span>{notice}</span></div>}
-      <div className="bo-sr-only"><h2>Directorio de universidades</h2><p>Encuentra una institución por su nombre o dominio.</p></div>
-      <div className="bo-toolbar">
-        <SearchField id="sa-university-search" label="Buscar universidad" placeholder="Nombre o dominio institucional"
-          value={query} onChange={(event) => setQuery(event.target.value)} />
-        <span id="sa-university-filter" className="bo-sr-only">Estado</span>
-        <SegmentedFilter labelledBy="sa-university-filter" options={[{ value: "all", label: "Todas" }, { value: "active", label: "Activas" }, { value: "inactive", label: "Desactivadas" }]}
-          value={filter} onChange={setFilter} />
+    <div className="sga-page">
+      {notice && <Notice tone="success">{notice}</Notice>}
+
+      <section className="sga-page__section" aria-label="Directorio de universidades">
+        <SearchBar
+          label="Buscar universidad"
+          placeholder="Buscar por nombre o dominio…"
+          value={query}
+          onChange={setQuery}
+          actions={
+            <>
+              <Button variant="secondary" icon="refresh" onClick={refresh} aria-disabled={!universities || pending}>
+                Actualizar
+              </Button>
+              <Button icon="plus" to="/superadmin/universidades/nueva">
+                Nueva universidad
+              </Button>
+            </>
+          }
+        />
+        <FilterChips label="Estado" options={filters} value={filter} onChange={setFilter} />
+        <Card flush={Boolean(universities && visible.length && !error)}>{content}</Card>
         {universities && <ResultsCount count={visible.length} total={universities.length} query={query} filter={filter} />}
-        <IconButton label="Actualizar" icon="refresh" onClick={() => { if (universities && !pending) { setNotice(null); retry(); } }} aria-disabled={!universities || pending} />
-      </div>
-      <div className="bo-surface bo-table-wrap">
-        {error && <div className="sa-state-panel"><Alert>{adminError(error, "No se pudieron cargar las universidades.")}</Alert><Button variant="quiet" onClick={retry}>Reintentar</Button></div>}
-        {!universities && !error && <div className="sa-state-panel"><LoadingState skeleton>Cargando universidades…</LoadingState></div>}
-        {universities && (
-          <>
-            {visible.length === 0 ? (
-              <EmptyState title={universities.length ? "No encontramos coincidencias" : "No hay universidades registradas."}>
-                <p>{universities.length ? "Prueba con otro nombre, dominio o estado." : "Registra la primera institución para comenzar a gestionar sus administradores."}</p>
-                {universities.length ? <Button variant="quiet" onClick={() => { setQuery(""); setFilter("all"); }}>Limpiar búsqueda y filtros</Button> :
-                  <Link className="bo-btn bo-btn--primary" to="/superadmin/universidades/nueva">Registrar universidad</Link>}
-              </EmptyState>
-            ) : (
-              <table className="sa-university-table bo-table" role="table">
-                <caption className="sa-sr-only">Universidades y acciones disponibles según su estado</caption>
-                <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Universidad</th><th role="columnheader" scope="col" data-col="domain">Dominio institucional</th><th role="columnheader" scope="col">Estado</th><th role="columnheader" scope="col">Acciones</th></tr></thead>
-                <tbody role="rowgroup">
-                  {visible.map((university) => (
-                    <tr key={university.id} role="row">
-                      <th role="rowheader" scope="row" className="sa-university-name">
-                        <Link className="bo-table__name" to={`/superadmin/universidades/${university.id}`}>{university.name}</Link>
-                        <span className="bo-table__sub" aria-hidden="true" data-domain={university.domain} />
-                      </th>
-                      <td role="cell" data-col="domain" className="bo-table__muted" data-label="Dominio">{university.domain}</td>
-                      <td role="cell" data-label="Estado"><StatusBadge active={university.is_active} /></td>
-                      <td role="cell" className="sa-row-actions">
-                        <div className="bo-row-actions" role="group" aria-label={`Acciones de ${university.name}`}>
-                          {university.is_active ? (
-                            <>
-                              <Link className="bo-chip" to={`/superadmin/universidades/${university.id}/editar`}>Editar</Link>
-                              <Button rowAction key="deactivate" variant="text-danger" disabled={pending} onClick={() => selectOperation("deactivate", university)}>Desactivar</Button>
-                            </>
-                          ) : (
-                            <>
-                              <Button rowAction key="activate" variant="quiet" disabled={pending} onClick={() => selectOperation("activate", university)}>Reactivar</Button>
-                              <Button rowAction key="remove" variant="text-danger" disabled={pending} onClick={() => selectOperation("remove", university)}>Eliminar</Button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </>
-        )}
-      </div>
-      <p className="bo-note"><Icon name="lock" /> Desactivar una universidad conserva sus datos y bloquea el acceso de sus usuarios. Solo se puede eliminar si está desactivada y sin información asociada.</p>
+      </section>
+
+      <p className="sga-meta">
+        Desactivar una universidad conserva sus datos y bloquea el acceso de sus usuarios. Solo se puede eliminar si está desactivada y sin
+        información asociada.
+      </p>
       <UniversityOperationDialog {...operations} />
-    </section>
+    </div>
   );
 }

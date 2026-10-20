@@ -16,5 +16,6 @@ export default defineConfig({
   // navegador para probar componentes de React.
   test: {
     environment: "jsdom",
+    setupFiles: ["./src/test-setup.js"],
   },
 });

@@ -1,27 +1,54 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import OrgTopbar from "../organization/OrgTopbar";
-import "../organization/organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import {
+  Avatar,
+  Button,
+  Card,
+  DataTable,
+  EmptyState,
+  FilterChips,
+  LoadingRows,
+  Notice,
+  SearchBar,
+  StatusChip,
+} from "../../components/ui";
 import { ROLE_NAMES } from "../platform/session";
+import { CANDIDATE_LIMIT, CandidatesCount } from "./focus";
+import useConfirmation from "./useConfirmation";
 
 import "./academics.css";
 
 const SUPPORT_ROLES = ["teaching_assistant", "grader"];
 
-// Ayudantes y correctores de una sección del Profesor (E2-18 y E2-19). Asigna a un usuario
-// registrado en la universidad con el rol de apoyo elegido y lo quita sin tocar su cuenta.
-// Si la universidad no usa roles de apoyo (E1-09), no se ofrece asignar, pero sí quitar.
+// Ayudantes y correctores de una sección del Profesor (E2-18 y E2-19), como «Asignar profesor»
+// del Figma (J1-04): una tarjeta por persona asignada (avatar, nombre, correo y su rol) con
+// «Quitar», y los candidatos del rol elegido en una tabla con «Asignar». Asigna a un usuario
+// registrado en la universidad con ese rol de apoyo y lo quita sin tocar su cuenta. Si la
+// universidad no usa roles de apoyo (E1-09), no se ofrece asignar, pero sí quitar. Cada cambio
+// se anuncia con un aviso de éxito y el foco pasa al buscador (al asignar) o al título
+// «Asignados» (al quitar), porque la fila o la tarjeta de la persona desaparece.
 export default function SectionSupportPage() {
   const { sectionId } = useParams();
   const supportUrl = `/api/academics/my-sections/${sectionId}/support/`;
   const [data, setData] = useState(null);
   const [role, setRole] = useState(SUPPORT_ROLES[0]);
-  const [selected, setSelected] = useState("");
+  const [query, setQuery] = useState("");
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [success, setSuccess] = useState(null);
+  const [confirmation, ask] = useConfirmation();
+  const searchRef = useRef(null);
+  const assignedTitleRef = useRef(null);
+
+  usePageTitle("Ayudantes y correctores", [
+    { label: "Inicio", to: "/inicio" },
+    { label: "Mis secciones", to: "/mis-secciones" },
+    { label: "Ayudantes y correctores" },
+  ]);
 
   function load() {
     return apiFetch(supportUrl)
@@ -33,123 +60,165 @@ export default function SectionSupportPage() {
     load();
   }, [supportUrl]);
 
-  async function handleAssign(event) {
-    event.preventDefault();
+  // Candidatos del rol elegido, filtrados por nombre o correo en el navegador.
+  const candidates = useMemo(() => {
+    const all = data?.candidates[role] ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter((user) => user.full_name.toLowerCase().includes(q) || user.email.toLowerCase().includes(q));
+  }, [data, role, query]);
+
+  async function handleAssign(user) {
     setSending(true);
     setError(null);
+    setSuccess(null);
     try {
-      await apiFetch(supportUrl, { method: "POST", body: { user: Number(selected), role } });
-      setSelected("");
+      await apiFetch(supportUrl, { method: "POST", body: { user: user.id, role } });
       await load();
+      setSuccess(`Se asignó a ${user.full_name} como ${ROLE_NAMES[role].toLowerCase()}.`);
+      searchRef.current?.focus();
     } catch (err) {
       setError(err.data?.user?.join(" ") ?? err.data?.role?.join(" ") ?? err.data?.detail ?? "No se pudo asignar al usuario.");
     }
     setSending(false);
   }
 
-  async function handleRemove(member) {
-    const { full_name, email } = member.user;
-    if (!window.confirm(`¿Quitar a ${full_name} (${email}) de la sección? Su cuenta no se elimina.`)) {
-      return;
-    }
+  async function remove(member) {
     setRemoving(true);
     setError(null);
+    setSuccess(null);
     try {
       await apiFetch(`${supportUrl}${member.id}/`, { method: "DELETE" });
       await load();
+      setSuccess(`Se quitó a ${member.user.full_name} de la sección.`);
+      assignedTitleRef.current?.focus();
     } catch (err) {
       setError(err.data?.detail ?? "No se pudo quitar al usuario.");
     }
     setRemoving(false);
   }
 
-  const candidates = data?.candidates[role] ?? [];
+  function handleRemove(member) {
+    const { full_name, email } = member.user;
+    ask({
+      title: `Quitar a ${full_name}`,
+      description: `¿Quitar a ${full_name} (${email}) de la sección? Su cuenta no se elimina.`,
+      confirmLabel: "Quitar de la sección",
+      onConfirm: () => remove(member),
+    });
+  }
+
+  const candidateColumns = [
+    {
+      key: "name",
+      label: "Usuario",
+      render: (user) => (
+        <span className="sga-table__cell-main">
+          <Avatar name={user.full_name} size="sm" />
+          {user.full_name}
+        </span>
+      ),
+    },
+    { key: "email", label: "Correo", render: (user) => user.email },
+    {
+      key: "actions",
+      label: "Acciones",
+      align: "right",
+      render: (user) => (
+        <div className="sga-table__actions">
+          <Button
+            variant="ghost"
+            icon="plus"
+            disabled={sending}
+            aria-label={`Asignar a ${user.full_name} como ${ROLE_NAMES[role]}`}
+            onClick={() => handleAssign(user)}
+          >
+            Asignar
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          { label: "Mis secciones", to: "/mis-secciones" },
-          { label: "Ayudantes y correctores" },
-        ]}
-        title="Ayudantes y correctores"
-      />
-      <div className="org-content">
-        {error && <p className="org-error">{error}</p>}
-        {!data && !error && <p className="org-empty">Cargando…</p>}
-        {data && !data.enabled && <p className="org-empty">Tu universidad no usa ayudantes ni correctores.</p>}
-        {data?.enabled && (
-          <form className="org-toolbar" onSubmit={handleAssign}>
-            <select
-              className="org-input"
-              aria-label="Rol"
+    <div className="sga-page">
+      {error && <Notice tone="danger">{error}</Notice>}
+      {success && <Notice tone="success">{success}</Notice>}
+      {!data && !error && (
+        <Card>
+          <LoadingRows rows={3} columns={3} />
+        </Card>
+      )}
+      {data && !data.enabled && <Notice tone="info">Tu universidad no usa ayudantes ni correctores.</Notice>}
+      {data && (
+        <section className="sga-page__section" aria-labelledby="academics-support-assigned">
+          <h2
+            className="sga-page__section-title"
+            id="academics-support-assigned"
+            ref={assignedTitleRef}
+            tabIndex={-1}
+          >
+            Asignados
+          </h2>
+          {data.assignments.length === 0 && <EmptyState>Esta sección no tiene ayudantes ni correctores.</EmptyState>}
+          {data.assignments.map((member) => (
+            <Card key={member.id} as="article">
+              <div className="sga-academics-person">
+                <Avatar name={member.user.full_name} size="lg" />
+                <div className="sga-academics-person__body">
+                  <p className="sga-academics-person__name">{member.user.full_name}</p>
+                  <p className="sga-academics-person__meta">{member.user.email}</p>
+                  <div className="sga-academics-person__chips">
+                    <StatusChip tone="info">{ROLE_NAMES[member.role]}</StatusChip>
+                  </div>
+                </div>
+                <Button
+                  variant="danger"
+                  disabled={removing}
+                  aria-label={`Quitar a ${member.user.full_name}`}
+                  onClick={() => handleRemove(member)}
+                >
+                  Quitar
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </section>
+      )}
+      {data?.enabled && (
+        <Card title="Candidatos" meta="Usuarios de la universidad con el rol de apoyo elegido.">
+          <div className="sga-page__section">
+            <FilterChips
+              label="Rol"
               value={role}
-              onChange={(event) => {
-                setRole(event.target.value);
-                setSelected("");
-              }}
-            >
-              {SUPPORT_ROLES.map((value) => (
-                <option key={value} value={value}>
-                  {ROLE_NAMES[value]}
-                </option>
-              ))}
-            </select>
-            <select
-              className="org-input"
-              aria-label="Usuario"
-              value={selected}
-              onChange={(event) => setSelected(event.target.value)}
-              required
-            >
-              <option value="" disabled>
-                {candidates.length === 0 ? "No hay usuarios para asignar" : "Selecciona un usuario"}
-              </option>
-              {candidates.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.full_name} · {user.email}
-                </option>
-              ))}
-            </select>
-            <button className="org-btn-primary" type="submit" disabled={sending || !selected}>
-              Asignar
-            </button>
-          </form>
-        )}
-        {data?.assignments.length === 0 && <p className="org-empty">Esta sección no tiene ayudantes ni correctores.</p>}
-        {data?.assignments.length > 0 && (
-          <table className="org-table">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Correo</th>
-                <th>Rol</th>
-                <th>Quitar</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.assignments.map((member) => (
-                <tr key={member.id}>
-                  <td>{member.user.full_name}</td>
-                  <td>{member.user.email}</td>
-                  <td>{ROLE_NAMES[member.role]}</td>
-                  <td>
-                    <button
-                      className="org-btn-small-destructive"
-                      type="button"
-                      disabled={removing}
-                      onClick={() => handleRemove(member)}
-                    >
-                      Quitar
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </section>
+              onChange={setRole}
+              options={SUPPORT_ROLES.map((value) => ({
+                value,
+                label: ROLE_NAMES[value],
+                count: data.candidates[value].length,
+              }))}
+            />
+            <SearchBar
+              ref={searchRef}
+              label="Buscar candidatos"
+              placeholder="Buscar por nombre o correo…"
+              value={query}
+              onChange={setQuery}
+            />
+            {data.candidates[role].length === 0 ? (
+              <EmptyState>No hay usuarios para asignar.</EmptyState>
+            ) : candidates.length === 0 ? (
+              <EmptyState>Ningún usuario coincide con la búsqueda.</EmptyState>
+            ) : (
+              <>
+                <DataTable columns={candidateColumns} rows={candidates.slice(0, CANDIDATE_LIMIT)} caption="Candidatos" />
+                <CandidatesCount total={candidates.length} />
+              </>
+            )}
+          </div>
+        </Card>
+      )}
+      {confirmation}
+    </div>
   );
 }

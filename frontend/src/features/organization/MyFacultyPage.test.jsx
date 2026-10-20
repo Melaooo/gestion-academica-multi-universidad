@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +44,29 @@ describe("MyFacultyPage (E1-20)", () => {
     expect(apiFetch).toHaveBeenCalledWith("/api/organization/program-admins/?faculty=7");
   });
 
+  it("resume en métricas las carreras y los administradores que cargan sus tablas", async () => {
+    const faculty = { id: 7, name: "Facultad de Ingeniería", is_active: true };
+    apiFetch.mockResolvedValueOnce(faculty);
+    apiFetch.mockResolvedValueOnce([
+      { id: 3, name: "Ingeniería Civil", is_active: true, faculty },
+      { id: 4, name: "Antigua", is_active: false, faculty },
+    ]);
+    apiFetch.mockResolvedValueOnce([
+      { id: 5, email: "jefe@prueba.cl", is_active: true, program: { id: 3, name: "Ingeniería Civil", faculty } },
+    ]);
+
+    renderPage();
+
+    // La etiqueta «Carreras» también es el título de la tabla; se busca la de la métrica.
+    const metric = (label) => screen.getAllByText(label).map((el) => el.closest(".sga-metric")).find(Boolean);
+    await screen.findByText("jefe@prueba.cl");
+    // Las secciones avisan a la ficha en el render siguiente: se espera a que la métrica deje de cargar.
+    expect(await within(metric("Carreras")).findByText("2")).toBeTruthy();
+    expect(within(metric("Carreras")).getByText("1 activa")).toBeTruthy();
+    expect(await within(metric("Administradores de carrera")).findByText("1")).toBeTruthy();
+    expect(within(metric("Administradores de carrera")).getByText("1 activo")).toBeTruthy();
+  });
+
   it("informa si el usuario no administra ninguna facultad", async () => {
     apiFetch.mockRejectedValueOnce(
       Object.assign(new Error("403"), { status: 403, data: { detail: "No administras ninguna facultad." } }),
@@ -52,6 +75,8 @@ describe("MyFacultyPage (E1-20)", () => {
     renderPage();
 
     expect(await screen.findByText("No administras ninguna facultad.")).toBeTruthy();
+    // Un 403 no se arregla reintentando.
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
   });
 
   it("avisa si la facultad está desactivada", async () => {

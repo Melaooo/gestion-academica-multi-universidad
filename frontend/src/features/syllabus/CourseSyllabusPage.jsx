@@ -1,36 +1,54 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
 
-import { FieldError } from "../academics/PeriodForm";
-import OrgTopbar from "../organization/OrgTopbar";
-import "../organization/organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  ErrorBlock,
+  LoadingRows,
+  Notice,
+  PageActions,
+  TextArea,
+} from "../../components/ui";
 import { getCurrentSyllabus, getSyllabusState, openSyllabus, saveSyllabus, submitSyllabus, syllabusFileUrl } from "./api";
-import ConfirmBox from "./ConfirmBox";
-import { EDITABLE_STATUSES, StatusBadge, formatDate } from "./statuses";
+import CourseFields from "./CourseFields";
+import ExternalLink from "./ExternalLink";
+import { EDITABLE_STATUSES, ProposalStatus, formatDate } from "./statuses";
 import "./syllabus.css";
 import { useCourse } from "./useCourse";
+import { UnsavedChangesDialog, useUnsavedChanges } from "./useUnsavedChanges";
 
 // El backend acepta PDF de hasta 10 MB y revisa el contenido; aquí se avisa antes de subir.
 const MAX_BYTES = 10 * 1024 * 1024;
 
+const SIZE_FORMAT = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
+
 function formatSize(bytes) {
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return bytes >= 1024 * 1024
+    ? `${SIZE_FORMAT.format(bytes / 1024 / 1024)} MB`
+    : `${SIZE_FORMAT.format(Math.max(1, Math.round(bytes / 1024)))} KB`;
 }
 
-// Tarjeta de un PDF (Figma J2 · 02): nombre, tamaño, cuándo se subió y, a la derecha, `action`.
-function PdfCard({ name, size, url, detail, action }) {
+// Fila de un PDF (Figma J2 · 02): etiqueta «PDF», nombre, tamaño, cuándo se subió y, a la derecha, `action`.
+function PdfFile({ name, size, url, detail, action }) {
   return (
-    <div className="syl-file">
-      <span className="syl-file-tag">PDF</span>
-      <div className="syl-file-info">
+    <div className="sga-syllabus-file">
+      <span className="sga-syllabus-file__tag" aria-hidden="true">
+        PDF
+      </span>
+      <div className="sga-syllabus-file__info">
         {url ? (
-          <a className="syl-file-name" href={url} target="_blank" rel="noreferrer">
+          <ExternalLink className="sga-link sga-syllabus-file__name" href={url}>
             {name}
-          </a>
+          </ExternalLink>
         ) : (
-          <span className="syl-file-name">{name}</span>
+          <span className="sga-syllabus-file__name">{name}</span>
         )}
-        <span className="syl-file-meta">
-          {formatSize(size)}
+        <span className="sga-syllabus-file__meta">
+          <span className="sga-num">{formatSize(size)}</span>
           {detail && ` · ${detail}`}
         </span>
       </div>
@@ -39,24 +57,13 @@ function PdfCard({ name, size, url, detail, action }) {
   );
 }
 
-// Datos del curso, solo para leer, como los campos del Figma (Sigla, Curso, Período, Sección).
-function CourseFields({ section }) {
-  const fields = [
-    ["Sigla", section.course.code],
-    ["Curso", section.course.name],
-    ["Período", section.period.code],
-    ["Sección", section.number],
-  ];
-  return (
-    <div className="syl-fields">
-      {fields.map(([label, value]) => (
-        <div key={label} className="org-field">
-          <span className="syl-field-label">{label}</span>
-          <span className="syl-field-value">{value}</span>
-        </div>
-      ))}
-    </div>
-  );
+// Errores de la API para un campo (lista de textos). `id` lo enlaza al campo (aria-describedby).
+function Errors({ messages, id }) {
+  return messages ? (
+    <p className="sga-field__error" id={id} role="alert">
+      {messages.join(" ")}
+    </p>
+  ) : null;
 }
 
 // Syllabus del curso (E3-01, E3-02, E3-03, E3-12, y la parte del syllabus de E3-06, E3-10 y
@@ -64,38 +71,52 @@ function CourseFields({ section }) {
 // revisa a mano. La propuesta es del curso, así que la comparten sus profesores. El alumno solo
 // ve la versión vigente (E3-13).
 export default function CourseSyllabusPage() {
+  const { sectionId } = useParams();
   const { section, found, isProfessor } = useCourse();
 
+  usePageTitle(isProfessor ? "Proponer syllabus" : "Syllabus", [
+    { label: "Inicio", to: "/inicio" },
+    { label: "Mis cursos", to: "/mis-cursos" },
+    { label: section ? section.course.code : "Curso", to: `/mis-cursos/${sectionId}` },
+    { label: "Syllabus" },
+  ]);
+
+  // El cronograma de la sección tiene su propia pantalla; se llega desde la tarjeta del syllabus.
+  const scheduleLink = (
+    <Button variant="ghost" icon="calendar" to={`/mis-cursos/${sectionId}/cronograma`}>
+      Ver cronograma
+    </Button>
+  );
+
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          { label: "Mis cursos", to: "/mis-cursos" },
-          { label: section ? section.course.code : "Curso" },
-          { label: "Syllabus" },
-        ]}
-        title={isProfessor ? "Proponer syllabus" : "Syllabus"}
-      />
-      <div className="org-content">
-        {found === null && <p className="org-empty">Cargando…</p>}
-        {found === false && <p className="org-error">El curso no existe.</p>}
-        {section && (
-          <>
-            <CourseFields section={section} />
-            {isProfessor ? (
-              <ProfessorSyllabus courseId={section.course.id} />
-            ) : (
-              <StudentSyllabus courseId={section.course.id} />
-            )}
-          </>
-        )}
-      </div>
-    </section>
+    <div className="sga-page">
+      {found === null && (
+        <Card title="Syllabus del curso">
+          <LoadingRows rows={2} columns={3} />
+        </Card>
+      )}
+      {found === false && <Notice tone="danger">El curso no existe.</Notice>}
+      {section && (
+        <>
+          <CourseFields
+            fields={[
+              ["Sigla", section.course.code],
+              ["Curso", section.course.name],
+              ["Período", section.period.code],
+            ]}
+          />
+          {isProfessor ? (
+            <ProfessorSyllabus courseId={section.course.id} actions={scheduleLink} />
+          ) : (
+            <StudentSyllabus courseId={section.course.id} actions={scheduleLink} />
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
-function ProfessorSyllabus({ courseId }) {
+function ProfessorSyllabus({ courseId, actions }) {
   // { current, open }: la versión vigente y la propuesta abierta del curso, o null.
   const [state, setState] = useState(null);
   // PDF elegido y todavía sin guardar, y el motivo del cambio que se está escribiendo.
@@ -158,12 +179,24 @@ function ProfessorSyllabus({ courseId }) {
     } else {
       setErrors({});
       setStaged(file);
+      refocusPicker.current = true;
     }
   }
 
   const open = state?.open;
   // Hay algo que guardar: un PDF elegido o un motivo distinto del guardado.
   const dirty = Boolean(staged) || (Boolean(open) && reason !== (open.change_reason ?? ""));
+  // Con cambios sin guardar, salir de la pantalla pide confirmación.
+  const blocker = useUnsavedChanges(dirty);
+
+  // El selector de archivo cambia de lugar al elegir el primer PDF; el foco lo sigue.
+  const picker = useRef(null);
+  const refocusPicker = useRef(false);
+  useEffect(() => {
+    if (!refocusPicker.current) return;
+    refocusPicker.current = false;
+    picker.current?.focus();
+  }, [staged]);
 
   // Guarda el PDF elegido y el motivo, si cambiaron. Devuelve la propuesta guardada, o null si falló.
   async function save() {
@@ -207,15 +240,20 @@ function ProfessorSyllabus({ courseId }) {
   }
 
   if (state === null) {
-    return errors.detail ? <p className="org-error">{errors.detail}</p> : <p className="org-empty">Cargando…</p>;
+    return errors.detail ? (
+      <ErrorBlock message={errors.detail} onRetry={load} />
+    ) : (
+      <Card title="Syllabus del curso" actions={actions}>
+        <LoadingRows rows={2} columns={3} />
+      </Card>
+    );
   }
 
   const { current } = state;
-  const header = (
+  const notices = (
     <>
-      <h3 className="org-section-title">Syllabus del curso</h3>
-      {errors.detail && <p className="org-error">{errors.detail}</p>}
-      {message && <p className="syl-notice">{message}</p>}
+      {errors.detail && <Notice tone="danger">{errors.detail}</Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
     </>
   );
 
@@ -223,21 +261,23 @@ function ProfessorSyllabus({ courseId }) {
   if (!open) {
     return (
       <>
-        {header}
-        {current ? (
-          <PdfCard
-            {...current.file}
-            url={syllabusFileUrl(current.file)}
-            detail={`vigente, aprobado el ${formatDate(current.reviewed_at)}`}
-          />
-        ) : (
-          <p className="org-empty">Este curso todavía no tiene syllabus.</p>
-        )}
-        <div className="org-actions">
-          <button className="org-btn-primary" type="button" disabled={sending} onClick={handleOpen}>
+        {notices}
+        <Card title="Syllabus del curso" actions={actions}>
+          {current ? (
+            <PdfFile
+              {...current.file}
+              url={syllabusFileUrl(current.file)}
+              detail={`vigente, aprobado el ${formatDate(current.reviewed_at)}`}
+            />
+          ) : (
+            <EmptyState>Este curso todavía no tiene syllabus.</EmptyState>
+          )}
+        </Card>
+        <PageActions>
+          <Button size="lg" pending={sending} onClick={handleOpen}>
             {current ? "Proponer cambio" : "Crear syllabus"}
-          </button>
-        </div>
+          </Button>
+        </PageActions>
       </>
     );
   }
@@ -245,15 +285,20 @@ function ProfessorSyllabus({ courseId }) {
   const editable = EDITABLE_STATUSES.includes(open.status) && open.course.is_active;
   // Con versión vigente, la propuesta es un cambio y necesita su motivo para enviarse (E3-12).
   const isChange = Boolean(current);
-  const picker = editable && (
-    <label className="org-btn-secondary syl-file-pick">
-      {staged || open.file ? "Reemplazar" : "Subir PDF"}
-      {/* Oculto a la vista pero no con hidden, para que reciba el foco y se pueda elegir con el teclado. */}
+  const pickLabel = staged || open.file ? "Reemplazar" : "Subir PDF";
+  const pickerField = editable && (
+    <label className="sga-btn sga-btn--secondary sga-btn--md sga-syllabus-pick">
+      <span>{pickLabel}</span>
+      {/* Oculto a la vista pero no con hidden, para que reciba el foco y se pueda elegir con el teclado.
+          Su nombre empieza por el texto visible del botón, para quien lo dicta por voz. */}
       <input
+        ref={picker}
         type="file"
-        className="bo-sr-only"
+        className="sga-sr-only"
         accept="application/pdf"
-        aria-label="Archivo PDF del syllabus"
+        aria-label={`${pickLabel} ${pickLabel === "Subir PDF" ? "del" : "el PDF del"} syllabus`}
+        aria-invalid={errors.file ? true : undefined}
+        aria-describedby={errors.file ? "syllabus-file-error" : undefined}
         onChange={handlePick}
       />
     </label>
@@ -261,128 +306,147 @@ function ProfessorSyllabus({ courseId }) {
 
   return (
     <>
-      {header}
-      <div className="syl-summary">
-        <StatusBadge status={open.status} />
-        {open.submitted_at && (
-          <span>
-            Enviado el {formatDate(open.submitted_at)} por {open.submitted_by}
-          </span>
-        )}
-        {open.status === "rejected" && (
-          <span>
-            Rechazado el {formatDate(open.reviewed_at)} por {open.reviewed_by}
-          </span>
-        )}
-      </div>
+      {notices}
       {open.rejection_reason && (
-        <div className="syl-rejection">
-          <strong>{open.status === "rejected" ? "Motivo del rechazo" : "Motivo del rechazo anterior"}</strong>
+        <Notice tone="warning" title={open.status === "rejected" ? "Motivo del rechazo" : "Motivo del rechazo anterior"}>
           {open.rejection_reason}
-        </div>
+        </Notice>
       )}
       {open.status === "in_review" && (
-        <p className="syl-notice">El syllabus está en revisión del Admin de Carrera. No se puede cambiar hasta que lo resuelva.</p>
+        <Notice tone="info">El syllabus está en revisión del Admin de Carrera. No se puede cambiar hasta que lo resuelva.</Notice>
       )}
       {!open.course.is_active && (
-        <p className="syl-notice">El curso está desactivado: puedes consultar el syllabus, pero no cambiarlo.</p>
+        <Notice tone="warning">El curso está desactivado: puedes consultar el syllabus, pero no cambiarlo.</Notice>
       )}
-      {staged ? (
-        <PdfCard name={staged.name} size={staged.size} detail="sin guardar" action={picker} />
-      ) : open.file ? (
-        <PdfCard
-          {...open.file}
-          url={syllabusFileUrl(open.file)}
-          detail={`actualizado el ${formatDate(open.updated_at)}`}
-          action={picker}
-        />
-      ) : (
-        <div className="syl-file syl-file-empty">
-          <span>Todavía no subes el syllabus. Sube el PDF.</span>
-          {picker}
-        </div>
-      )}
-      <FieldError messages={errors.file} />
-      {isChange && (
-        <div className="org-field">
-          <label htmlFor="change_reason">Motivo del cambio</label>
-          {editable ? (
-            <textarea
-              className="org-input"
-              id="change_reason"
-              rows={3}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Qué cambia respecto del syllabus vigente y por qué. Es obligatorio para enviarlo."
+      <Card title="Syllabus del curso" actions={actions}>
+        <div className="sga-syllabus-stack">
+          <div className="sga-syllabus-summary">
+            <ProposalStatus status={open.status} />
+            {open.submitted_at && (
+              <span>
+                Enviado el {formatDate(open.submitted_at)} por {open.submitted_by}
+              </span>
+            )}
+            {open.status === "rejected" && (
+              <span>
+                Rechazado el {formatDate(open.reviewed_at)} por {open.reviewed_by}
+              </span>
+            )}
+          </div>
+          {staged ? (
+            <PdfFile name={staged.name} size={staged.size} detail="sin guardar" action={pickerField} />
+          ) : open.file ? (
+            <PdfFile
+              {...open.file}
+              url={syllabusFileUrl(open.file)}
+              detail={`actualizado el ${formatDate(open.updated_at)}`}
+              action={pickerField}
             />
           ) : (
-            <p className="syl-field-value">{open.change_reason || "—"}</p>
+            <div className="sga-syllabus-file sga-syllabus-file--empty">
+              <span className="sga-syllabus-file__info">Todavía no subes el syllabus. Sube el PDF.</span>
+              {pickerField}
+            </div>
+          )}
+          <Errors messages={errors.file} id="syllabus-file-error" />
+          {isChange &&
+            (editable ? (
+              <TextArea
+                label="Motivo del cambio"
+                id="change_reason"
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                hint="Qué cambia respecto del syllabus vigente y por qué. Es obligatorio para enviarlo."
+                error={errors.change_reason?.join(" ")}
+              />
+            ) : (
+              <div>
+                <p className="sga-syllabus-label">Motivo del cambio</p>
+                <p>
+                  {open.change_reason || (
+                    <span className="sga-dash">
+                      —<span className="sga-sr-only"> sin motivo</span>
+                    </span>
+                  )}
+                </p>
+              </div>
+            ))}
+          {!(isChange && editable) && <Errors messages={errors.change_reason} />}
+          {isChange && (
+            <Notice tone="info">
+              Versión vigente:{" "}
+              <ExternalLink href={syllabusFileUrl(current.file)}>{current.file.name}</ExternalLink>
+              . Los alumnos la siguen viendo hasta que se apruebe la nueva.
+            </Notice>
           )}
         </div>
+      </Card>
+      {editable && (
+        // Textos y orden del Figma (J2 · 02 Proponer syllabus): la acción principal va primero.
+        <PageActions>
+          <Button size="lg" disabled={sending} onClick={() => setConfirming(true)}>
+            Enviar a aprobación
+          </Button>
+          <Button size="lg" variant="secondary" disabled={sending || !dirty} onClick={handleSave}>
+            Guardar borrador
+          </Button>
+        </PageActions>
       )}
-      <FieldError messages={errors.change_reason} />
-      {isChange && (
-        <p className="syl-notice">
-          Versión vigente:{" "}
-          <a className="org-link" href={syllabusFileUrl(current.file)} target="_blank" rel="noreferrer">
-            {current.file.name}
-          </a>
-          . Los alumnos la siguen viendo hasta que se apruebe la nueva.
-        </p>
-      )}
-      {editable &&
-        (confirming ? (
-          <ConfirmBox
-            id="syl-confirm-syllabus"
-            text="¿Enviar el syllabus a aprobación? Se guardarán tus cambios y no podrás cambiarlo mientras el Admin de Carrera lo revisa."
-            confirmLabel="Sí, enviar"
-            onConfirm={handleSubmit}
-            onCancel={() => setConfirming(false)}
-          />
-        ) : (
-          // Textos y orden del Figma (J2 · 02 Proponer syllabus): la acción principal va primero.
-          <div className="org-actions">
-            <button className="org-btn-primary" type="button" disabled={sending} onClick={() => setConfirming(true)}>
-              Enviar a aprobación
-            </button>
-            <button className="org-btn-secondary" type="button" disabled={sending || !dirty} onClick={handleSave}>
-              Guardar borrador
-            </button>
-          </div>
-        ))}
+      <ConfirmDialog
+        open={confirming}
+        title="¿Enviar el syllabus a aprobación?"
+        description="Se guardarán tus cambios y no podrás cambiarlo mientras el Admin de Carrera lo revisa."
+        confirmLabel="Sí, enviar"
+        pending={sending}
+        onConfirm={handleSubmit}
+        onCancel={() => setConfirming(false)}
+      />
+      <UnsavedChangesDialog blocker={blocker} />
     </>
   );
 }
 
 // El syllabus vigente del curso, para el alumno: el PDF para verlo o descargarlo. La API no le
 // manda quién lo envió ni quién lo aprobó.
-function StudentSyllabus({ courseId }) {
+function StudentSyllabus({ courseId, actions }) {
   const [syllabus, setSyllabus] = useState(null);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setError(null);
     getCurrentSyllabus(courseId)
       .then(setSyllabus)
-      .catch((err) => setError(err.data?.detail ?? "No se pudo cargar el syllabus."));
+      .catch((err) => setError(err));
   }, [courseId]);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
   return (
-    <>
-      <h3 className="org-section-title">Syllabus del curso</h3>
-      {error && <p className="syl-notice">{error}</p>}
-      {syllabus === null && !error && <p className="org-empty">Cargando…</p>}
-      {syllabus && (
-        <PdfCard
+    <Card title="Syllabus del curso" actions={actions}>
+      {error ? (
+        // 404: todavía no hay syllabus aprobado; cualquier otro error se muestra tal cual.
+        error.status === 404 ? (
+          <EmptyState>{error.data?.detail ?? "El curso todavía no tiene un syllabus aprobado."}</EmptyState>
+        ) : (
+          <ErrorBlock message={error.data?.detail ?? "No se pudo cargar el syllabus."} onRetry={load} />
+        )
+      ) : syllabus ? (
+        <PdfFile
           {...syllabus.file}
           url={syllabusFileUrl(syllabus.file)}
           detail={`aprobado el ${formatDate(syllabus.reviewed_at)}`}
           action={
-            <a className="org-btn-secondary syl-file-pick" href={syllabusFileUrl(syllabus.file)} target="_blank" rel="noreferrer">
-              Ver PDF
-            </a>
+            <ExternalLink className="sga-btn sga-btn--secondary sga-btn--md" href={syllabusFileUrl(syllabus.file)}>
+              <span>Ver PDF</span>
+            </ExternalLink>
           }
         />
+      ) : (
+        <LoadingRows rows={2} columns={3} />
       )}
-    </>
+    </Card>
   );
 }

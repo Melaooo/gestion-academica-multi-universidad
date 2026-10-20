@@ -1,27 +1,40 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import OrgTopbar from "../organization/OrgTopbar";
-import "../organization/organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import { Card, LoadingRows, Notice } from "../../components/ui";
+import { useErrorFocus } from "./focus";
 import PeriodForm, { periodBody } from "./PeriodForm";
 
 // Editar las fechas y la configuración de un período académico (E2-03).
 // La universidad no se cambia: el período queda en la que fue creado.
 export default function EditPeriodPage() {
   const { id } = useParams();
+  const { session } = useOutletContext();
+  const isSuperadmin = session.user.roles.includes("superadmin");
   const navigate = useNavigate();
   const periodUrl = `/api/academics/periods/${id}/`;
   const [period, setPeriod] = useState(null);
+  // Si el período no se pudo cargar no hay formulario: el aviso va solo.
+  const [loadError, setLoadError] = useState(null);
   // Errores de la API: uno por campo, non_field_errors (período repetido) o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+  const { formRef, errorRef, focusError } = useErrorFocus();
+
+  usePageTitle("Editar período académico", [
+    { label: "Inicio", to: isSuperadmin ? "/superadmin" : "/inicio" },
+    { label: "Períodos académicos", to: "/periodos" },
+    ...(period ? [{ label: period.code }] : []),
+    { label: "Editar" },
+  ]);
 
   useEffect(() => {
     apiFetch(periodUrl)
       .then(setPeriod)
       .catch((err) =>
-        setErrors({ detail: err.status === 404 ? "El período académico no existe." : "No se pudo cargar el período." }),
+        setLoadError(err.status === 404 ? "El período académico no existe." : "No se pudo cargar el período."),
       );
   }, [periodUrl]);
 
@@ -36,38 +49,35 @@ export default function EditPeriodPage() {
     } catch (err) {
       setErrors(err.data ?? { detail: "No se pudo editar el período." });
       setSending(false);
+      focusError();
     }
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          { label: "Períodos académicos", to: "/periodos" },
-          ...(period ? [{ label: period.code }] : []),
-          { label: "Editar" },
-        ]}
-        title="Editar período académico"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        {errors.non_field_errors && <p className="org-error">{errors.non_field_errors.join(" ")}</p>}
-        {!period && !errors.detail && <p className="org-empty">Cargando…</p>}
-        {period && !period.is_active && (
-          <p className="org-error">El período académico está desactivado; primero hay que reactivarlo para editarlo.</p>
-        )}
-        {period && (
-          <PeriodForm
-            period={period}
-            errors={errors}
-            sending={sending}
-            disabled={!period.is_active}
-            submitLabel="Guardar"
-            onSubmit={handleSubmit}
-          />
-        )}
-      </div>
-    </section>
+    <div className="sga-page">
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      {!period && !loadError && (
+        <Card title="Datos del período">
+          <LoadingRows rows={3} columns={2} />
+        </Card>
+      )}
+      {period && !period.is_active && (
+        <Notice tone="warning">
+          El período académico está desactivado; primero hay que reactivarlo para editarlo.
+        </Notice>
+      )}
+      {period && (
+        <PeriodForm
+          period={period}
+          errors={errors}
+          sending={sending}
+          disabled={!period.is_active}
+          submitLabel="Guardar"
+          onSubmit={handleSubmit}
+          formRef={formRef}
+          errorRef={errorRef}
+        />
+      )}
+    </div>
   );
 }

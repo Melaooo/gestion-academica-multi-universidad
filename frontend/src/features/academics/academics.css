@@ -1,221 +1,148 @@
-/* Estilos propios de cursos (E2-05 y E2-06) y secciones (E2-12); el resto viene de ../organization/organization.css. */
+/* Feature académica: solo lo que los componentes del sistema (components/ui) no cubren.
+   Todo valor sale de las variables --sga-* de tokens.css. */
 
-/* Campos en dos columnas, como el mockup "03 Crear curso" (J1). */
-.academics-grid {
+/* Grid de tarjetas de curso (Mis secciones, Secciones de apoyo): 2 columnas, 1 en teléfono. */
+.sga-academics-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 28px;
+  gap: var(--sga-gap);
 }
 
-/* Aviso de éxito, como la franja de "05 Curso creado y asignado" (J1). */
-.academics-success {
-  background: #e5f0e5;
-  border-left: 4px solid #6b8f70;
-  border-radius: 10px;
-  padding: 15px 20px;
-  margin: 0 0 28px;
+@media (max-width: 767px) {
+  .sga-academics-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
-.academics-success-title {
-  color: #6b8f70;
-  font-size: 12.5px;
-  font-weight: 600;
-  margin: 0 0 5px;
-}
-
-.academics-success-text {
-  color: #61767e;
-  font-size: 11px;
-  margin: 0;
-}
-
-/* Título de sección con una acción a la derecha, como "Resumen del curso" y su botón "Editar" (E2-07). */
-.academics-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 0 12px;
-}
-
-.academics-section-header .org-section-title {
-  margin: 0;
-}
-
-/* Botones junto al título del detalle del curso: Editar, Desactivar o Reactivar y Eliminar (E2-08). */
-.academics-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Tarjetas de resumen de "05 Curso creado y asignado" (J1): cuatro en fila. */
-.academics-cards {
+/* Tarjeta de curso (Figma J2-01): barra superior de 4 px, chip, título, meta y enlaces. */
+.sga-academics-course {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0 0 26px;
+  gap: var(--sga-space-2);
+  align-content: start;
+  border-top: var(--sga-space-1) solid var(--sga-terracotta);
 }
 
-.academics-card {
-  background: #fff;
-  border: 1px solid #e7eced;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(23, 38, 47, 0.08);
-  padding: 15px 17px;
+.sga-academics-course--inactive {
+  border-top-color: var(--sga-mist);
 }
 
-.academics-card-label {
-  color: #61767e;
-  font-size: 10.5px;
-  font-weight: 500;
-  margin: 0 0 4px;
+.sga-academics-course__chip {
+  justify-self: start;
 }
 
-.academics-card-value {
-  color: #17262f;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 31px;
-  margin: 0 0 6px;
+.sga-academics-course__title {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
 }
 
-/* El valor del estado va en verde si está activo y en rojo si no. */
-.academics-card-value-active {
-  color: #6b8f70;
+.sga-academics-course__meta {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
 }
 
-.academics-card-value-inactive {
-  color: #b05c4a;
-}
-
-.academics-card-hint {
-  color: #61767e;
-  font-size: 10.5px;
-  margin: 0;
-}
-
-/* Tabla "Resumen del curso" como la de "05 Curso creado y asignado" (J1): sin borde,
-   filas alternadas y la columna Campo más angosta. */
-.academics-summary {
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-}
-
-.academics-summary th,
-.academics-summary td {
-  padding: 11px 16px;
-}
-
-.academics-summary th:first-child,
-.academics-summary td:first-child {
-  width: 39%;
-}
-
-.academics-summary tbody tr:nth-child(even) td {
-  background: #fff;
-}
-
-/* Formulario de cursos como el mockup "03 Crear curso" (J1): rótulos grises y
-   campos de 42px que ocupan todo el ancho de su columna. */
-.academics-form .org-field label {
-  color: #61767e;
-  font-size: 10.5px;
-  margin-bottom: 5px;
-}
-
-.academics-form .org-input {
-  max-width: none;
-  height: 42px;
-  background: #fff;
-  padding: 0 14px;
-  color: #17262f;
-  font-weight: 500;
-}
-
-.academics-form .org-input:disabled {
-  background: #f7f5f3;
-  border-color: #e7eced;
-  color: #a6b4b8;
-  cursor: not-allowed;
-}
-
-/* Fila de curso desactivado en la lista (E2-06): fondo apagado y texto atenuado,
-  pero su sigla se sigue pudiendo abrir. */
-.academics-row-inactive {
-  background: #f7f5f3;
-  opacity: 0.6;
-}
-
-/* Campo de cupos en la tabla de secciones (E2-13): angosto, para que quepa en la fila
-   junto a Guardar y Cancelar. */
-.org-input.academics-capacity-input {
-  width: 90px;
-}
-
-/* Chips de período de la lista de secciones (E2-12), como los filtros de "01 Directorio de
-   profesores" (J1): el elegido en tono cobre y los demás en blanco. */
-.academics-chips {
+.sga-academics-course__links {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 0 0 16px;
+  gap: var(--sga-space-2);
+  margin-top: var(--sga-space-2);
 }
 
-.academics-chip {
-  height: 22px;
-  border: none;
-  border-radius: 11px;
-  background: #fff;
-  color: #61767e;
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  padding: 0 11px;
-  cursor: pointer;
+/* Tabla de registros desactivados: el texto pasa a gris, el estado lo dice el chip. */
+.sga-academics-inactive .sga-table td {
+  color: var(--sga-muted);
 }
 
-.academics-chip-selected {
-  background: #f1e8e4;
-  color: #8c6654;
-}
-
-/* Aviso amarillo junto al estado, como "Carga completa" del mismo mockup: la sección sigue
-   activa, pero su curso está desactivado. */
-.academics-badge-warning {
-  background: #f7ebd9;
-  color: #bf8c3d;
-  margin-left: 6px;
-}
-
-/* "Sin asignar" en gris, para distinguirlo del nombre de un profesor. */
-.academics-muted {
-  color: #61767e;
-}
-
-/* En pantallas angostas: una columna de campos y dos de tarjetas. */
-@media (max-width: 768px) {
-  .academics-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .academics-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* Selector de profesor dentro de la celda de una sección (E2-15): más compacto que un formulario. */
-.academics-inline-form {
-  min-width: 220px;
-}
-
-.academics-inline-form .org-actions {
-  margin-top: 8px;
-}
-
-/* Acciones de una sección en la lista: asignar profesor y ver sus alumnos (E2-15, E2-16). */
-.academics-actions {
+/* Formulario dentro de una fila de tabla: selector o campo y sus botones. */
+.sga-academics-inline {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sga-space-2);
+}
+
+.sga-academics-inline .sga-select-wrap {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.sga-academics-inline__number {
+  width: 88px;
+}
+
+.sga-academics-inline__error {
+  flex-basis: 100%;
+}
+
+/* Error general de un formulario, entre la tarjeta y sus acciones; recibe el foco al fallar. */
+.sga-academics-form-error {
+  margin-top: var(--sga-section-gap);
+}
+
+/* «Mostrando 50 de N» bajo una lista de candidatos recortada. */
+.sga-academics-count {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* Tabla campo/valor («Resumen del curso»): el campo es encabezado de fila (th scope="row"),
+   pero se ve como una celda más, con el texto gris de una etiqueta. */
+.sga-academics-summary tbody th {
+  height: var(--sga-row-h);
+  padding: var(--sga-space-3);
+  background: none;
+  color: var(--sga-muted);
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: var(--sga-fw-regular);
+  white-space: normal;
+  /* El ancho del borde es el de la cabecera; solo cambia al color de las filas. */
+  border-bottom-color: var(--sga-rule);
+}
+
+.sga-academics-summary tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .sga-academics-summary tbody th {
+    height: auto;
+    padding: 0;
+    border: 0;
+    font-size: var(--sga-fs-meta);
+  }
+}
+
+/* Tarjeta de persona (Figma J1-04): avatar, nombre, meta y chips; la acción a la derecha. */
+.sga-academics-person {
+  display: flex;
+  align-items: center;
+  gap: var(--sga-space-4);
+}
+
+.sga-academics-person__body {
+  display: grid;
+  flex: 1;
+  gap: var(--sga-space-1);
+  min-width: 0;
+}
+
+.sga-academics-person__name {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-academics-person__meta {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+.sga-academics-person__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import OrgTopbar from "./OrgTopbar";
-import "./organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import { Field, PasswordField } from "../../components/ui";
+import FormCard from "./FormCard";
 
 // Registro de un Admin de Facultad con su correo y una contraseña inicial (E1-20).
 export default function NewFacultyAdminPage() {
@@ -15,6 +16,13 @@ export default function NewFacultyAdminPage() {
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+
+  usePageTitle("Nuevo administrador de facultad", [
+    { label: "Inicio", to: "/inicio" },
+    { label: "Facultades", to: "/facultades" },
+    { label: faculty ? faculty.name : "…", to: facultyPath },
+    { label: "Nuevo administrador" },
+  ]);
 
   useEffect(() => {
     apiFetch(facultyUrl)
@@ -40,48 +48,38 @@ export default function NewFacultyAdminPage() {
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          { label: "Facultad", to: "/facultades" },
-          { label: faculty ? faculty.name : "…", to: facultyPath },
-          { label: "Nuevo administrador" },
-        ]}
-        title="Registrar administrador de facultad"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        <form onSubmit={handleSubmit}>
-          <h3 className="org-section-title">Datos del administrador{faculty && ` de ${faculty.name}`}</h3>
-          <div className="org-field">
-            <label htmlFor="email">Correo</label>
-            <input className="org-input" id="email" name="email" type="email" required />
-          </div>
-          {errors.email && <p className="org-error">{errors.email.join(" ")}</p>}
-          <div className="org-field">
-            <label htmlFor="password">Contraseña inicial</label>
-            <input
-              className="org-input"
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-            />
-          </div>
-          <p className="org-empty">El administrador inicia sesión con esta contraseña; compártela por un medio seguro.</p>
-          {errors.password && <p className="org-error">{errors.password.join(" ")}</p>}
-          <div className="org-actions">
-            <button className="org-btn-primary" type="submit" disabled={sending || !faculty}>
-              Registrar
-            </button>
-            <Link className="org-btn-secondary" to={facultyPath}>
-              Cancelar
-            </Link>
-          </div>
-        </form>
-      </div>
-    </section>
+    <div className="sga-page">
+      <FormCard
+        title={`Datos del administrador${faculty ? ` de ${faculty.name}` : ""}`}
+        onSubmit={handleSubmit}
+        error={errors.detail}
+        submitLabel="Registrar administrador"
+        sending={sending}
+        submitDisabled={!faculty}
+        cancelTo={facultyPath}
+      >
+        {/* Es el correo de la cuenta nueva: que el navegador no lo rellene con el de quien la registra. */}
+        <Field
+          label="Correo"
+          id="email"
+          name="email"
+          type="email"
+          required
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          error={errors.email?.join(" ")}
+        />
+        <PasswordField
+          label="Contraseña inicial"
+          id="password"
+          name="password"
+          autoComplete="new-password"
+          required
+          hint="El administrador inicia sesión con esta contraseña; compártela por un medio seguro."
+          error={errors.password?.join(" ")}
+        />
+      </FormCard>
+    </div>
   );
 }

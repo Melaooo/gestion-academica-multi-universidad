@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import OrgTopbar from "./OrgTopbar";
-import "./organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import { Field, Select } from "../../components/ui";
+import FormCard from "./FormCard";
 
 const FACULTIES_URL = "/api/organization/faculties/";
 const UNIVERSITIES_URL = "/api/institutions/universities/";
@@ -18,6 +19,12 @@ export default function NewFacultyPage() {
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+
+  usePageTitle("Nueva facultad", [
+    { label: "Inicio", to: "/inicio" },
+    { label: "Facultades", to: "/facultades" },
+    { label: "Nueva facultad" },
+  ]);
 
   useEffect(() => {
     if (!isSuperadmin) {
@@ -47,46 +54,36 @@ export default function NewFacultyPage() {
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Facultad", to: "/facultades" }, { label: "Nueva" }]}
-        title="Crear facultad"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        <form onSubmit={handleSubmit}>
-          <h3 className="org-section-title">Datos de la facultad</h3>
-          {isSuperadmin && (
-            <div className="org-field">
-              <label htmlFor="university">Universidad</label>
-              <select className="org-input" id="university" name="university" required defaultValue="">
-                <option value="" disabled>
-                  Selecciona una universidad
-                </option>
-                {universities?.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {errors.university && <p className="org-error">{errors.university.join(" ")}</p>}
-          <div className="org-field">
-            <label htmlFor="name">Nombre</label>
-            <input className="org-input" id="name" name="name" placeholder="Facultad de Ingeniería" required />
-          </div>
-          {errors.name && <p className="org-error">{errors.name.join(" ")}</p>}
-          <div className="org-actions">
-            <button className="org-btn-primary" type="submit" disabled={sending}>
-              Crear
-            </button>
-            <Link className="org-btn-secondary" to="/facultades">
-              Cancelar
-            </Link>
-          </div>
-        </form>
-      </div>
-    </section>
+    <div className="sga-page">
+      <FormCard
+        title="Datos de la facultad"
+        onSubmit={handleSubmit}
+        error={errors.detail}
+        submitLabel="Crear facultad"
+        sending={sending}
+        cancelTo="/facultades"
+      >
+        {isSuperadmin && (
+          <Select
+            label="Universidad"
+            id="university"
+            name="university"
+            required
+            defaultValue=""
+            placeholder="Selecciona una universidad"
+            options={(universities ?? []).map((u) => ({ value: u.id, label: u.name }))}
+            error={errors.university?.join(" ")}
+          />
+        )}
+        <Field
+          label="Nombre"
+          id="name"
+          name="name"
+          placeholder="Ej.: Facultad de Ingeniería"
+          required
+          error={errors.name?.join(" ")}
+        />
+      </FormCard>
+    </div>
   );
 }

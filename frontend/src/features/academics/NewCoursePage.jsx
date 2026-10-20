@@ -1,9 +1,11 @@
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { useNavigate, useOutletContext } from "react-router-dom";
 
-import OrgTopbar from "../organization/OrgTopbar";
 import { apiFetch } from "../../api/client";
-import "../organization/organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import { Button, Card, Field, FormError, FormGrid, Notice, PageActions, Select } from "../../components/ui";
+import { useErrorFocus } from "./focus";
+import { fieldError } from "./PeriodForm";
 
 import "./academics.css";
 
@@ -17,7 +19,8 @@ const COURSES_URL = "/api/academics/courses/";
 const MAX_SECTIONS = 20;
 const MAX_CAPACITY = 200;
 
-// Crear un curso en una carrera (E2-05), como el mockup "03 Crear curso" (J1).
+// Crear un curso en una carrera (E2-05), como la pantalla «03 Crear curso» del Figma (J1-03):
+// tarjeta «Datos del curso» en dos columnas y el par «Crear curso / Cancelar».
 // El Admin de Carrera crea siempre en la suya; el SuperAdmin, que no tiene carrera
 // propia, elige primero la universidad y luego una de sus carreras activas.
 // Junto con el curso se crean sus secciones (E2-11): se elige un período activo de
@@ -34,16 +37,25 @@ export default function NewCoursePage() {
   const [programId, setProgramId] = useState("");
   const [periodId, setPeriodId] = useState("");
   const [myProgram, setMyProgram] = useState(null);
-  // Errores de la API: uno por campo, o un detail general.
+  // Lo que no se pudo cargar para armar el formulario; va arriba, aparte de los errores del envío.
+  const [loadError, setLoadError] = useState(null);
+  // Errores de la API al crear: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+  const { formRef, errorRef, focusError } = useErrorFocus();
+
+  usePageTitle("Crear curso", [
+    { label: "Inicio", to: "/inicio" },
+    { label: "Cursos", to: "/cursos" },
+    { label: "Nuevo" },
+  ]);
 
   useEffect(() => {
     if (!isSuperadmin) {
       // El Admin de Carrera crea en la suya: se carga solo para mostrar su facultad.
       apiFetch(MY_PROGRAM_URL)
         .then(setMyProgram)
-        .catch((err) => setErrors({ detail: err.data?.detail ?? "No se pudo cargar tu carrera." }));
+        .catch((err) => setLoadError(err.data?.detail ?? "No se pudo cargar tu carrera."));
       return;
     }
     Promise.all([apiFetch(UNIVERSITIES_URL), apiFetch(FACULTIES_URL), apiFetch(PROGRAMS_URL)])
@@ -52,14 +64,14 @@ export default function NewCoursePage() {
         setFaculties(facultiesData);
         setPrograms(programsData);
       })
-      .catch(() => setErrors({ detail: "No se pudieron cargar las universidades y carreras." }));
+      .catch(() => setLoadError("No se pudieron cargar las universidades y carreras."));
   }, [isSuperadmin]);
 
   useEffect(() => {
     // El Admin de Carrera recibe solo los de su universidad; el SuperAdmin, todos.
     apiFetch(PERIODS_URL)
       .then(setPeriods)
-      .catch(() => setErrors((current) => ({ ...current, detail: "No se pudieron cargar los períodos." })));
+      .catch(() => setLoadError((current) => current ?? "No se pudieron cargar los períodos."));
   }, []);
 
   // Carreras activas de la universidad elegida. La API de carreras no trae la
@@ -101,174 +113,159 @@ export default function NewCoursePage() {
     } catch (err) {
       setErrors(err.data ?? { detail: "No se pudo crear el curso." });
       setSending(false);
+      focusError();
     }
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Cursos", to: "/cursos" }, { label: "Nuevo" }]}
-        title="Crear curso"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        <form className="academics-form" onSubmit={handleSubmit}>
-          <h3 className="org-section-title">Datos del curso</h3>
-          {isSuperadmin && (
-            <div className="academics-grid">
-              <div className="org-field">
-                <label htmlFor="university">Universidad</label>
-                <select
-                  className="org-input"
-                  id="university"
-                  required
-                  value={universityId}
-                  onChange={(event) => {
-                    setUniversityId(event.target.value);
-                    setProgramId("");
-                    setPeriodId("");
-                  }}
-                >
-                  <option value="" disabled>
-                    Selecciona una universidad
+    <div className="sga-page">
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      <form ref={formRef} onSubmit={handleSubmit}>
+        <Card title="Datos del curso">
+          <FormGrid>
+            {isSuperadmin && (
+              <Select
+                id="university"
+                label="Universidad"
+                required
+                value={universityId}
+                onChange={(event) => {
+                  setUniversityId(event.target.value);
+                  setProgramId("");
+                  setPeriodId("");
+                }}
+              >
+                <option value="" disabled>
+                  Selecciona una universidad
+                </option>
+                {universities?.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
                   </option>
-                  {universities?.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <div className="org-field">
-                  <label htmlFor="program">Carrera</label>
-                  <select
-                    className="org-input"
-                    id="program"
-                    name="program"
-                    required
-                    value={programId}
-                    onChange={(event) => setProgramId(event.target.value)}
-                    disabled={!universityId}
-                  >
-                    <option value="" disabled>
-                      {universityId && visiblePrograms.length === 0
-                        ? "Esta universidad no tiene carreras activas"
-                        : "Selecciona una carrera"}
-                    </option>
-                    {visiblePrograms.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.faculty.name} · {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {errors.program && <p className="org-error">{errors.program.join(" ")}</p>}
-              </div>
-            </div>
-          )}
-          <div className="academics-grid">
-            <div>
-              <div className="org-field">
-                <label htmlFor="name">Nombre del curso</label>
-                <input className="org-input" id="name" name="name" placeholder="Taller de Proyectos de Ingeniería" required />
-              </div>
-              {errors.name && <p className="org-error">{errors.name.join(" ")}</p>}
-            </div>
-            <div>
-              <div className="org-field">
-                <label htmlFor="code">Sigla</label>
-                <input className="org-input" id="code" name="code" placeholder="ICC4204" maxLength={20} required />
-              </div>
-              {errors.code && <p className="org-error">{errors.code.join(" ")}</p>}
-            </div>
-            <div className="org-field">
-              <label htmlFor="faculty">Facultad</label>
-              <input
-                className="org-input"
-                id="faculty"
-                value={facultyName}
-                placeholder="Se completa al elegir la carrera"
-                readOnly
-              />
-            </div>
-            <div>
-              <div className="org-field">
-                <label htmlFor="academic_period">Período</label>
-                <select
-                  className="org-input"
-                  id="academic_period"
-                  name="academic_period"
-                  required
-                  value={periodId}
-                  onChange={(event) => setPeriodId(event.target.value)}
-                  disabled={periodsDisabled}
-                >
-                  <option value="" disabled>
-                    {!periodsDisabled && visiblePeriods.length === 0
-                      ? "No hay períodos activos en la universidad"
-                      : "Selecciona un período"}
+                ))}
+              </Select>
+            )}
+            {isSuperadmin && (
+              <Select
+                id="program"
+                name="program"
+                label="Carrera"
+                required
+                value={programId}
+                onChange={(event) => setProgramId(event.target.value)}
+                disabled={!universityId}
+                error={fieldError(errors, "program")}
+              >
+                <option value="" disabled>
+                  {universityId && visiblePrograms.length === 0
+                    ? "Esta universidad no tiene carreras activas"
+                    : "Selecciona una carrera"}
+                </option>
+                {visiblePrograms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.faculty.name} · {p.name}
                   </option>
-                  {visiblePeriods.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.code}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {errors.academic_period && <p className="org-error">{errors.academic_period.join(" ")}</p>}
-            </div>
-            <div>
-              <div className="org-field">
-                <label htmlFor="section_count">Cantidad de secciones</label>
-                <input
-                  className="org-input"
-                  id="section_count"
-                  name="section_count"
-                  type="number"
-                  min="1"
-                  max={MAX_SECTIONS}
-                  step="1"
-                  defaultValue="1"
-                  required
-                />
-              </div>
-              {errors.section_count && <p className="org-error">{errors.section_count.join(" ")}</p>}
-            </div>
-            <div>
-              <div className="org-field">
-                <label htmlFor="capacity">Cupos por sección</label>
-                <input
-                  className="org-input"
-                  id="capacity"
-                  name="capacity"
-                  type="number"
-                  min="1"
-                  max={MAX_CAPACITY}
-                  step="1"
-                  placeholder="45"
-                  required
-                />
-              </div>
-              {errors.capacity && <p className="org-error">{errors.capacity.join(" ")}</p>}
-            </div>
+                ))}
+              </Select>
+            )}
+            <Field
+              id="name"
+              name="name"
+              label="Nombre del curso"
+              placeholder="Ej.: Taller de Proyectos de Ingeniería"
+              required
+              error={fieldError(errors, "name")}
+            />
+            <Field
+              id="code"
+              name="code"
+              label="Sigla"
+              placeholder="Ej.: ICC4204"
+              maxLength={20}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoComplete="off"
+              required
+              error={fieldError(errors, "code")}
+            />
+            <Field
+              id="faculty"
+              label="Facultad"
+              value={facultyName}
+              placeholder="Se completa al elegir la carrera"
+              readOnly
+            />
+            <Select
+              id="academic_period"
+              name="academic_period"
+              label="Período"
+              required
+              value={periodId}
+              onChange={(event) => setPeriodId(event.target.value)}
+              disabled={periodsDisabled}
+              error={fieldError(errors, "academic_period")}
+            >
+              <option value="" disabled>
+                {!periodsDisabled && visiblePeriods.length === 0
+                  ? "No hay períodos activos en la universidad"
+                  : "Selecciona un período"}
+              </option>
+              {visiblePeriods.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code}
+                </option>
+              ))}
+            </Select>
+            <Field
+              id="section_count"
+              name="section_count"
+              label="Cantidad de secciones"
+              type="number"
+              min="1"
+              max={MAX_SECTIONS}
+              step="1"
+              defaultValue="1"
+              required
+              error={fieldError(errors, "section_count")}
+            />
+            <Field
+              id="capacity"
+              name="capacity"
+              label="Cupos por sección"
+              type="number"
+              min="1"
+              max={MAX_CAPACITY}
+              step="1"
+              placeholder="Ej.: 45"
+              required
+              error={fieldError(errors, "capacity")}
+            />
+            {/* El bloque horario no está en el modelo de la sección ni en E2-11: se muestra
+                bloqueado, como en el Figma, hasta que exista. */}
+            <Field
+              id="schedule"
+              label="Bloque horario"
+              placeholder="Disponible próximamente"
+              disabled
+              className="sga-field--span"
+            />
+          </FormGrid>
+        </Card>
+        {/* El error general del envío va junto a las acciones y recibe el foco si no hay uno de campo. */}
+        {errors.detail && (
+          <div ref={errorRef} tabIndex={-1} className="sga-academics-form-error">
+            <FormError>{errors.detail}</FormError>
           </div>
-          {/* TODO: el bloque horario no está en el modelo de la sección ni en E2-11. Se muestra
-              bloqueado, como en el mockup, hasta que exista. */}
-          <div className="org-field">
-            <label htmlFor="schedule">Bloque horario</label>
-            <input className="org-input" id="schedule" placeholder="Disponible próximamente" disabled />
-          </div>
-          <div className="org-actions">
-            <button className="org-btn-primary" type="submit" disabled={sending}>
-              Crear curso
-            </button>
-            <Link className="org-btn-secondary" to="/cursos">
-              Cancelar
-            </Link>
-          </div>
-        </form>
-      </div>
-    </section>
+        )}
+        <PageActions>
+          <Button type="submit" size="lg" pending={sending}>
+            Crear curso
+          </Button>
+          <Button variant="secondary" size="lg" to="/cursos">
+            Cancelar
+          </Button>
+        </PageActions>
+      </form>
+    </div>
   );
 }

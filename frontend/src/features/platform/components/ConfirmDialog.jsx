@@ -1,8 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
-import { Alert, Button, Icon } from "./ui";
 
-// E1-05/E1-06/E1-08: React decide cuándo termina la confirmación, incluso si el
-// navegador emite close mientras la operación sigue pendiente.
+import { Button } from "../../../components/ui";
+import { focusContent } from "./contentFocus";
+
+// Diálogo de confirmación de las operaciones SuperAdmin (E1-05, E1-06, E1-08). Usa las clases
+// del ConfirmDialog del sistema (sga-dialog) y agrega lo que esas operaciones necesitan: React
+// decide cuándo termina la confirmación aunque el navegador emita close mientras la operación
+// sigue pendiente, el foco queda atrapado en el diálogo, va al error cuando aparece y, al
+// cerrar, vuelve al botón que lo abrió o al contenido si ese botón ya no existe.
 export default function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, pending, error, danger = false }) {
   const dialog = useRef(null);
   const cancelButton = useRef(null);
@@ -50,41 +55,69 @@ export default function ConfirmDialog({ title, children, confirmLabel, onConfirm
       element.removeEventListener("close", handleClose);
       element.close();
       if (trigger?.isConnected && !trigger.disabled && trigger !== document.body) trigger.focus();
-      else document.getElementById("sa-content")?.focus();
+      else focusContent();
     };
+    // Solo al montar: el estado vigente se lee desde `latest`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (error) errorMessage.current?.focus();
   }, [error]);
 
+  // Tab y Shift+Tab recorren solo los controles del diálogo.
+  function trapFocus(event) {
+    if (event.key !== "Tab") return;
+    event.preventDefault();
+    const controls = [...dialog.current.querySelectorAll("button:not(:disabled), a[href], input:not(:disabled), [tabindex='0']")];
+    if (controls.length === 0) {
+      dialog.current.focus();
+      return;
+    }
+    const index = controls.indexOf(document.activeElement);
+    const step = event.shiftKey ? -1 : 1;
+    const next = index === -1 ? (event.shiftKey ? controls.length - 1 : 0) : (index + step + controls.length) % controls.length;
+    controls[next].focus();
+  }
+
   return (
-    <dialog ref={dialog} className="sa-dialog bo-dialog" tabIndex={-1}
-      aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={pending || undefined}
-      onKeyDown={(event) => {
-        if (event.key !== "Tab") return;
-        const controls = [...dialog.current.querySelectorAll("button:not(:disabled), a[href], input:not(:disabled), [tabindex='0']")];
-        const first = controls[0];
-        const last = controls.at(-1);
-        if (!first) { event.preventDefault(); dialog.current.focus(); }
-        else if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement))) {
-          event.preventDefault(); last.focus();
-        } else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement))) {
-          event.preventDefault(); first.focus();
-        }
-      }}>
-      <p className="bo-sr-only">Confirmar operación</p>
-      {danger && <span className={`bo-dialog__icon bo-dialog__icon--${confirmLabel.startsWith("Eliminar") ? "danger" : "warning"}`}><Icon name={confirmLabel.startsWith("Eliminar") ? "trash" : "warning"} /></span>}
-      <h2 className="bo-dialog__title" id={titleId}>{title}</h2>
-      <div id={descriptionId} className="sa-dialog-description bo-dialog__body">{children}</div>
-      {error && <div className="bo-dialog__error" ref={errorMessage} tabIndex={-1}><Alert>{error}</Alert></div>}
-      <div className="bo-dialog__actions">
-        <button ref={cancelButton} type="button" className="sa-button sa-button--quiet bo-btn bo-btn--soft" disabled={pending} onClick={cancel}>Cancelar</button>
+    <dialog
+      ref={dialog}
+      className="sga-dialog"
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      aria-busy={pending || undefined}
+      onKeyDown={trapFocus}
+    >
+      <div className="sga-dialog__body">
+        <h2 className="sga-dialog__title" id={titleId}>
+          {title}
+        </h2>
+        <div id={descriptionId} className="sga-dialog__text sga-platform-stack">
+          {children}
+        </div>
+        {error && (
+          <div ref={errorMessage} tabIndex={-1}>
+            <p className="sga-form-error" role="alert">
+              {error}
+            </p>
+          </div>
+        )}
+        {pending && (
+          <p className="sga-sr-only" role="status">
+            Espera mientras se completa la operación.
+          </p>
+        )}
+      </div>
+      <div className="sga-dialog__actions">
         <Button variant={danger ? "danger" : "primary"} pending={pending} onClick={onConfirm}>
           {pending ? "Procesando…" : confirmLabel}
         </Button>
+        <Button ref={cancelButton} variant="secondary" disabled={pending} onClick={cancel}>
+          Cancelar
+        </Button>
       </div>
-      {pending && <p className="sa-field-hint" role="status">Espera mientras se completa la operación.</p>}
     </dialog>
   );
 }

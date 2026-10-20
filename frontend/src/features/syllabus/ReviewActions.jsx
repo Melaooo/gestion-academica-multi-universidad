@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { FieldError } from "../academics/PeriodForm";
-import ConfirmBox from "./ConfirmBox";
+import { Button, ConfirmDialog, PageActions, TextArea } from "../../components/ui";
 
 // Estado de la revisión de una propuesta (syllabus o cronograma) por el Admin de Carrera
 // (E3-08 y E3-09). `run(request, success)` llama a la API y, si sale bien, entrega la
@@ -53,64 +52,90 @@ export function useReview({ onResolved, onConflict }) {
   return { action, setAction, reason, setReason, errors, message, setMessage, sending, run, reject, reset };
 }
 
-// Botones del Figma (J2 · 03 Syllabus por aprobar), con confirmación en la página.
-// `review` es lo que devuelve useReview; `approveText` explica qué pasa al aprobar.
-export default function ReviewActions({ review, approveText, onApprove, onReject }) {
+// Botones del Figma (J2 · 03 Syllabus por aprobar): «Aprobar …» primario y «Rechazar con
+// observaciones» secundario. Aprobar se confirma en un diálogo; rechazar abre el campo de
+// observaciones (el motivo) en la misma tarjeta. `review` es lo que devuelve useReview;
+// `approveLabel` es el botón, `approveTitle` la pregunta del diálogo (nombra la propuesta) y
+// `approveText` explica qué pasa al aprobar.
+export default function ReviewActions({ review, approveLabel, approveTitle, approveText, onApprove, onReject }) {
   const { action, setAction, reason, setReason, errors, sending } = review;
+  const reasonField = useRef(null);
+  const rejectButton = useRef(null);
+  // Al cancelar el rechazo, el foco vuelve al botón que abrió el campo.
+  const returnFocus = useRef(false);
 
-  if (action === "approve") {
-    return (
-      <ConfirmBox
-        id="syl-approve-text"
-        text={approveText}
-        confirmLabel="Sí, aprobar"
-        onConfirm={onApprove}
-        onCancel={() => setAction(null)}
-        disabled={sending}
-      />
-    );
-  }
+  // Al abrir el campo del motivo, el foco va a él; al cancelar, vuelve a «Rechazar con observaciones».
+  useEffect(() => {
+    if (action === "reject") {
+      reasonField.current?.focus();
+    } else if (action === null && returnFocus.current) {
+      returnFocus.current = false;
+      rejectButton.current?.focus();
+    }
+  }, [action]);
+
+  // Si el rechazo no pasa la validación (falta el motivo), el foco vuelve al campo.
+  useEffect(() => {
+    if (errors.reason) reasonField.current?.focus();
+  }, [errors.reason]);
+
   if (action === "reject") {
     return (
       <form
-        className="syl-confirm"
+        className="sga-syllabus-stack"
         onSubmit={(event) => {
           event.preventDefault();
           onReject();
         }}
         noValidate
       >
-        <div className="org-field">
-          <label htmlFor="reason">Motivo del rechazo</label>
-          <textarea
-            className="org-input"
-            id="reason"
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Indica qué debe corregir el profesor."
-          />
-        </div>
-        <FieldError messages={errors.reason} />
-        <div className="org-actions">
-          <button className="org-btn-primary" type="submit" disabled={sending}>
+        <TextArea
+          ref={reasonField}
+          label="Motivo del rechazo"
+          id="reason"
+          rows={3}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          hint="Obligatorio. Indica qué debe corregir el profesor."
+          error={errors.reason?.join(" ")}
+        />
+        <PageActions>
+          <Button type="submit" pending={sending}>
             Rechazar propuesta
-          </button>
-          <button className="org-btn-secondary" type="button" disabled={sending} onClick={() => setAction(null)}>
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={sending}
+            onClick={() => {
+              returnFocus.current = true;
+              setAction(null);
+            }}
+          >
             Cancelar
-          </button>
-        </div>
+          </Button>
+        </PageActions>
       </form>
     );
   }
+
   return (
-    <div className="org-actions">
-      <button className="org-btn-primary" type="button" onClick={() => setAction("approve")}>
-        Aprobar propuesta
-      </button>
-      <button className="org-btn-secondary" type="button" onClick={() => setAction("reject")}>
-        Rechazar con observaciones
-      </button>
-    </div>
+    <>
+      <PageActions>
+        <Button onClick={() => setAction("approve")}>{approveLabel}</Button>
+        <Button ref={rejectButton} variant="secondary" onClick={() => setAction("reject")}>
+          Rechazar con observaciones
+        </Button>
+      </PageActions>
+      <ConfirmDialog
+        open={action === "approve"}
+        title={approveTitle}
+        description={approveText}
+        confirmLabel="Sí, aprobar"
+        pending={sending}
+        error={errors.detail}
+        onConfirm={onApprove}
+        onCancel={() => setAction(null)}
+      />
+    </>
   );
 }

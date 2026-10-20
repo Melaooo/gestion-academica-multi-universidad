@@ -1,11 +1,14 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import SectionSupportPage from "./SectionSupportPage";
+import { answerDialog, dialog, installDialogMock } from "./testUtils";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
+
+installDialogMock();
 
 const URL = "/api/academics/my-sections/5/support/";
 const ROSA = { id: 20, email: "rosa@prueba.cl", full_name: "Rosa Ayudante" };
@@ -34,13 +37,22 @@ function renderPage() {
   return render(<RouterProvider router={router} />);
 }
 
+// La lista de asignados (tarjetas de persona) y la tabla de candidatos.
+function assigned() {
+  return screen.getByRole("region", { name: "Asignados" });
+}
+
+function candidatesTable() {
+  return screen.getByRole("table", { name: "Candidatos" });
+}
+
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
 
 describe("SectionSupportPage (E2-18)", () => {
-  it("lista los ayudantes y correctores asignados con su rol", async () => {
+  it("muestra a los ayudantes y correctores asignados con su correo y su rol", async () => {
     apiFetch.mockResolvedValueOnce(
       support({ assignments: [{ id: 1, role: "teaching_assistant", user: ROSA }], candidates: { teaching_assistant: [], grader: [] } }),
     );
@@ -49,8 +61,8 @@ describe("SectionSupportPage (E2-18)", () => {
 
     expect(await screen.findByText("Rosa Ayudante")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith(URL);
-    const row = screen.getByText("rosa@prueba.cl").closest("tr");
-    expect(row.textContent).toContain("Ayudante");
+    const card = within(assigned()).getByText("rosa@prueba.cl").closest("article");
+    expect(within(card).getByText("Ayudante")).toBeTruthy();
   });
 
   it("avisa cuando la sección no tiene apoyo", async () => {
@@ -71,13 +83,27 @@ describe("SectionSupportPage (E2-18)", () => {
 
     renderPage();
 
-    await screen.findByLabelText("Usuario");
-    fireEvent.change(screen.getByLabelText("Rol"), { target: { value: "grader" } });
-    fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: "21" } });
-    fireEvent.click(screen.getByRole("button", { name: "Asignar" }));
+    await screen.findByRole("group", { name: "Rol" });
+    fireEvent.click(screen.getByRole("button", { name: /^Corrector/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Asignar a Carlos Corrector como Corrector" }));
 
-    expect(await screen.findByText("Carlos Corrector")).toBeTruthy();
+    expect(await within(assigned()).findByText("Carlos Corrector")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith(URL, { method: "POST", body: { user: 21, role: "grader" } });
+    expect(screen.getByText("No hay usuarios para asignar.")).toBeTruthy();
+    // Se anuncia el resultado y, como la fila del candidato desaparece, el foco pasa al buscador.
+    expect(screen.getByText("Se asignó a Carlos Corrector como corrector.").closest('[role="status"]')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Buscar candidatos" })));
+  });
+
+  it("muestra a lo más 50 candidatos y avisa que el buscador acota la lista", async () => {
+    const many = Array.from({ length: 51 }, (_, i) => ({ id: 100 + i, email: `u${i}@prueba.cl`, full_name: `Usuario ${i}` }));
+    apiFetch.mockResolvedValueOnce(support({ candidates: { teaching_assistant: many, grader: [] } }));
+
+    renderPage();
+
+    const table = await screen.findByRole("table", { name: "Candidatos" });
+    expect(within(table).getAllByRole("button", { name: /^Asignar a/ })).toHaveLength(50);
+    expect(screen.getByText("Mostrando 50 de 51 · busca para acotar").getAttribute("role")).toBe("status");
   });
 
   it("ofrece solo los usuarios del rol elegido", async () => {
@@ -85,12 +111,26 @@ describe("SectionSupportPage (E2-18)", () => {
 
     renderPage();
 
-    await screen.findByLabelText("Usuario");
-    expect(screen.getByText("Rosa Ayudante · rosa@prueba.cl")).toBeTruthy();
-    expect(screen.queryByText("Carlos Corrector · carlos@prueba.cl")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Rol"), { target: { value: "grader" } });
-    expect(screen.getByText("Carlos Corrector · carlos@prueba.cl")).toBeTruthy();
-    expect(screen.queryByText("Rosa Ayudante · rosa@prueba.cl")).toBeNull();
+    await screen.findByRole("group", { name: "Rol" });
+    expect(within(candidatesTable()).getByText("Rosa Ayudante")).toBeTruthy();
+    expect(within(candidatesTable()).getByText("rosa@prueba.cl")).toBeTruthy();
+    expect(screen.queryByText("Carlos Corrector")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Corrector/ }));
+    expect(within(candidatesTable()).getByText("Carlos Corrector")).toBeTruthy();
+    expect(screen.queryByText("Rosa Ayudante")).toBeNull();
+  });
+
+  it("el buscador filtra a los candidatos del rol", async () => {
+    apiFetch.mockResolvedValueOnce(
+      support({ candidates: { teaching_assistant: [ROSA, { id: 22, email: "tomas@prueba.cl", full_name: "Tomás Silva" }], grader: [] } }),
+    );
+
+    renderPage();
+
+    await screen.findByRole("group", { name: "Rol" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar candidatos" }), { target: { value: "tomas@" } });
+    expect(within(candidatesTable()).getByText("Tomás Silva")).toBeTruthy();
+    expect(screen.queryByText("Rosa Ayudante")).toBeNull();
   });
 
   it("no ofrece asignar si la universidad no usa roles de apoyo", async () => {
@@ -99,7 +139,8 @@ describe("SectionSupportPage (E2-18)", () => {
     renderPage();
 
     expect(await screen.findByText("Tu universidad no usa ayudantes ni correctores.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Asignar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Asignar/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Rol" })).toBeNull();
   });
 
   it("muestra el error de la API si no se puede asignar", async () => {
@@ -109,15 +150,13 @@ describe("SectionSupportPage (E2-18)", () => {
 
     renderPage();
 
-    await screen.findByLabelText("Usuario");
-    fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: "20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Asignar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Asignar a Rosa Ayudante como Ayudante" }));
 
     await waitFor(() => expect(screen.getByText("Este usuario ya tiene ese rol de apoyo en esta sección.")).toBeTruthy());
+    expect(apiFetch).toHaveBeenCalledWith(URL, { method: "POST", body: { user: 20, role: "teaching_assistant" } });
   });
 
   it("quita a un asignado tras confirmar y recarga la lista", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     apiFetch
       .mockResolvedValueOnce(support({ assignments: [{ id: 1, role: "teaching_assistant", user: ROSA }] }))
       .mockResolvedValueOnce(null)
@@ -125,22 +164,27 @@ describe("SectionSupportPage (E2-18)", () => {
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Quitar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quitar a Rosa Ayudante" }));
+    expect(dialog().textContent).toContain("¿Quitar a Rosa Ayudante (rosa@prueba.cl) de la sección? Su cuenta no se elimina.");
+    answerDialog("Quitar de la sección");
 
     expect(await screen.findByText("Esta sección no tiene ayudantes ni correctores.")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith(`${URL}1/`, { method: "DELETE" });
+    // Se anuncia el resultado y, como la tarjeta desaparece, el foco pasa al título «Asignados».
+    expect(screen.getByText("Se quitó a Rosa Ayudante de la sección.").closest('[role="status"]')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Asignados" })));
   });
 
   it("no quita nada si el profesor cancela la confirmación", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
     apiFetch.mockResolvedValueOnce(support({ assignments: [{ id: 1, role: "teaching_assistant", user: ROSA }] }));
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Quitar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quitar a Rosa Ayudante" }));
+    answerDialog("Cancelar");
 
     expect(apiFetch).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Rosa Ayudante")).toBeTruthy();
+    expect(within(assigned()).getByText("Rosa Ayudante")).toBeTruthy();
   });
 
   it("deja quitar aunque la universidad ya no use roles de apoyo", async () => {
@@ -150,19 +194,19 @@ describe("SectionSupportPage (E2-18)", () => {
 
     renderPage();
 
-    expect(await screen.findByRole("button", { name: "Quitar" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Asignar" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Quitar a Carlos Corrector" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Asignar/ })).toBeNull();
   });
 
   it("muestra el error si no se puede quitar", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     apiFetch
       .mockResolvedValueOnce(support({ assignments: [{ id: 1, role: "teaching_assistant", user: ROSA }] }))
       .mockRejectedValueOnce(Object.assign(new Error("404"), { status: 404, data: { detail: "El ayudante o corrector no está asignado a la sección." } }));
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Quitar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quitar a Rosa Ayudante" }));
+    answerDialog("Quitar de la sección");
 
     expect(await screen.findByText("El ayudante o corrector no está asignado a la sección.")).toBeTruthy();
   });

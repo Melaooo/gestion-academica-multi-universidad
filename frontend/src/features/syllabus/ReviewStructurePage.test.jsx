@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
@@ -24,11 +24,12 @@ function structure(fields) {
   };
 }
 
-function renderPage() {
+function renderPage(options) {
   return renderE3(
     [{ path: "/coordinacion/cronogramas/:id", element: <ReviewStructurePage /> }],
     "/coordinacion/cronogramas/9",
     { session: session(["program_admin"], "jefe@prueba.cl") },
+    options,
   );
 }
 
@@ -43,17 +44,20 @@ describe("ReviewStructurePage (E3-08, E3-09)", () => {
       .mockResolvedValueOnce(structure())
       .mockResolvedValueOnce(structure({ status: "approved", reviewed_at: "2026-10-17T09:00:00-03:00", reviewed_by: "jefe@prueba.cl" }));
 
-    renderPage();
+    renderPage({ shell: true });
     expect(await screen.findByText("Historias de usuario")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith("/api/syllabus/structures/9/");
+    expect(await screen.findByRole("heading", { level: 1, name: "ICC4204 · Sección 1" })).toBeTruthy();
+    const breadcrumb = screen.getByRole("navigation", { name: "Ubicación" });
+    expect(within(breadcrumb).getByRole("link", { name: "Syllabus por aprobar" }).getAttribute("href")).toBe("/coordinacion/por-aprobar");
 
-    fireEvent.click(screen.getByRole("button", { name: "Aprobar propuesta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar cronograma" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, aprobar" }));
 
     expect(await screen.findByText(/Propuesta aprobada/)).toBeTruthy();
     expect(apiFetch).toHaveBeenLastCalledWith("/api/syllabus/structures/9/approve/", { method: "POST" });
     expect(screen.getByText("Aprobada el 17-10-2026 por jefe@prueba.cl")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Aprobar propuesta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Aprobar cronograma" })).toBeNull();
   });
 
   it("rechaza con el motivo escrito y muestra el error del motivo que devuelve la API", async () => {
@@ -84,7 +88,7 @@ describe("ReviewStructurePage (E3-08, E3-09)", () => {
       .mockResolvedValueOnce(structure({ status: "approved", reviewed_at: "2026-10-17T09:00:00-03:00", reviewed_by: "otro@prueba.cl" }));
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Aprobar propuesta" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Aprobar cronograma" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, aprobar" }));
 
     expect(await screen.findByText("Solo se puede resolver una propuesta en revisión.")).toBeTruthy();

@@ -11,7 +11,7 @@ import ConfirmDialog from "./components/ConfirmDialog";
 const U = "/api/institutions/universities/";
 const university = { id: 1, name: "Universidad de Prueba", domain: "prueba.cl", is_active: true, uses_support_roles: true };
 const account = { id: 2, email: "admin@prueba.cl", is_active: true };
-const authenticated = { authenticated: true, user: { email: "superadmin@example.com", roles: ["superadmin"], university: null } };
+const authenticated = { authenticated: true, user: { email: "superadmin@berline.cl", roles: ["superadmin"], university: null } };
 const institutional = { authenticated: true, user: { email: account.email, roles: ["university_admin"], university: { id: 1, name: university.name } } };
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 const forbidden = () => json({ detail: "Las credenciales de autenticación no se proveyeron." }, 403);
@@ -39,7 +39,7 @@ function mount(path = "/superadmin/universidades", strict = false) {
   render(strict ? <StrictMode><RouterProvider router={router} /></StrictMode> : <RouterProvider router={router} />);
 }
 async function expired() {
-  await screen.findByRole("heading", { name: "Bienvenido a Berliné" });
+  await screen.findByRole("heading", { level: 1, name: "Administración de la plataforma" });
   expect(router.state.location.pathname).toBe("/superadmin/login");
   expect(screen.getAllByText("Tu sesión expiró. Inicia sesión nuevamente para continuar")).toHaveLength(1);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -70,7 +70,7 @@ describe("Recuperación de sesión SuperAdmin", () => {
   it("redirige también si la sesión comprobada cambió a un rol institucional", async () => {
     sessionCheck.mockReturnValueOnce(json(authenticated)).mockReturnValue(json(institutional));
     api.mockImplementation(forbidden);mount();await expired();
-    await act(async () => router.navigate("/inicio"));await screen.findByRole("heading", { name: university.name });
+    await act(async () => router.navigate("/inicio"));await screen.findByRole("navigation", { name: university.name });
   });
   it("conserva pantalla y error original con sesión válida", async () => {
     sessionCheck.mockImplementation(() => json(authenticated));
@@ -97,17 +97,17 @@ describe("Recuperación de sesión SuperAdmin", () => {
     fireEvent.click(screen.getByRole("link", { name: /Acceso institucional/ }));
     await screen.findByLabelText("Correo institucional");
     await act(async () => router.navigate(-1));
-    await screen.findByRole("heading", { name: "Bienvenido a Berliné" });
+    await screen.findByRole("heading", { level: 1, name: "Administración de la plataforma" });
     expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();
   });
   it("logout normal responde 204 sin aviso de expiración", async () => {
     api.mockImplementation(() => new Response(null, { status: 204 }));mount("/superadmin");
-    fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));await screen.findByRole("heading", { name: "Bienvenido a Berliné" });
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));await screen.findByRole("heading", { level: 1, name: "Administración de la plataforma" });
     expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();
   });
   it("logout con 403 y sesión ya ausente no muestra expiración", async () => {
     mount("/superadmin");fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
-    await screen.findByRole("heading", { name: "Bienvenido a Berliné" });expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();
+    await screen.findByRole("heading", { level: 1, name: "Administración de la plataforma" });expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();
   });
   it("descarta una operación pendiente después de redirigir por expiración", async () => {
     let finish;
@@ -128,7 +128,7 @@ describe("Diálogo nativo sincronizado", () => {
     for (let i = 0; i < 3; i++) fireEvent(dialog, new Event("cancel", { cancelable: true }));
     act(() => dialog.close());expect(dialog.open).toBe(true);
     await act(async () => finish(json({ detail: "Conflicto de prueba" }, 409)));
-    expect(await screen.findByText("Conflicto de prueba")).toBeTruthy();expect(document.activeElement.textContent).toContain("Conflicto de prueba");
+    expect(await screen.findByText("Conflicto de prueba")).toBeTruthy();await waitFor(() => expect(document.activeElement.textContent).toContain("Conflicto de prueba"));
     act(() => dialog.close());expect(dialog.open).toBe(true);
     confirm("Cancelar");expect(screen.queryByRole("dialog")).toBeNull();await openAction("Desactivar");expect(screen.getByRole("dialog").open).toBe(true);
   });
@@ -146,12 +146,12 @@ describe("Diálogo nativo sincronizado", () => {
     const original = api.getMockImplementation();api.mockImplementation((path, options) => options.method === "POST" ? json({ ...(administrators ? account : university), is_active: false }) : original(path, options));
     mount(administrators ? "/superadmin/universidades/1" : undefined);
     const button = await screen.findByRole("button", { name: "Desactivar" });button.focus();fireEvent.click(button);confirm(administrators ? "Desactivar cuenta" : "Desactivar universidad");
-    await screen.findByRole("button", { name: "Eliminar" });expect(document.activeElement.id).toBe("sa-content");
+    await screen.findByRole("button", { name: "Eliminar" });await waitFor(() => expect(document.activeElement.id).toBe("superadmin-content"));
   });
   it("desactivar con filtro Activas conserva éxito y foco lógico", async () => {
     const original = api.getMockImplementation();api.mockImplementation((path, options) => options.method === "POST" ? json({ ...university, is_active: false }) : original(path, options));
-    mount();fireEvent.click(await screen.findByRole("button", { name: "Activas" }));const button = await screen.findByRole("button", { name: "Desactivar" });button.focus();fireEvent.click(button);confirm("Desactivar universidad");
-    await screen.findByText(/universidad desactivada correctamente/);expect(screen.getByText("No encontramos coincidencias")).toBeTruthy();expect(document.activeElement.id).toBe("sa-content");
+    mount();fireEvent.click(await screen.findByRole("button", { name: /^Activas/ }));const button = await screen.findByRole("button", { name: "Desactivar" });button.focus();fireEvent.click(button);confirm("Desactivar universidad");
+    await screen.findByText(/universidad desactivada correctamente/);expect(screen.getByText("No encontramos coincidencias")).toBeTruthy();await waitFor(() => expect(document.activeElement.id).toBe("superadmin-content"));
   });
 });
 
@@ -178,8 +178,8 @@ describe("Accesibilidad y foco de navegación", () => {
     expect(api).toHaveBeenCalledTimes(2);
   });
   it("mueve el foco al contenido al navegar desde una acción de página", async () => {
-    mount();fireEvent.click(await screen.findByRole("link", { name: /Registrar universidad/ }));
-    await screen.findByRole("form");expect(document.activeElement.id).toBe("sa-content");
+    mount();fireEvent.click(await screen.findByRole("link", { name: /Nueva universidad/ }));
+    await screen.findByRole("form");await waitFor(() => expect(document.activeElement.id).toBe("superadmin-content"));
   });
 });
 
@@ -197,10 +197,10 @@ describe("Regresiones finales", () => {
   it("asocia y enfoca el error de uses_support_roles", async () => {
     const original = api.getMockImplementation();api.mockImplementation((path, options) => options.method === "PATCH" ? json({ uses_support_roles: ["Configuración no válida."] }, 400) : original(path, options));
     mount("/superadmin/universidades/1/editar");await fillUniversity();fireEvent.submit(screen.getByRole("form"));
-    await screen.findByText(/Configuración no válida/);const checkbox = screen.getByRole("checkbox");
+    await screen.findByText(/Configuración no válida/);const checkbox = screen.getByRole("switch");
     expect(checkbox.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(checkbox.getAttribute("aria-describedby")).textContent).toContain("Configuración no válida.");
-    expect(document.activeElement.textContent).toContain("Revisa los campos");
+    await waitFor(() => expect(document.activeElement.textContent).toContain("Revisa los campos"));
   });
   it("un 403 CSRF en edición con sesión válida conserva datos y ofrece un mensaje claro", async () => {
     sessionCheck.mockImplementation(() => json(authenticated));
@@ -214,7 +214,7 @@ describe("Regresiones finales", () => {
     mount("/superadmin/universidades/1/editar");await fillUniversity();fireEvent.change(screen.getByLabelText("Dominio institucional"), { target: { value: "nuevo.cl" } });
     fireEvent.submit(screen.getByRole("form"));confirm("Cambiar dominio y guardar");
     await screen.findByText("Otras cuentas ya usan correos de este dominio.");expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByLabelText("Dominio institucional").value).toBe("nuevo.cl");expect(document.activeElement.textContent).toContain("Revisa los campos");
+    expect(screen.getByLabelText("Dominio institucional").value).toBe("nuevo.cl");await waitFor(() => expect(document.activeElement.textContent).toContain("Revisa los campos"));
   });
   it.each([[false, "Reactivar"], [false, "Eliminar"], [true, "Reactivar"], [true, "Eliminar"]])("foco tras %s / %s vuelve a un destino seguro", async (administrators, label) => {
     api.mockImplementation((path, options) => {
@@ -226,17 +226,17 @@ describe("Regresiones finales", () => {
     mount(administrators ? "/superadmin/universidades/1" : undefined);
     const trigger = await screen.findByRole("button", { name: label });trigger.focus();fireEvent.click(trigger);
     confirm(`${label} ${administrators ? "cuenta" : "universidad"}`);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());expect(document.activeElement.id).toBe("sa-content");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());await waitFor(() => expect(document.activeElement.id).toBe("superadmin-content"));
   });
   it("E1-10/E1-11: login y logout institucional conservan contexto, cookies y rutas", async () => {
     sessionCheck.mockImplementation(() => json({ authenticated: false }));
     api.mockImplementation(path => path === "/api/accounts/login/" ? json(institutional) : new Response(null, { status: 204 }));
     mount("/login");fireEvent.change(await screen.findByLabelText("Correo institucional"), { target: { value: account.email } });
     fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave institucional de prueba" } });fireEvent.submit(screen.getByRole("button", { name: "Iniciar sesión" }).closest("form"));
-    await screen.findByRole("heading", { name: university.name });expect(router.state.location.pathname).toBe("/inicio");expect(document.querySelector(".sa-root")).toBeNull();
+    await screen.findByRole("navigation", { name: university.name });expect(router.state.location.pathname).toBe("/inicio");expect(screen.queryByRole("navigation", { name: "Administración" })).toBeNull();
     expect(api.mock.calls[0][0]).toBe("/api/accounts/login/");expect(api.mock.calls[0][1].credentials).toBe("include");
     fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));await screen.findByRole("heading", { name: "Iniciar sesión" });
     expect(router.state.location.pathname).toBe("/login");expect(api.mock.calls.at(-1)[0]).toBe("/api/accounts/logout/");
-    expect(document.querySelector(".sa-root")).toBeNull();expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Administración" })).toBeNull();expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();
   });
 });

@@ -15,7 +15,7 @@ installDialogMock();
 beforeEach(() => {
   university = { id: 1, name: "Universidad del Sur", domain: "sur.cl", is_active: true, uses_support_roles: true };
   admins = [{ id: 2, email: "activa@sur.cl", is_active: true }, { id: 3, email: "inactiva@sur.cl", is_active: false }];
-  session = { authenticated: true, user: { email: "superadmin@example.com", roles: ["superadmin"] } };
+  session = { authenticated: true, user: { email: "superadmin@berline.cl", roles: ["superadmin"] } };
   api = vi.fn((path, options) => {
     if (options.method === "GET" && path === U) return json(university);
     if (options.method === "GET" && path === A) return json(admins);
@@ -34,7 +34,7 @@ function mount(path = detailPath) {
 }
 const mutations = () => api.mock.calls.filter(([, o]) => o.method !== "GET");
 async function open(email, label) {
-  const row = (await screen.findByRole("rowheader", { name: email })).closest("tr");
+  const row = (await screen.findByRole("cell", { name: email })).closest("tr");
   const button = within(row).getByRole("button", { name: label });
   button.focus();fireEvent.click(button);
   return screen.getByRole("dialog");
@@ -51,8 +51,8 @@ function interceptMutation(handler) {
 
 describe("Detalle y administradores", () => {
   it("muestra datos, estados, configuración y enlaces existentes", async () => {
-    mount();await screen.findByRole("rowheader", { name: admins[0].email });
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(university.name);
+    mount();await screen.findByRole("cell", { name: admins[0].email });
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(university.name));
     expect(screen.getByText("sur.cl")).toBeTruthy();
     expect(screen.getByText("Habilitados")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Editar universidad" }).getAttribute("href")).toBe(`${detailPath}/editar`);
@@ -69,7 +69,7 @@ describe("Detalle y administradores", () => {
     expect(await screen.findByText("1 cuenta registrada")).toBeTruthy();expect(screen.getByText("Deshabilitados")).toBeTruthy();
   });
   it("universidad inactiva impide alta, edición y reactivación pero permite desactivar y eliminar", async () => {
-    university.is_active = false;mount();await screen.findByRole("rowheader", { name: admins[0].email });
+    university.is_active = false;mount();await screen.findByRole("cell", { name: admins[0].email });
     expect(screen.queryByRole("link", { name: /Registrar administrador|Editar universidad/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reactivar" })).toBeNull();
     expect(screen.getByRole("button", { name: "Eliminar" })).toBeTruthy();
@@ -81,14 +81,15 @@ describe("Detalle y administradores", () => {
   });
   it("mantiene el detalle visible mientras carga el listado", async () => {
     api.mockImplementation(path => path === U ? json(university) : new Promise(() => {}));mount();
-    expect(await screen.findByText("Cargando administradores…")).toBeTruthy();expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(university.name);
+    expect(await screen.findByText("Cargando administradores…")).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(university.name));
   });
   it("reintenta listado sin perder información institucional", async () => {
     api.mockImplementation(path => path === U ? json(university) : json({ detail: "Sin permiso temporal" }, 403));mount();
     expect(await screen.findByText("Sin permiso temporal")).toBeTruthy();
     api.mockImplementation(path => json(path === U ? university : admins));
-    fireEvent.click(screen.getByRole("button", { name: "Reintentar administradores" }));
-    expect(await screen.findByRole("rowheader", { name: admins[0].email })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByRole("cell", { name: admins[0].email })).toBeTruthy();
   });
   it.each([403, 404])("muestra error %s del detalle sin consultar cuentas", async status => {
     api.mockReturnValue(json({ detail: "Recurso no disponible" }, status));mount();
@@ -113,7 +114,7 @@ describe("Operaciones sobre cuentas", () => {
     fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));expect(screen.getByRole("dialog")).toBeTruthy();
     await act(async () => resolve(json({ ...account, is_active: active })));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(within(screen.getByRole("rowheader", { name: account.email }).closest("tr")).getByText(active ? "Activa" : "Desactivada")).toBeTruthy();
+    expect(within(screen.getByRole("cell", { name: account.email }).closest("tr")).getByText(active ? "Activa" : "Desactivada")).toBeTruthy();
   });
   it("explica desactivación de todos los roles y permite cancelar con Escape", async () => {
     mount();const dialog = await open(admins[0].email, "Desactivar");
@@ -123,11 +124,11 @@ describe("Operaciones sobre cuentas", () => {
   });
   it("elimina solo tras DELETE 204", async () => {
     let resolve;interceptMutation(() => new Promise(r => { resolve = r; }));mount();await open(admins[1].email, "Eliminar");confirm("Eliminar cuenta");
-    expect(screen.getByRole("rowheader", { name: admins[1].email })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: admins[1].email })).toBeTruthy();
     await waitFor(() => expect(mutations()).toHaveLength(1));
     expect(mutations()[0][0]).toBe(`${A}3/`);expect(mutations()[0][1].method).toBe("DELETE");
     await act(async () => resolve(new Response(null, { status: 204 })));
-    await waitFor(() => expect(screen.queryByRole("rowheader", { name: admins[1].email })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("cell", { name: admins[1].email })).toBeNull());
   });
   it.each([
     ["Reactivar", "Reactivar cuenta", "La universidad está desactivada."],
@@ -136,12 +137,12 @@ describe("Operaciones sobre cuentas", () => {
     ["Eliminar", "Eliminar cuenta", "La cuenta tiene datos asociados; no se puede eliminar."],
   ])("conserva datos ante conflicto 409: %s / %s / %s", async (label, accept, message) => {
     interceptMutation(() => json({ detail: message }, 409));mount();await open(admins[1].email, label);confirm(accept);
-    expect(await screen.findByText(message)).toBeTruthy();expect(screen.getByRole("rowheader", { name: admins[1].email })).toBeTruthy();
+    expect(await screen.findByText(message)).toBeTruthy();expect(screen.getByRole("cell", { name: admins[1].email })).toBeTruthy();
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: accept }).disabled).toBe(false);
   });
   it("presenta falta de permisos 403 sin cambiar estado", async () => {
     interceptMutation(() => json({}, 403));mount();await open(admins[0].email, "Desactivar");confirm("Desactivar cuenta");
-    await screen.findByRole("alert");expect(within(screen.getByRole("rowheader", { name: admins[0].email }).closest("tr")).getByText("Activa")).toBeTruthy();
+    await screen.findByRole("alert");expect(within(screen.getByRole("cell", { name: admins[0].email }).closest("tr")).getByText("Activa")).toBeTruthy();
   });
   it("permite reintentar una operación tras error de red", async () => {
     interceptMutation(() => { throw new TypeError("offline"); });mount();await open(admins[0].email, "Desactivar");confirm("Desactivar cuenta");
@@ -164,7 +165,7 @@ describe("Registro de administrador", () => {
     expect(JSON.parse(mutations()[0][1].body)).toEqual({ email: "nueva@sur.cl", password });
     expect(screen.getByLabelText("Contraseña inicial").readOnly).toBe(true);
     await act(async () => resolve(json({ id: 6, email: "nueva@sur.cl", is_active: true }, 201)));
-    expect(await screen.findByRole("heading", { name: "Administrador registrado" })).toBe(document.activeElement);
+    const heading = await screen.findByRole("heading", { name: "Administrador registrado" });await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(document.body.textContent).not.toContain(password);expect(screen.queryByLabelText("Contraseña inicial")).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Volver al detalle" }));await screen.findByRole("table");expect(router.state.location.pathname).toBe(detailPath);
   });
@@ -200,39 +201,30 @@ describe("Registro de administrador", () => {
 describe("Protección por rol", () => {
   it.each([[detailPath, "university_admin"], [registerPath, "university_admin"], [detailPath, "student"], [registerPath, null]])("deniega %s para %s", async (path, role) => {
     session = role ? { authenticated: true, user: { roles: [role], email: "persona@sur.cl", university: 1 } } : { authenticated: false };
-    mount(path);await screen.findByRole("heading", { name: "Bienvenido a Berliné" });expect(api).not.toHaveBeenCalled();
+    mount(path);await screen.findByRole("heading", { level: 1, name: "Administración de la plataforma" });expect(api).not.toHaveBeenCalled();
   });
 });
 
-describe("Más acciones en detalle Ocean", () => {
-  async function openMenu() {
-    const trigger = await screen.findByRole("button", { name: "Más acciones" });
-    trigger.focus();fireEvent.click(trigger);return trigger;
-  }
+describe("Operaciones sobre la universidad en su ficha", () => {
   async function choose(label) {
-    await openMenu();fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${label}`) }));
+    const trigger = await screen.findByRole("button", { name: label });
+    trigger.focus();fireEvent.click(trigger);
     return screen.getByRole("dialog");
   }
   it("ofrece solo desactivar para activas y restaura el foco al cancelar", async () => {
-    mount();const trigger = await openMenu();
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Desactivar universidad/ }));
-    expect(screen.queryByRole("menu")).toBeNull();
+    mount();const trigger = await screen.findByRole("button", { name: "Desactivar universidad" });
+    expect(screen.queryByRole("button", { name: "Reactivar universidad" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Eliminar universidad" })).toBeNull();
+    await choose("Desactivar universidad");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(trigger);expect(mutations()).toHaveLength(0);
   });
-  it("soporta flechas, Home, End, Escape y Tab en universidad inactiva", async () => {
+  it("ofrece reactivar y eliminar para una universidad desactivada", async () => {
     university.is_active = false;mount();
-    const trigger = await screen.findByRole("button", { name: "Más acciones" });
-    fireEvent.keyDown(trigger, { key: "ArrowUp" });
-    const items = screen.getAllByRole("menuitem");expect(items).toHaveLength(2);expect(document.activeElement).toBe(items[1]);
-    fireEvent.keyDown(items[1], { key: "ArrowDown" });expect(document.activeElement).toBe(items[0]);
-    fireEvent.keyDown(items[0], { key: "End" });expect(document.activeElement).toBe(items[1]);
-    fireEvent.keyDown(items[1], { key: "Home" });expect(document.activeElement).toBe(items[0]);
-    fireEvent.keyDown(items[0], { key: "Escape" });expect(screen.queryByRole("menu")).toBeNull();expect(document.activeElement).toBe(trigger);
-    fireEvent.click(trigger);fireEvent.keyDown(screen.getAllByRole("menuitem")[0], { key: "Tab" });
-    expect(screen.queryByRole("menu")).toBeNull();expect(document.activeElement).toBe(trigger);
+    expect(await screen.findByRole("button", { name: "Reactivar universidad" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Eliminar universidad" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Desactivar universidad" })).toBeNull();
   });
   it.each([[true, "Desactivar universidad", "deactivate"], [false, "Reactivar universidad", "activate"]])("actualiza detalle desde la respuesta real (%s)", async (active, label, action) => {
     university.is_active = active;interceptMutation((path, options) => {
@@ -241,7 +233,7 @@ describe("Más acciones en detalle Ocean", () => {
     mount();await choose(label);confirm(label);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(router.state.location.pathname).toBe(detailPath);expect(mutations()).toHaveLength(1);
-    await openMenu();expect(screen.getByRole("menuitem", { name: new RegExp(`^${active ? "Reactivar" : "Desactivar"} universidad`) })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: `${active ? "Reactivar" : "Desactivar"} universidad` })).toBeTruthy();
   });
   it("espera DELETE, bloquea duplicados/Escape y vuelve al directorio solo tras éxito", async () => {
     university.is_active = false;let finish;
@@ -259,9 +251,9 @@ describe("Más acciones en detalle Ocean", () => {
     mount();await choose("Eliminar universidad");confirm("Eliminar universidad");
     await screen.findByText("No se puede eliminar: tiene información asociada.");
     expect(router.state.location.pathname).toBe(detailPath);expect(screen.getByRole("dialog").open).toBe(true);
-    expect(document.activeElement.contains(screen.getByRole("alert"))).toBe(true);
+    await waitFor(() => expect(document.activeElement.contains(screen.getByRole("alert"))).toBe(true));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Más acciones" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Eliminar universidad" }));
   });
   it("no redirige desde una operación cuyo detalle se desmontó", async () => {
     university.is_active = false;let finish;interceptMutation(() => new Promise(resolve => { finish = resolve; }));

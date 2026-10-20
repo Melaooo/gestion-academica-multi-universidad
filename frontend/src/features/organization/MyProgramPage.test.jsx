@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -42,7 +42,9 @@ describe("MyProgramPage (E1-21)", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Ingeniería Civil" })).toBeTruthy();
-    expect(screen.getByText("Facultad: Facultad de Ingeniería")).toBeTruthy();
+    // El resumen campo/valor muestra la facultad de la carrera.
+    const facultyRow = screen.getByText("Facultad de Ingeniería").closest("tr");
+    expect(within(facultyRow).getByText("Facultad")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith("/api/organization/my-program/");
   });
 

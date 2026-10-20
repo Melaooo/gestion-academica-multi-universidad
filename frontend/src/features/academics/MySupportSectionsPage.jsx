@@ -1,69 +1,79 @@
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "../../api/client";
-import OrgTopbar from "../organization/OrgTopbar";
-import "../organization/organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import { Card, EmptyState, ErrorBlock, LoadingRows, StatusChip } from "../../components/ui";
 import { ROLE_NAMES } from "../platform/session";
 
 import "./academics.css";
 
 // Secciones de apoyo (E2-18): las secciones donde un profesor asignó al Ayudante o Corrector,
-// con su rol en cada una. Es el acceso de ese usuario a la sección dentro de su rol.
+// con su rol en cada una. Es el acceso de ese usuario a la sección dentro de su rol. Las mismas
+// tarjetas de curso que «Mis secciones» (Figma J2-01), con un chip por cada rol.
 export default function MySupportSectionsPage() {
   const [sections, setSections] = useState(null);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+
+  usePageTitle("Secciones de apoyo", [{ label: "Inicio", to: "/inicio" }, { label: "Secciones de apoyo" }]);
 
   useEffect(() => {
     apiFetch("/api/academics/my-support-sections/")
-      .then(setSections)
+      .then((data) => {
+        setSections(data);
+        setError(null);
+      })
       .catch(() => setError("No se pudieron cargar tus secciones de apoyo."));
-  }, []);
+  }, [attempt]);
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Secciones de apoyo" }]}
-        title="Secciones de apoyo"
-      />
-      <div className="org-content">
-        {error && <p className="org-error">{error}</p>}
-        {sections === null && !error && <p className="org-empty">Cargando…</p>}
-        {sections?.length === 0 && <p className="org-empty">Todavía no te asignan a ninguna sección.</p>}
-        {sections?.length > 0 && (
-          <table className="org-table">
-            <thead>
-              <tr>
-                <th>Curso</th>
-                <th>Sección</th>
-                <th>Período</th>
-                <th>Carrera</th>
-                <th>Profesor</th>
-                <th>Rol</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sections.map((section) => (
-                <tr key={section.id} className={section.is_active ? undefined : "academics-row-inactive"}>
-                  <td>
-                    {section.course.code} · {section.course.name}
-                  </td>
-                  <td>{section.number}</td>
-                  <td>{section.period.code}</td>
-                  <td>{section.program.name}</td>
-                  <td>{section.professor ? section.professor.full_name : "—"}</td>
-                  <td>{section.roles.map((role) => ROLE_NAMES[role]).join(", ")}</td>
-                  <td>
-                    <span className={`org-badge ${section.is_active ? "org-badge-active" : "org-badge-inactive"}`}>
-                      {section.is_active ? "Activa" : "Desactivada"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </section>
+    <div className="sga-page">
+      {error && (
+        <ErrorBlock
+          message={error}
+          onRetry={() => {
+            setError(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+      {sections === null && !error && (
+        <Card>
+          <LoadingRows rows={3} columns={3} />
+        </Card>
+      )}
+      {sections?.length === 0 && <EmptyState>Todavía no te asignan a ninguna sección.</EmptyState>}
+      {sections?.length > 0 && (
+        <div className="sga-academics-grid">
+          {sections.map((section) => (
+            <Card
+              key={section.id}
+              as="article"
+              className={`sga-academics-course${section.is_active ? "" : " sga-academics-course--inactive"}`}
+            >
+              <div className="sga-academics-person__chips">
+                <StatusChip tone={section.is_active ? "success" : "neutral"}>
+                  {section.is_active ? "Activa" : "Desactivada"}
+                </StatusChip>
+                {section.roles.map((role) => (
+                  <StatusChip key={role} tone="info">
+                    {ROLE_NAMES[role]}
+                  </StatusChip>
+                ))}
+              </div>
+              <h2 className="sga-academics-course__title">
+                {section.course.code} · {section.course.name}
+              </h2>
+              <p className="sga-academics-course__meta">
+                Sección {section.number} · {section.period.code} · {section.program.name}
+              </p>
+              <p className="sga-academics-course__meta">
+                Profesor: {section.professor ? section.professor.full_name : <span className="sga-dash">—</span>}
+              </p>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

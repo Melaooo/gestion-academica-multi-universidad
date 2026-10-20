@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
+import AppShell from "../../components/AppShell";
 import NewProgramAdminPage from "./NewProgramAdminPage";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
@@ -17,7 +18,12 @@ function renderPage() {
   const router = createMemoryRouter(
     [
       {
-        element: <Outlet context={{ session }} />,
+        // Dentro del marco, que dibuja el título y el breadcrumb que declara la pantalla.
+        element: (
+          <AppShell session={session}>
+            <Outlet context={{ session }} />
+          </AppShell>
+        ),
         children: [
           { path: "/facultades/:id/carreras/:programId", element: <p>Detalle de la carrera</p> },
           { path: "/facultades/:id/carreras/:programId/administradores/nuevo", element: <NewProgramAdminPage /> },
@@ -56,9 +62,13 @@ describe("NewProgramAdminPage (E1-21)", () => {
 
     renderPage();
 
-    expect(await screen.findByRole("link", { name: "Facultad de Ingeniería" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Facultad de Ingeniería" }).getAttribute("href")).toBe("/facultades/7");
-    expect(screen.getByRole("link", { name: "Ingeniería Civil" }).getAttribute("href")).toBe("/facultades/7/carreras/3");
+    const breadcrumb = await screen.findByRole("navigation", { name: "Ubicación" });
+    expect(await within(breadcrumb).findByRole("link", { name: "Facultad de Ingeniería" })).toBeTruthy();
+    expect(within(breadcrumb).getByRole("link", { name: "Facultad de Ingeniería" }).getAttribute("href")).toBe("/facultades/7");
+    expect(within(breadcrumb).getByRole("link", { name: "Ingeniería Civil" }).getAttribute("href")).toBe(
+      "/facultades/7/carreras/3",
+    );
+    expect(document.title).toBe("Nuevo administrador de carrera · Berliné");
   });
 
   it("registra al administrador en la carrera seleccionada y vuelve a ella", async () => {
@@ -87,6 +97,19 @@ describe("NewProgramAdminPage (E1-21)", () => {
     expect(await screen.findByText("El correo debe ser del dominio prueba.cl.")).toBeTruthy();
     expect(screen.getByText("Esta contraseña es demasiado corta.")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/facultades/7/carreras/3/administradores/nuevo");
+    // El foco va al primer campo con error.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Correo")));
+  });
+
+  it("no deja que el navegador rellene el correo de la cuenta nueva", async () => {
+    apiFetch.mockResolvedValueOnce(PROGRAM);
+
+    renderPage();
+
+    const email = await screen.findByLabelText("Correo");
+    expect(email.getAttribute("autocomplete")).toBe("off");
+    expect(email.getAttribute("autocapitalize")).toBe("none");
+    expect(email.getAttribute("spellcheck")).toBe("false");
   });
 
   it("muestra el detalle cuando la carrera está desactivada", async () => {
@@ -105,6 +128,6 @@ describe("NewProgramAdminPage (E1-21)", () => {
     renderPage();
 
     expect(await screen.findByText("La carrera no existe.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Registrar" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Registrar administrador" }).disabled).toBe(true);
   });
 });

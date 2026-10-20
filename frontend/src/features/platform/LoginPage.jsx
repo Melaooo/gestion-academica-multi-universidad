@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Navigate, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
+import AuthLayout from "../../components/AuthLayout";
+import { Button, Field, FormError, PasswordField } from "../../components/ui";
 import { isInstitutional, isSuperadmin } from "./session";
 
 // Inicio de sesión institucional, con el correo de la universidad (E1-10).
@@ -36,22 +38,16 @@ export default function LoginPage() {
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <h2>Iniciar sesión</h2>
-      <p>
-        <label>
-          Correo institucional <input name="email" type="email" autoComplete="username" required />
-        </label>
-      </p>
-      <p>
-        <label>
-          Contraseña <input name="password" type="password" autoComplete="current-password" required />
-        </label>
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <button type="submit" disabled={sending}>
-        Iniciar sesión
-      </button>
-    </form>
+    <AuthLayout title="Iniciar sesión" subtitle="Con tu correo institucional">
+      <title>Iniciar sesión · Berliné</title>
+      <form onSubmit={handleSubmit} aria-busy={sending || undefined}>
+        <Field label="Correo institucional" name="email" type="email" autoComplete="username" spellCheck={false} autoCapitalize="none" required readOnly={sending} />
+        <PasswordField label="Contraseña" name="password" autoComplete="current-password" required readOnly={sending} />
+        <FormError>{error}</FormError>
+        <Button type="submit" size="lg" pending={sending}>
+          Iniciar sesión
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }

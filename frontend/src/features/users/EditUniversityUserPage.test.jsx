@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import EditUniversityUserPage from "./EditUniversityUserPage";
@@ -46,9 +46,18 @@ function renderPage(session = sessionOf()) {
   return { router, ...render(<RouterProvider router={router} />) };
 }
 
+// jsdom no implementa showModal: sin el atributo open, el diálogo queda oculto.
+const originalShowModal = HTMLDialogElement.prototype.showModal;
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute("open", "");
+  };
+});
+
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  HTMLDialogElement.prototype.showModal = originalShowModal;
 });
 
 describe("EditUniversityUserPage (E1-27)", () => {
@@ -110,6 +119,74 @@ describe("EditUniversityUserPage (E1-27)", () => {
     renderPage();
 
     expect(await screen.findByText("El usuario no existe.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+  });
+
+  it("permite reintentar si no se pudo cargar el usuario", async () => {
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500, data: null })).mockResolvedValueOnce(ANA);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+
+    expect((await screen.findByLabelText("Nombre completo")).value).toBe("Ana Rojas");
+    expect(screen.queryByText("No se pudo cargar el usuario.")).toBeNull();
+  });
+
+  it("muestra el mensaje de la API si la universidad está desactivada", async () => {
+    const error = Object.assign(new Error("409"), { status: 409, data: { detail: "La universidad está desactivada." } });
+    apiFetch.mockResolvedValueOnce(ANA).mockRejectedValueOnce(error);
+
+    renderPage();
+    await screen.findByLabelText("Nombre completo");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText("La universidad está desactivada.")).toBeTruthy();
+  });
+
+  it("desactiva al usuario después de confirmar", async () => {
+    apiFetch.mockResolvedValueOnce(ANA).mockResolvedValueOnce({ ...ANA, is_active: false });
+
+    renderPage();
+    await screen.findByLabelText("Nombre completo");
+    expect(screen.getByText("Activo")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Desactivar usuario" }));
+    const dialog = screen.getByRole("dialog", { name: "¿Desactivar a Ana Rojas?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Desactivar usuario" }));
+
+    expect(await screen.findByText("Desactivado")).toBeTruthy();
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/users/5/deactivate/", { method: "POST" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Reactivar usuario" })).toBeTruthy();
+  });
+
+  it("no desactiva si no se confirma", async () => {
+    apiFetch.mockResolvedValueOnce(ANA);
+
+    renderPage();
+    await screen.findByLabelText("Nombre completo");
+    fireEvent.click(screen.getByRole("button", { name: "Desactivar usuario" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reactiva al usuario y muestra el mensaje de la API si no se puede", async () => {
+    const error = Object.assign(new Error("409"), { status: 409, data: { detail: "La universidad está desactivada." } });
+    apiFetch
+      .mockResolvedValueOnce({ ...ANA, is_active: false })
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce(ANA);
+
+    renderPage();
+    await screen.findByLabelText("Nombre completo");
+    fireEvent.click(screen.getByRole("button", { name: "Reactivar usuario" }));
+    expect(await screen.findByText("La universidad está desactivada.")).toBeTruthy();
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/users/5/activate/", { method: "POST" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reactivar usuario" }));
+    expect(await screen.findByText("Activo")).toBeTruthy();
+    expect(screen.queryByText("La universidad está desactivada.")).toBeNull();
   });
 
   it("no ofrece ayudantes ni correctores si la universidad no los usa, salvo los que el usuario ya tiene", async () => {

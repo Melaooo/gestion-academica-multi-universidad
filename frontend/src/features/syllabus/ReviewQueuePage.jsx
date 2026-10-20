@@ -1,8 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
-import OrgTopbar from "../organization/OrgTopbar";
-import "../organization/organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import {
+  Button,
+  Card,
+  DataTable,
+  ErrorBlock,
+  Icon,
+  LoadingRows,
+  Metric,
+  MetricStrip,
+  Notice,
+  StatusChip,
+} from "../../components/ui";
 import {
   approveStructure,
   approveSyllabus,
@@ -14,8 +25,9 @@ import {
   rejectSyllabus,
   syllabusFileUrl,
 } from "./api";
+import ExternalLink from "./ExternalLink";
 import ReviewActions, { useReview } from "./ReviewActions";
-import { StatusBadge, formatDate } from "./statuses";
+import { ProposalStatus, formatDate } from "./statuses";
 import "./syllabus.css";
 
 const KIND_LABEL = { syllabus: "Syllabus", structure: "Cronograma" };
@@ -77,7 +89,16 @@ export default function ReviewQueuePage() {
   const [error, setError] = useState(null);
   const [selectedKey, setSelectedKey] = useState(null);
   // Detalle de la propuesta elegida: la lista no trae el contenido, el PDF ni los motivos.
+  // null mientras carga; false si no se pudo cargar.
   const [detail, setDetail] = useState(null);
+  // Títulos de las tarjetas, para mover el foco: al elegir una propuesta va a su revisión y, cuando
+  // la revisión desaparece (resuelta o en conflicto), vuelve a la lista. `focusTarget` dice adónde
+  // ir después del próximo cambio de selección.
+  const queueTitle = useRef(null);
+  const reviewTitle = useRef(null);
+  const focusTarget = useRef(null);
+
+  usePageTitle("Syllabus por aprobar", [{ label: "Inicio", to: "/inicio" }, { label: "Syllabus por aprobar" }]);
 
   const load = useCallback(async () => {
     const [syllabi, structures] = await Promise.allSettled([getReviewableSyllabi(), getReviewableStructures()]);
@@ -104,10 +125,12 @@ export default function ReviewQueuePage() {
 
   const review = useReview({
     onResolved: () => {
+      focusTarget.current = queueTitle;
       setSelectedKey(null);
       load();
     },
     onConflict: () => {
+      focusTarget.current = queueTitle;
       setSelectedKey(null);
       load();
     },
@@ -123,174 +146,213 @@ export default function ReviewQueuePage() {
     setDetail(null);
     if (!selected) return;
     const request = selected.kind === "syllabus" ? getSyllabusForReview : getStructureForReview;
-    request(selected.id).then(setDetail, () => {});
+    request(selected.id).then(setDetail, () => setDetail(false));
   }, [selected?.kind, selected?.id]);
 
+  // Mueve el foco una vez montada (o cambiada) la tarjeta de revisión, o al volver a la lista.
+  useEffect(() => {
+    const target = focusTarget.current;
+    focusTarget.current = null;
+    target?.current?.focus();
+  }, [selectedKey]);
+
   function select(item) {
+    if (item.key === selectedKey) {
+      reviewTitle.current?.focus();
+      return;
+    }
     review.reset();
     review.setMessage(null);
+    focusTarget.current = reviewTitle;
     setSelectedKey(item.key);
   }
 
+  // Sin ninguna lista cargada no hay nada que contar ni revisar.
+  const failed = items === null && error;
+
+  const columns = [
+    {
+      key: "course",
+      label: "Curso",
+      render: (item) => (
+        <>
+          <span className="sga-table__cell-main">
+            {item.course.code} · {item.course.name}
+          </span>
+          <span className="sga-table__sub">{item.where}</span>
+        </>
+      ),
+    },
+    { key: "kind", label: "Tipo", render: (item) => KIND_LABEL[item.kind] },
+    { key: "submitted_by", label: "Profesor" },
+    { key: "submitted_at", label: "Enviado", render: (item) => <span className="sga-num">{formatDate(item.submitted_at)}</span> },
+    { key: "status", label: "Estado", render: (item) => <ProposalStatus status={item.status} /> },
+    {
+      key: "actions",
+      label: "",
+      render: (item) => (
+        <div className="sga-table__actions">
+          <Button
+            variant="ghost"
+            aria-label={`Revisar ${KIND_LABEL[item.kind].toLowerCase()} de ${item.course.code}`}
+            aria-pressed={item.key === selectedKey}
+            onClick={(event) => {
+              event.stopPropagation();
+              select(item);
+            }}
+          >
+            Revisar
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[{ label: "Inicio", to: "/inicio" }, { label: "Cursos", to: "/cursos" }, { label: "Syllabus" }]}
-        title="Syllabus por aprobar"
-      />
-      <div className="org-content">
-        {error && <p className="org-error">{error}</p>}
-        {review.message && <p className="syl-notice">{review.message}</p>}
-        {items === null && !error && <p className="org-empty">Cargando…</p>}
-        {items && (
-          <>
-            <div className="org-stats syl-stats">
-              <Counter label="Pendientes" what="por revisar" count={counts.in_review} tone="syl-stat-pending" />
-              <Counter label="Aprobados" what="vigentes" count={counts.approved} />
-              <Counter label="Rechazados" what="por corregir" count={counts.rejected} tone="syl-stat-rejected" />
-            </div>
-            {items.length === 0 ? (
-              <p className="org-empty">No hay propuestas pendientes de revisión.</p>
+    <div className="sga-page">
+      {failed ? (
+        <ErrorBlock message={error} onRetry={load} />
+      ) : (
+        <>
+          {error && <Notice tone="warning">{error}</Notice>}
+          {review.message && <Notice tone="success">{review.message}</Notice>}
+          <MetricStrip>
+            <Counter label="Pendientes" what="por revisar" count={counts?.in_review} tone="warning" />
+            <Counter label="Aprobados" what="vigentes" count={counts?.approved} />
+            <Counter label="Rechazados" what="por corregir" count={counts?.rejected} tone="danger" />
+          </MetricStrip>
+          <FocusCard title="Propuestas pendientes" titleRef={queueTitle} flush>
+            {items === null ? (
+              <LoadingRows rows={3} columns={5} />
             ) : (
-              <div className="syl-scroll">
-                <table className="org-table syl-queue">
-                  <thead>
-                    <tr>
-                      <th>Curso</th>
-                      <th>Tipo</th>
-                      <th>Profesor</th>
-                      <th>Enviado</th>
-                      <th>Estado</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((item) => (
-                      <tr key={item.key} className={item.key === selectedKey ? "is-selected" : undefined}>
-                        <td>
-                          <strong>{item.course.code}</strong> · {item.course.name}
-                          <span className="syl-cell-sub">{item.where}</span>
-                        </td>
-                        <td>{KIND_LABEL[item.kind]}</td>
-                        <td>{item.submitted_by}</td>
-                        <td>{formatDate(item.submitted_at)}</td>
-                        <td>
-                          <StatusBadge status={item.status} />
-                        </td>
-                        <td>
-                          <button
-                            className="org-btn-small"
-                            type="button"
-                            aria-label={`Revisar ${KIND_LABEL[item.kind].toLowerCase()} de ${item.course.code}`}
-                            onClick={() => select(item)}
-                          >
-                            Revisar
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Propuestas pendientes de revisión"
+                columns={columns}
+                rows={items}
+                rowKey="key"
+                empty="No hay propuestas pendientes de revisión."
+                onRowClick={select}
+                selectedKey={selectedKey}
+              />
             )}
-            {selected && <ReviewCard item={selected} detail={detail} review={review} />}
-          </>
-        )}
-      </div>
-    </section>
+          </FocusCard>
+          {selected && <ReviewCard item={selected} detail={detail} review={review} titleRef={reviewTitle} />}
+        </>
+      )}
+    </div>
   );
 }
 
 // Contador de un estado (Figma: Pendientes, Aprobados, Rechazados), con cuántos son de cada tipo:
 // un curso tiene un syllabus y cada sección su cronograma, así que el total puede pasar del
-// número de cursos.
+// número de cursos. `tone` colorea el valor solo cuando no es cero.
 function Counter({ label, what, count, tone }) {
+  if (!count) return <Metric label={label} loading />;
   const syllabi = count.syllabus === null ? "— syllabus" : `${count.syllabus} syllabus`;
   const structures = count.structure === null ? "— cronogramas" : plural(count.structure, "cronograma", "cronogramas");
+  const total = (count.syllabus ?? 0) + (count.structure ?? 0);
+  return <Metric label={label} value={total} tone={total > 0 ? tone : undefined} caption={`${what}: ${syllabi} · ${structures}`} />;
+}
+
+// Tarjeta con la misma cabecera que Card, pero con el título enfocable (tabIndex -1): la página
+// mueve el foco ahí al elegir una propuesta o al resolverla.
+function FocusCard({ title, meta, titleRef, flush, children }) {
   return (
-    <div className="org-stat">
-      <p className="org-stat-label">{label}</p>
-      <p className={`org-stat-value${tone ? ` ${tone}` : ""}`}>{(count.syllabus ?? 0) + (count.structure ?? 0)}</p>
-      <p className="org-stat-caption">
-        {what}: {syllabi} · {structures}
-      </p>
-    </div>
+    <Card flush={flush}>
+      <header className="sga-card__header">
+        <div>
+          <h2 className="sga-card__title" ref={titleRef} tabIndex={-1}>
+            {title}
+          </h2>
+          {meta && <p className="sga-card__meta">{meta}</p>}
+        </div>
+      </header>
+      {children}
+    </Card>
   );
 }
 
 // Tarjeta de revisión de la propuesta elegida (Figma: debajo de la tabla).
-function ReviewCard({ item, detail, review }) {
+function ReviewCard({ item, detail, review, titleRef }) {
   const isSyllabus = item.kind === "syllabus";
   const checks = checksFor(item, detail);
 
   return (
-    <div className="syl-review-card">
-      <h3 className="org-section-title">
-        {item.course.code} · {item.course.name}
-      </h3>
-      <p className="syl-cell-sub">
-        {KIND_LABEL[item.kind]} · {item.where} · enviado el {formatDate(item.submitted_at)} por {item.submitted_by}
-      </p>
-      {review.errors.detail && <p className="org-error">{review.errors.detail}</p>}
-      {detail?.rejection_reason && (
-        <div className="syl-rejection">
-          <strong>Motivo del rechazo anterior</strong>
-          {detail.rejection_reason}
-        </div>
-      )}
-      {/* E3-12: un cambio sobre el syllabus vigente trae su motivo, para revisarlo junto al PDF. */}
-      {detail?.change_reason && (
-        <div className="syl-notice">
-          <strong>Motivo del cambio:</strong> {detail.change_reason}
-        </div>
-      )}
-      {checks.length > 0 && (
-        <>
-          <p className="syl-field-label">Revisión automática</p>
-          <ul className="syl-checks">
-            {checks.map((check) => (
-              <li key={check.label} className={check.ok ? "is-ok" : "is-fail"}>
-                {check.label} {check.ok ? "✓" : "✗"}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p>
-        {isSyllabus ? (
-          detail?.file && (
-            <a className="org-link" href={syllabusFileUrl(detail.file)} target="_blank" rel="noreferrer">
-              Abrir PDF: {detail.file.name}
-            </a>
-          )
-        ) : (
-          <Link className="org-link" to={`/coordinacion/cronogramas/${item.id}`}>
-            Ver cronograma completo
-            {detail &&
-              ` (${plural(detail.units.length, "unidad", "unidades")}, ${plural(detail.schedule.length, "actividad", "actividades")})`}
-          </Link>
+    <FocusCard
+      title={`${item.course.code} · ${item.course.name}`}
+      meta={`${KIND_LABEL[item.kind]} · ${item.where} · enviado el ${formatDate(item.submitted_at)} por ${item.submitted_by}`}
+      titleRef={titleRef}
+    >
+      <div className="sga-syllabus-stack">
+        {review.errors.detail && <Notice tone="danger">{review.errors.detail}</Notice>}
+        {detail?.rejection_reason && (
+          <Notice tone="warning" title="Motivo del rechazo anterior">
+            {detail.rejection_reason}
+          </Notice>
         )}
-      </p>
-      <ReviewActions
-        review={review}
-        approveText={
-          isSyllabus
-            ? "¿Aprobar el syllabus? Pasará a ser la versión vigente del curso y la verán sus alumnos."
-            : "¿Aprobar el cronograma? Pasará a ser la versión vigente y lo verán los alumnos de la sección."
-        }
-        onApprove={() =>
-          review.run(
-            () => (isSyllabus ? approveSyllabus(item.id) : approveStructure(item.id)),
-            `${KIND_LABEL[item.kind]} de ${item.course.code} aprobado.`,
-          )
-        }
-        onReject={() =>
-          review.reject(
-            (reason) => (isSyllabus ? rejectSyllabus(item.id, reason) : rejectStructure(item.id, reason)),
-            `${KIND_LABEL[item.kind]} de ${item.course.code} rechazado. El profesor verá el motivo.`,
-          )
-        }
-      />
-    </div>
+        {/* E3-12: un cambio sobre el syllabus vigente trae su motivo, para revisarlo junto al PDF. */}
+        {detail?.change_reason && (
+          <Notice tone="info" title="Motivo del cambio">
+            {detail.change_reason}
+          </Notice>
+        )}
+        {detail === null ? (
+          <LoadingRows rows={1} columns={3} />
+        ) : detail === false ? (
+          <Notice tone="warning">No se pudo cargar el detalle de la propuesta.</Notice>
+        ) : (
+          <>
+            <div className="sga-syllabus-stack">
+              <p className="sga-syllabus-label">Revisión automática</p>
+              <ul className="sga-syllabus-checks">
+                {checks.map((check) => (
+                  <li key={check.label}>
+                    <StatusChip tone={check.ok ? "success" : "danger"}>
+                      <Icon name={check.ok ? "check" : "close"} size={12} />
+                      {check.label}
+                      <span className="sga-sr-only">{check.ok ? " (cumple)" : " (no cumple)"}</span>
+                    </StatusChip>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <p>
+              {isSyllabus ? (
+                detail.file && (
+                  <ExternalLink href={syllabusFileUrl(detail.file)}>Abrir PDF: {detail.file.name}</ExternalLink>
+                )
+              ) : (
+                <Link className="sga-link" to={`/coordinacion/cronogramas/${item.id}`}>
+                  Ver cronograma completo (
+                  {plural(detail.units.length, "unidad", "unidades")}, {plural(detail.schedule.length, "actividad", "actividades")})
+                </Link>
+              )}
+            </p>
+          </>
+        )}
+        <ReviewActions
+          review={review}
+          approveLabel={isSyllabus ? "Aprobar syllabus" : "Aprobar cronograma"}
+          approveTitle={`¿Aprobar el ${KIND_LABEL[item.kind].toLowerCase()} de ${item.course.code}?`}
+          approveText={
+            isSyllabus
+              ? "Pasará a ser la versión vigente del curso y la verán sus alumnos."
+              : "Pasará a ser la versión vigente y lo verán los alumnos de la sección."
+          }
+          onApprove={() =>
+            review.run(
+              () => (isSyllabus ? approveSyllabus(item.id) : approveStructure(item.id)),
+              `${KIND_LABEL[item.kind]} de ${item.course.code} aprobado.`,
+            )
+          }
+          onReject={() =>
+            review.reject(
+              (reason) => (isSyllabus ? rejectSyllabus(item.id, reason) : rejectStructure(item.id, reason)),
+              `${KIND_LABEL[item.kind]} de ${item.course.code} rechazado. El profesor verá el motivo.`,
+            )
+          }
+        />
+      </div>
+    </FocusCard>
   );
 }

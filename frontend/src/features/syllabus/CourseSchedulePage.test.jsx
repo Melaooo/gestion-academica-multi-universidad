@@ -54,6 +54,11 @@ describe("CourseSchedulePage: propuesta abierta del profesor (E3-04, E3-05, E3-0
     expect(date.max).toBe("2026-12-11");
     expect(screen.getByLabelText("Unidad de la actividad 1").selectedOptions[0].textContent).toBe("1. Requisitos");
     expect(screen.getByText("Borrador")).toBeTruthy();
+    // Datos del curso arriba, solo para leer, y el paso al syllabus del curso.
+    expect(screen.getByLabelText("Sigla").value).toBe("ICC4204");
+    expect(screen.getByLabelText("Sigla").readOnly).toBe(true);
+    expect(screen.getByLabelText("Período").value).toBe("2026-20");
+    expect(screen.getByRole("link", { name: "Ver syllabus del curso" }).getAttribute("href")).toBe("/mis-cursos/7/syllabus");
   });
 
   it("guarda todas las unidades y todo el cronograma", async () => {
@@ -62,9 +67,9 @@ describe("CourseSchedulePage: propuesta abierta del profesor (E3-04, E3-05, E3-0
     );
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "+ Agregar unidad" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar unidad" }));
     fireEvent.change(screen.getByLabelText("Título de la unidad 2"), { target: { value: "Diseño" } });
-    fireEvent.click(screen.getByRole("button", { name: "+ Agregar actividad" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agregar actividad" }));
     fireEvent.change(screen.getByLabelText("Fecha de la actividad 2"), { target: { value: "2026-09-02" } });
     fireEvent.change(screen.getByLabelText("Actividad 2"), { target: { value: "Arquitectura" } });
     const unitSelect = screen.getByLabelText("Unidad de la actividad 2");
@@ -98,7 +103,71 @@ describe("CourseSchedulePage: propuesta abierta del profesor (E3-04, E3-05, E3-0
     fireEvent.click(await screen.findByRole("button", { name: "Guardar borrador" }));
 
     const message = await screen.findByText(/La fecha debe estar dentro del período/);
-    expect(message.closest("td").contains(screen.getByLabelText("Fecha de la actividad 1"))).toBe(true);
+    const date = screen.getByLabelText("Fecha de la actividad 1");
+    expect(message.closest("td").contains(date)).toBe(true);
+    // El mensaje queda enlazado a su campo.
+    expect(date.getAttribute("aria-invalid")).toBe("true");
+    expect(date.getAttribute("aria-describedby")).toBe(message.id);
+    expect(screen.getByLabelText("Actividad 1").getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("no pierde el foco al agregar, mover o quitar filas", async () => {
+    apiFetch.mockResolvedValueOnce(
+      structure({
+        units: [
+          { order: 1, title: "Requisitos", description: "" },
+          { order: 2, title: "Diseño", description: "" },
+        ],
+      }),
+    );
+
+    renderPage();
+    await screen.findByLabelText("Título de la unidad 1");
+    expect(screen.getAllByRole("columnheader")[0].textContent).toBe("N.º");
+
+    // Agregar una unidad enfoca su título.
+    fireEvent.click(screen.getByRole("button", { name: "Agregar unidad" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Título de la unidad 3"));
+
+    // Subir la unidad 2 hasta arriba: el botón «Subir» queda deshabilitado y el foco pasa a «Bajar».
+    fireEvent.click(screen.getByRole("button", { name: "Subir la unidad 2" }));
+    expect(screen.getByLabelText("Título de la unidad 1").value).toBe("Diseño");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Bajar la unidad 1" }));
+
+    // Quitar la unidad 1 enfoca el «Quitar» de la que queda en su lugar.
+    fireEvent.click(screen.getByRole("button", { name: "Quitar la unidad 1" }));
+    expect(screen.getByLabelText("Título de la unidad 1").value).toBe("Requisitos");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Quitar la unidad 1" }));
+
+    // Quitar la única actividad enfoca el título de la tabla.
+    fireEvent.click(screen.getByRole("button", { name: "Quitar la actividad 1" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Actividades" }));
+  });
+
+  it("pide confirmación antes de salir con cambios sin guardar", async () => {
+    apiFetch.mockResolvedValueOnce(structure());
+
+    renderE3(
+      [...ROUTES, { path: "/mis-cursos/:sectionId/syllabus", element: <p>Pantalla del syllabus</p> }],
+      "/mis-cursos/7/cronograma",
+      { sections: [SECTION] },
+    );
+    fireEvent.change(await screen.findByLabelText("Título de la unidad 1"), { target: { value: "Requisitos y alcance" } });
+
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("link", { name: "Ver syllabus del curso" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("¿Salir sin guardar?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Seguir editando" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByLabelText("Título de la unidad 1").value).toBe("Requisitos y alcance");
+
+    fireEvent.click(screen.getByRole("link", { name: "Ver syllabus del curso" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Salir sin guardar" }));
+    expect(await screen.findByText("Pantalla del syllabus")).toBeTruthy();
   });
 
   it("guarda y envía a aprobación, y deja de mostrar el editor", async () => {
@@ -126,9 +195,9 @@ describe("CourseSchedulePage: propuesta abierta del profesor (E3-04, E3-05, E3-0
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Enviar a aprobación" }));
 
-    expect(screen.getByRole("alertdialog").textContent).toMatch(/¿Enviar la propuesta a aprobación\?/);
+    expect(screen.getByRole("dialog").textContent).toMatch(/¿Enviar la propuesta a aprobación\?/);
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Enviar a aprobación" })).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledTimes(1);
   });
@@ -276,5 +345,18 @@ describe("CourseSchedulePage: alumno (E3-13)", () => {
     renderPage(student);
 
     expect(await screen.findByText("La sección todavía no tiene una estructura aprobada.")).toBeTruthy();
+  });
+
+  it("si falla la carga, deja reintentarla", async () => {
+    apiFetch
+      .mockRejectedValueOnce(apiError(500, { detail: "Error del servidor." }))
+      .mockResolvedValueOnce(structure({ status: "approved", reviewed_at: "2026-09-01T12:00:00-03:00" }));
+
+    renderPage(student);
+    expect(await screen.findByText("Error del servidor.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    expect(await screen.findByText("Historias de usuario")).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 });

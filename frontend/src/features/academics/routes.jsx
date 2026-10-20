@@ -33,7 +33,6 @@ export const academicsRoutes = [
   },
   {
     element: <E3Layout />,
-    handle: { standaloneLayout: true },
     children: [
       {
         element: <OrgGuard roles={["program_admin"]} />,

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
+import { usePageTitle } from "../../components/AppShell";
+import { Field, PasswordField } from "../../components/ui";
 import { canSeeFaculty, facultyPath } from "./facultyAccess";
-import OrgTopbar from "./OrgTopbar";
-import "./organization.css";
+import FormCard from "./FormCard";
 
 // Registro de un Admin de Carrera con su correo y una contraseña inicial (E1-21).
 export default function NewProgramAdminPage() {
@@ -17,6 +18,18 @@ export default function NewProgramAdminPage() {
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+
+  usePageTitle("Nuevo administrador de carrera", [
+    { label: "Inicio", to: "/inicio" },
+    ...(canSeeFaculty(session)
+      ? [
+          { label: "Facultades", to: "/facultades" },
+          { label: program ? program.faculty.name : "…", to: facultyPath(session, id) },
+        ]
+      : [{ label: "Mi facultad", to: facultyPath(session, id) }]),
+    { label: program ? program.name : "…", to: programPath },
+    { label: "Nuevo administrador" },
+  ]);
 
   useEffect(() => {
     apiFetch(programUrl)
@@ -42,53 +55,38 @@ export default function NewProgramAdminPage() {
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          ...(canSeeFaculty(session)
-            ? [
-                { label: "Facultad", to: "/facultades" },
-                { label: program ? program.faculty.name : "…", to: facultyPath(session, id) },
-              ]
-            : [{ label: "Mi facultad", to: facultyPath(session, id) }]),
-          { label: program ? program.name : "…", to: programPath },
-          { label: "Nuevo administrador" },
-        ]}
-        title="Registrar administrador de carrera"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        <form onSubmit={handleSubmit}>
-          <h3 className="org-section-title">Datos del administrador{program && ` de ${program.name}`}</h3>
-          <div className="org-field">
-            <label htmlFor="email">Correo</label>
-            <input className="org-input" id="email" name="email" type="email" required />
-          </div>
-          {errors.email && <p className="org-error">{errors.email.join(" ")}</p>}
-          <div className="org-field">
-            <label htmlFor="password">Contraseña inicial</label>
-            <input
-              className="org-input"
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-            />
-          </div>
-          <p className="org-empty">El administrador inicia sesión con esta contraseña; compártela por un medio seguro.</p>
-          {errors.password && <p className="org-error">{errors.password.join(" ")}</p>}
-          <div className="org-actions">
-            <button className="org-btn-primary" type="submit" disabled={sending || !program}>
-              Registrar
-            </button>
-            <Link className="org-btn-secondary" to={programPath}>
-              Cancelar
-            </Link>
-          </div>
-        </form>
-      </div>
-    </section>
+    <div className="sga-page">
+      <FormCard
+        title={`Datos del administrador${program ? ` de ${program.name}` : ""}`}
+        onSubmit={handleSubmit}
+        error={errors.detail}
+        submitLabel="Registrar administrador"
+        sending={sending}
+        submitDisabled={!program}
+        cancelTo={programPath}
+      >
+        {/* Es el correo de la cuenta nueva: que el navegador no lo rellene con el de quien la registra. */}
+        <Field
+          label="Correo"
+          id="email"
+          name="email"
+          type="email"
+          required
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          error={errors.email?.join(" ")}
+        />
+        <PasswordField
+          label="Contraseña inicial"
+          id="password"
+          name="password"
+          autoComplete="new-password"
+          required
+          hint="El administrador inicia sesión con esta contraseña; compártela por un medio seguro."
+          error={errors.password?.join(" ")}
+        />
+      </FormCard>
+    </div>
   );
 }

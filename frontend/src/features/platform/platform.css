@@ -1,0 +1,50 @@
+/* Estilos propios de la feature platform. Solo variables --sga-*. */
+
+/* Contenedor de las pantallas SuperAdmin: recibe el foco al navegar, sin dibujar un anillo
+   alrededor de toda la pantalla (no es un control). */
+.sga-platform-content:focus {
+  outline: none;
+}
+
+/* Lista de accesos del panel: enlace con una línea de descripción, en dos columnas. */
+.sga-platform-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sga-space-3) var(--sga-space-6);
+}
+
+.sga-platform-links li {
+  display: grid;
+  gap: var(--sga-space-1);
+  padding: var(--sga-space-2) 0;
+}
+
+/* Bloques apilados dentro de una tarjeta o un diálogo (texto y botón). */
+.sga-platform-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--sga-space-3);
+}
+
+/* Formulario dentro de una tarjeta: 16 px entre grupos de campos. */
+.sga-platform-form {
+  display: grid;
+  gap: var(--sga-space-4);
+}
+
+/* Título que recibe el foco tras guardar (dentro de un aviso). */
+.sga-platform-focus-title {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-platform-focus-title:focus {
+  outline: none;
+}
+
+@media (max-width: 639px) {
+  .sga-platform-links {
+    grid-template-columns: 1fr;
+  }
+}

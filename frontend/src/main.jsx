@@ -2,8 +2,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 
-import "./styles/berline-ocean-tokens.css";
-import "./styles/berline-ocean-components.css";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./components/ui";
 
 import { router } from "./router";
 

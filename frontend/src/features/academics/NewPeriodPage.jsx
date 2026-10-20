@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import OrgTopbar from "../organization/OrgTopbar";
-import "../organization/organization.css";
-import PeriodForm, { FieldError, periodBody } from "./PeriodForm";
+import { usePageTitle } from "../../components/AppShell";
+import { Notice, Select } from "../../components/ui";
+import { useErrorFocus } from "./focus";
+import PeriodForm, { fieldError, periodBody } from "./PeriodForm";
 
 const PERIODS_URL = "/api/academics/periods/";
 const UNIVERSITIES_URL = "/api/institutions/universities/";
@@ -16,9 +17,18 @@ export default function NewPeriodPage() {
   const isSuperadmin = session.user.roles.includes("superadmin");
   const navigate = useNavigate();
   const [universities, setUniversities] = useState(null);
+  // Si no se pudieron cargar las universidades; va arriba, aparte de los errores del envío.
+  const [loadError, setLoadError] = useState(null);
   // Errores de la API: uno por campo, non_field_errors (período repetido) o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+  const { formRef, errorRef, focusError } = useErrorFocus();
+
+  usePageTitle("Crear período académico", [
+    { label: "Inicio", to: isSuperadmin ? "/superadmin" : "/inicio" },
+    { label: "Períodos académicos", to: "/periodos" },
+    { label: "Nuevo" },
+  ]);
 
   useEffect(() => {
     if (!isSuperadmin) {
@@ -26,7 +36,7 @@ export default function NewPeriodPage() {
     }
     apiFetch(UNIVERSITIES_URL)
       .then((data) => setUniversities(data.filter((u) => u.is_active)))
-      .catch(() => setErrors({ detail: "No se pudieron cargar las universidades." }));
+      .catch(() => setLoadError("No se pudieron cargar las universidades."));
   }, [isSuperadmin]);
 
   async function handleSubmit(event) {
@@ -44,41 +54,41 @@ export default function NewPeriodPage() {
     } catch (err) {
       setErrors(err.data ?? { detail: "No se pudo crear el período." });
       setSending(false);
+      focusError();
     }
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          { label: "Períodos académicos", to: "/periodos" },
-          { label: "Nuevo" },
-        ]}
-        title="Crear período académico"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        {errors.non_field_errors && <p className="org-error">{errors.non_field_errors.join(" ")}</p>}
-        <PeriodForm errors={errors} sending={sending} submitLabel="Crear" onSubmit={handleSubmit}>
-          {isSuperadmin && (
-            <div className="org-field">
-              <label htmlFor="university">Universidad</label>
-              <select className="org-input" id="university" name="university" required defaultValue="">
-                <option value="" disabled>
-                  Selecciona una universidad
-                </option>
-                {universities?.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <FieldError messages={errors.university} />
-        </PeriodForm>
-      </div>
-    </section>
+    <div className="sga-page">
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      <PeriodForm
+        errors={errors}
+        sending={sending}
+        submitLabel="Crear"
+        onSubmit={handleSubmit}
+        formRef={formRef}
+        errorRef={errorRef}
+      >
+        {isSuperadmin && (
+          <Select
+            id="university"
+            name="university"
+            label="Universidad"
+            required
+            defaultValue=""
+            error={fieldError(errors, "university")}
+          >
+            <option value="" disabled>
+              Selecciona una universidad
+            </option>
+            {universities?.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </PeriodForm>
+    </div>
   );
 }

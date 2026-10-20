@@ -88,6 +88,8 @@ describe("NewPeriodPage (E2-01)", () => {
     expect(
       await screen.findByText("La fecha de cierre de notas debe estar entre el inicio y el término del período."),
     ).toBeTruthy();
+    // El foco va al primer campo con error.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Fecha límite de cierre de notas")));
     expect(router.state.location.pathname).toBe("/periodos/nuevo");
     expect(screen.getByRole("button", { name: "Crear" }).disabled).toBe(false);
   });
@@ -105,6 +107,8 @@ describe("NewPeriodPage (E2-01)", () => {
     submit();
 
     expect(await screen.findByText("Esta universidad ya tiene un período con ese año y semestre.")).toBeTruthy();
+    // Sin error de campo, el foco va al error general, junto a las acciones.
+    await waitFor(() => expect(document.activeElement.textContent).toBe("Esta universidad ya tiene un período con ese año y semestre."));
   });
 
   it("el Admin de Universidad no elige universidad", () => {

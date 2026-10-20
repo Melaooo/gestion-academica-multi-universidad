@@ -1,30 +1,44 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { createMemoryRouter, Outlet, RouterProvider, useOutletContext } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiFetch } from "../../api/client";
+import AppShell from "../../components/AppShell";
 import * as api from "./api";
 import E3Layout from "./E3Layout";
-import { section, session } from "./testUtils";
+import { apiError, section, session } from "./testUtils";
 
-vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 vi.mock("./api", () => ({ getMySections: vi.fn() }));
 
-function renderLayout(path, appSession, setSession = vi.fn()) {
+// Pantalla de prueba: muestra lo que E3Layout le entrega por contexto.
+function Probe() {
+  const { sections, sectionsError, reloadSections } = useOutletContext();
+  return (
+    <>
+      <p>Secciones: {sections === null ? "cargando" : sections.length}</p>
+      {sectionsError && <p>Error: {sectionsError}</p>}
+      <button type="button" onClick={reloadSections}>
+        Recargar
+      </button>
+    </>
+  );
+}
+
+// `shell` envuelve el router en el marco real (AppShell), como hace App con sesión iniciada,
+// para ver el panel que pide E3Layout.
+function renderLayout(path, appSession, { shell = false } = {}) {
+  const outlet = <Outlet context={{ session: appSession, setSession: vi.fn() }} />;
   const router = createMemoryRouter(
     [
       {
-        element: <Outlet context={{ session: appSession, setSession }} />,
+        element: shell ? <AppShell session={appSession} onLogout={vi.fn()}>{outlet}</AppShell> : outlet,
         children: [
           {
             element: <E3Layout />,
             children: [
-              { path: "/mis-cursos", element: <p>Pantalla</p> },
-              { path: "/mis-cursos/:sectionId/syllabus", element: <p>Pantalla</p> },
-              { path: "/mis-cursos/:sectionId/cronograma", element: <p>Pantalla</p> },
-              { path: "/coordinacion/por-aprobar", element: <p>Pantalla</p> },
-              { path: "/cursos", element: <p>Pantalla</p> },
-              { path: "/secciones", element: <p>Pantalla</p> },
+              { path: "/mis-cursos", element: <Probe /> },
+              { path: "/mis-cursos/:sectionId/syllabus", element: <Probe /> },
+              { path: "/mis-cursos/:sectionId/cronograma", element: <Probe /> },
+              { path: "/coordinacion/por-aprobar", element: <Probe /> },
             ],
           },
           { path: "/login", element: <p>Login</p> },
@@ -33,12 +47,7 @@ function renderLayout(path, appSession, setSession = vi.fn()) {
     ],
     { initialEntries: [path] },
   );
-  render(<RouterProvider router={router} />);
-  return setSession;
-}
-
-function panel() {
-  return screen.getAllByRole("navigation")[1];
+  return render(<RouterProvider router={router} />);
 }
 
 afterEach(() => {
@@ -46,98 +55,86 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-describe("E3Layout (marco del Figma)", () => {
-  it("muestra la barra de íconos con Cursos activo y lo que no es de E3 desactivado", async () => {
-    api.getMySections.mockResolvedValue([section()]);
+describe("E3Layout: secciones del profesor", () => {
+  it("carga las secciones del profesor una vez y las entrega a las pantallas, con cómo recargarlas", async () => {
+    api.getMySections.mockResolvedValue([section(), section({ id: 8 })]);
 
     renderLayout("/mis-cursos", session(["professor"]));
 
-    const rail = screen.getByRole("navigation", { name: "Secciones" });
-    expect(within(rail).getByRole("link", { name: "Cursos" }).className).toContain("is-active");
-    expect(within(rail).queryByRole("link", { name: "Calendario" })).toBeNull();
-    // Panel no es parte de E3: no lleva a ninguna parte.
-    expect(within(rail).queryByRole("link", { name: "Panel" })).toBeNull();
-    expect(await within(panel()).findByText("Período 2026-20")).toBeTruthy();
-    expect(within(panel()).getByRole("link", { name: "Todos los cursos" })).toBeTruthy();
-  });
-
-  it("dentro de un curso, el panel muestra el curso y sus secciones", async () => {
-    api.getMySections.mockResolvedValue([section()]);
-
-    renderLayout("/mis-cursos/7/cronograma", session(["professor"]));
-
-    expect(await within(panel()).findByText("ICC4204 · Introducción a la Ingeniería de Software")).toBeTruthy();
-    expect(within(panel()).getByRole("link", { name: "Cronograma" }).className).toContain("is-active");
-    expect(within(panel()).queryByRole("link", { name: "Notas" })).toBeNull();
-  });
-
-  it("el panel del curso incluye el syllabus", async () => {
-    api.getMySections.mockResolvedValue([section()]);
-
-    renderLayout("/mis-cursos/7/syllabus", session(["professor"]));
-
-    expect((await within(panel()).findByRole("link", { name: "Syllabus" })).className).toContain("is-active");
-    expect(within(panel()).getByRole("link", { name: "Cronograma" }).getAttribute("href")).toBe("/mis-cursos/7/cronograma");
-  });
-
-  it("carga las secciones del alumno con la misma ruta que el profesor", async () => {
-    api.getMySections.mockResolvedValue([section()]);
-
-    renderLayout("/mis-cursos", session(["student"], "alumno@prueba.cl"));
-
-    expect(await within(panel()).findByText("Período 2026-20")).toBeTruthy();
+    expect(screen.getByText("Secciones: cargando")).toBeTruthy();
+    expect(await screen.findByText("Secciones: 2")).toBeTruthy();
     expect(api.getMySections).toHaveBeenCalledTimes(1);
+
+    api.getMySections.mockResolvedValue([section()]);
+    fireEvent.click(screen.getByRole("button", { name: "Recargar" }));
+
+    expect(await screen.findByText("Secciones: 1")).toBeTruthy();
+    expect(api.getMySections).toHaveBeenCalledTimes(2);
   });
 
-  it("al Admin de Carrera le muestra la coordinación de su carrera", () => {
+  it("entrega el detail del error si no se pudieron cargar, o un texto propio si no viene", async () => {
+    api.getMySections.mockRejectedValueOnce(apiError(403, { detail: "No tienes permiso." }));
+
+    renderLayout("/mis-cursos", session(["professor"]));
+
+    expect(await screen.findByText("Error: No tienes permiso.")).toBeTruthy();
+
+    api.getMySections.mockRejectedValueOnce(new Error("500"));
+    fireEvent.click(screen.getByRole("button", { name: "Recargar" }));
+
+    expect(await screen.findByText("Error: No se pudieron cargar tus cursos.")).toBeTruthy();
+  });
+
+  it("no carga secciones para quien no es profesor", () => {
     const admin = session(["program_admin"], "jefe@prueba.cl");
-    admin.user.program = { id: 1, name: "Ingeniería Civil", faculty_id: 1 };
 
     renderLayout("/coordinacion/por-aprobar", admin);
 
-    expect(within(panel()).getByText("Ingeniería Civil")).toBeTruthy();
-    expect(within(panel()).getByRole("link", { name: "Syllabus por aprobar" })).toBeTruthy();
+    expect(screen.getByText("Secciones: cargando")).toBeTruthy();
     expect(api.getMySections).not.toHaveBeenCalled();
   });
+});
 
-  it("en Cursos, el Admin de Carrera ve el mismo marco con Cursos activo", () => {
-    const admin = session(["program_admin"], "jefe@prueba.cl");
-    admin.user.program = { id: 1, name: "Ingeniería Civil", faculty_id: 1 };
-
-    renderLayout("/cursos", admin);
-
-    expect(within(panel()).getByRole("link", { name: "Cursos" }).className).toContain("is-active");
-    expect(within(panel()).getByRole("link", { name: "Syllabus por aprobar" })).toBeTruthy();
-    const rail = screen.getByRole("navigation", { name: "Secciones" });
-    expect(within(rail).getByRole("link", { name: "Cursos" }).getAttribute("href")).toBe("/cursos");
-    expect(api.getMySections).not.toHaveBeenCalled();
-  });
-
-  it("en Secciones, el Admin de Carrera también ve el marco, con Secciones activo", () => {
-    const admin = session(["program_admin"], "jefe@prueba.cl");
-    admin.user.program = { id: 1, name: "Ingeniería Civil", faculty_id: 1 };
-
-    renderLayout("/secciones", admin);
-
-    expect(within(panel()).getByRole("link", { name: "Secciones" }).className).toContain("is-active");
-    expect(api.getMySections).not.toHaveBeenCalled();
-  });
-
-  it("cierra la sesión desde la barra", async () => {
-    api.getMySections.mockResolvedValue([]);
-    apiFetch.mockResolvedValue(null);
-
-    const setSession = renderLayout("/mis-cursos", session(["professor"]));
-    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
-
-    await waitFor(() => expect(setSession).toHaveBeenCalledWith({ authenticated: false }));
-    expect(apiFetch).toHaveBeenCalledWith("/api/accounts/logout/", { method: "POST" });
-  });
-
+describe("E3Layout: sesión", () => {
   it("sin sesión vuelve al login", () => {
     renderLayout("/mis-cursos", { authenticated: false });
 
     expect(screen.getByText("Login")).toBeTruthy();
+    expect(api.getMySections).not.toHaveBeenCalled();
+  });
+
+  it("mientras App consulta la sesión no muestra nada ni carga secciones", () => {
+    renderLayout("/mis-cursos", null);
+
+    expect(screen.queryByText(/Secciones:/)).toBeNull();
+    expect(screen.queryByText("Login")).toBeNull();
+    expect(api.getMySections).not.toHaveBeenCalled();
   });
 });
 
+describe("E3Layout: panel del curso", () => {
+  it("dentro de un curso, pide al marco el panel del curso con Cronograma y lo que todavía no existe desactivado", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos/7/cronograma", session(["professor"]), { shell: true });
+
+    const panel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(panel).getByText("Curso 2026-20")).toBeTruthy();
+    const schedule = within(panel).getByRole("link", { name: "Cronograma" });
+    expect(schedule.className).toContain("is-active");
+    expect(schedule.getAttribute("href")).toBe("/mis-cursos/7/cronograma");
+    expect(within(panel).getByRole("link", { name: "Inicio" }).getAttribute("href")).toBe("/mis-cursos");
+    expect(within(panel).queryByRole("link", { name: "Módulos" })).toBeNull();
+    expect(within(panel).getByText("Módulos").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("fuera de un curso deja el panel del marco", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos", session(["professor"]), { shell: true });
+
+    await screen.findByText("Secciones: 1");
+    expect(screen.queryByRole("navigation", { name: /ICC4204/ })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Mis cursos" })).toBeTruthy();
+  });
+});

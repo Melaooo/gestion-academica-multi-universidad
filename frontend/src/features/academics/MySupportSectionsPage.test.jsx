@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -49,11 +49,13 @@ describe("MySupportSectionsPage (E2-18)", () => {
 
     renderPage();
 
-    const row = (await screen.findByText("ICC4204 · Ingeniería de Software")).closest("tr");
+    const card = (await screen.findByRole("heading", { name: "ICC4204 · Ingeniería de Software" })).closest("article");
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/my-support-sections/");
-    for (const text of ["2026-20", "Ingeniería Civil", "Pedro Profe", "Ayudante", "Activa"]) {
-      expect(row.textContent).toContain(text);
+    for (const text of ["2026-20", "Ingeniería Civil", "Pedro Profe"]) {
+      expect(card.textContent).toContain(text);
     }
+    expect(within(card).getByText("Ayudante")).toBeTruthy();
+    expect(within(card).getByText("Activa")).toBeTruthy();
   });
 
   it("muestra ambos roles cuando cumple los dos en la misma sección", async () => {
@@ -61,7 +63,9 @@ describe("MySupportSectionsPage (E2-18)", () => {
 
     renderPage();
 
-    expect(await screen.findByText("Corrector, Ayudante")).toBeTruthy();
+    const card = (await screen.findByRole("heading", { name: "ICC4204 · Ingeniería de Software" })).closest("article");
+    expect(within(card).getByText("Corrector")).toBeTruthy();
+    expect(within(card).getByText("Ayudante")).toBeTruthy();
   });
 
   it("avisa cuando todavía no lo asignan a ninguna sección", async () => {

@@ -1,29 +1,88 @@
-import { Link } from "react-router-dom";
-import { Icon, PageHeader } from "./components/ui";
+import { useRef, useState } from "react";
+import { Link, useOutletContext } from "react-router-dom";
 
+import { usePageTitle } from "../../components/AppShell";
+import { Button, Card, Metric, MetricStrip, Notice, PageActions } from "../../components/ui";
+import { adminError } from "./components/adminErrors";
+import useSuperadminApi from "./hooks/useSuperadminApi";
+import useUniversityResource from "./hooks/useUniversityResource";
+import "./platform.css";
+
+// Accesos que no están en el panel lateral (Panel, Universidades y Facultades ya lo están).
+const LINKS = [
+  { to: "/superadmin/universidades/nueva", label: "Registrar universidad", description: "Incorpora una institución con su nombre y dominio institucional." },
+  { to: "/superadmin/universidades", label: "Gestionar administradores", description: "Elige una universidad para consultar y gestionar sus administradores." },
+  // Cursos de todas las universidades (E2-06).
+  { to: "/cursos", label: "Consultar cursos", description: "Cursos de todas las universidades, con su carrera y su estado." },
+];
+
+// Panel del SuperAdmin: cuántas universidades hay y en qué estado, accesos y cierre de sesión.
 export default function SuperadminPage() {
+  usePageTitle("Panel de la plataforma", [{ label: "Inicio" }]);
+  const { setSession } = useOutletContext();
+  const { request, isActive } = useSuperadminApi();
+  const { data: universities, error: loadError } = useUniversityResource("/api/institutions/universities/");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(null);
+  const submitting = useRef(false);
+
+  async function handleLogout() {
+    if (submitting.current) return;
+    submitting.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      await request("/api/accounts/superadmin/logout/", { method: "POST" }, { notifyExpiry: false });
+      setSession({ authenticated: false });
+    } catch (err) {
+      if (!isActive()) return;
+      setError(adminError(err, "No se pudo cerrar la sesión. Comprueba tu conexión e intenta nuevamente."));
+    } finally {
+      submitting.current = false;
+      if (isActive()) setPending(false);
+    }
+  }
+
+  const list = Array.isArray(universities) ? universities : null;
+  const loading = !list && !loadError;
+  const value = (count) => (list ? count : <span className="sga-dash">—</span>);
+  const activeCount = list?.filter((university) => university.is_active).length;
+
   return (
-    <section className="sa-home bo-dashboard">
-      <title>Inicio SuperAdmin · Berliné</title>
-      <PageHeader eyebrow="SuperAdmin" title="Tu plataforma, en un solo lugar.">Administra las universidades de Berliné y el acceso de sus responsables.</PageHeader>
-      <section className="bo-hero" aria-labelledby="sa-overview-title">
-        <div className="bo-hero-copy"><p className="bo-pill-label">Gestión institucional</p><h2 className="bo-hero__title" id="sa-overview-title">Universidades conectadas a Berliné</h2><p className="bo-hero__desc">Consulta sus datos, revisa su estado y gestiona los administradores de cada institución.</p></div>
-        <Link className="bo-btn bo-btn--white" to="/superadmin/universidades">Ver universidades <Icon name="arrow" /></Link>
-      </section>
-      <h2 className="bo-section-title">Accesos rápidos</h2>
-      <div className="bo-tiles">
-        <Link className="bo-tile" to="/superadmin/universidades/nueva">
-          <div className="bo-tile-copy"><h3>Registrar universidad</h3><p>Incorpora una institución con su nombre y dominio institucional.</p><span className="bo-sr-only">Comenzar registro</span></div><span className="bo-tile__arrow"><Icon name="arrow" /></span>
-        </Link>
-        <Link className="bo-tile" to="/superadmin/universidades">
-          <div className="bo-tile-copy"><h3>Gestionar administradores</h3><p>Selecciona una universidad para consultar sus administradores y gestionar sus cuentas.</p><span className="bo-sr-only">Seleccionar universidad</span></div><span className="bo-tile__arrow"><Icon name="arrow" /></span>
-        </Link>
-        {/* Cursos de todas las universidades (E2-06). */}
-        <Link className="bo-tile" to="/cursos">
-          <div className="bo-tile-copy"><h3>Consultar cursos</h3><p>Revisa los cursos de todas las universidades, con su carrera y su estado.</p><span className="bo-sr-only">Ver cursos</span></div><span className="bo-tile__arrow"><Icon name="arrow" /></span>
-        </Link>
-      </div>
-      <p className="bo-note"><Icon name="lock" /> Estás en el espacio de administración de la plataforma. Cada universidad conserva su propia gestión institucional.</p>
-    </section>
+    <div className="sga-page">
+      <Notice tone="info">
+        Estás en el espacio de administración de la plataforma. Cada universidad conserva su propia gestión institucional.
+      </Notice>
+
+      <MetricStrip>
+        <Metric label="Universidades" value={value(list?.length)} caption="registradas" loading={loading} />
+        <Metric label="Activas" value={value(activeCount)} caption="con acceso habilitado" loading={loading} />
+        <Metric label="Desactivadas" value={value(list ? list.length - activeCount : null)} caption="sin acceso de sus usuarios" loading={loading} />
+      </MetricStrip>
+
+      <Card title="Accesos">
+        <ul className="sga-platform-links">
+          {LINKS.map((link) => (
+            <li key={link.label}>
+              <Link className="sga-link" to={link.to}>
+                {link.label}
+              </Link>
+              <p className="sga-meta">{link.description}</p>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      {error && (
+        <Notice tone="danger" title="No se pudo confirmar el cierre de sesión">
+          {error}
+        </Notice>
+      )}
+      <PageActions>
+        <Button variant="secondary" icon="logout" pending={pending} onClick={handleLogout}>
+          {pending ? "Cerrando sesión…" : "Cerrar sesión"}
+        </Button>
+      </PageActions>
+    </div>
   );
 }

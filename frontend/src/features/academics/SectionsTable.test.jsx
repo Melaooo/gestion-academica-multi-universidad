@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import SectionsTable, { AddSectionControl } from "./SectionsTable";
+import { answerDialog, dialog, installDialogMock } from "./testUtils";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
+
+installDialogMock();
 
 const ANA = { id: 10, email: "ana@prueba.cl", full_name: "Ana Rojas" };
 const BETO = { id: 11, email: "beto@prueba.cl", full_name: "Beto Soto" };
@@ -44,7 +47,9 @@ describe("SectionsTable (E2-22)", () => {
   it("solo ofrece traspasar las secciones activas que ya tienen profesor", () => {
     renderTable([section(1), section(2, { professor: null }), section(3, { is_active: false })]);
 
-    expect(screen.getAllByRole("button", { name: "Traspasar" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Traspasar la sección/ })).toHaveLength(1);
+    // El nombre accesible dice qué sección traspasa; el texto visible sigue siendo «Traspasar».
+    expect(screen.getByRole("button", { name: "Traspasar la sección 1" }).textContent).toBe("Traspasar");
   });
 
   it("sin permiso para traspasar no muestra la columna ni los botones", () => {
@@ -52,14 +57,14 @@ describe("SectionsTable (E2-22)", () => {
 
     expect(screen.getByText("Ana Rojas")).toBeTruthy();
     expect(screen.queryByText("Traspasar")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Traspasar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Traspasar la sección/ })).toBeNull();
   });
 
   it("pide la planta docente al abrir y no ofrece al profesor actual", async () => {
     apiFetch.mockResolvedValueOnce(STAFF);
     renderTable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traspasar la sección/ }));
 
     expect(await screen.findByText("Beto Soto · beto@prueba.cl")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/my-program/staff/");
@@ -73,48 +78,48 @@ describe("SectionsTable (E2-22)", () => {
   });
 
   it("traspasa tras confirmar y avisa quién es el nuevo profesor", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     apiFetch.mockResolvedValueOnce(STAFF).mockResolvedValueOnce({ id: 101, professor: BETO, previous_professor: ANA });
     const onTransferred = renderTable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traspasar la sección/ }));
     await screen.findByText("Beto Soto · beto@prueba.cl");
     fireEvent.change(screen.getByLabelText("Nuevo profesor de la sección 1"), { target: { value: "11" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar traspaso" }));
+    expect(dialog().textContent).toContain("Ana Rojas a Beto Soto");
+    answerDialog("Traspasar sección");
 
     await waitFor(() => expect(onTransferred).toHaveBeenCalledWith(101, BETO));
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/101/transfer/", {
       method: "POST",
       body: { professor: 11 },
     });
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("Ana Rojas a Beto Soto"));
   });
 
   it("no traspasa si se cancela la confirmación", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
     apiFetch.mockResolvedValueOnce(STAFF);
     const onTransferred = renderTable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traspasar la sección/ }));
     await screen.findByText("Beto Soto · beto@prueba.cl");
     fireEvent.change(screen.getByLabelText("Nuevo profesor de la sección 1"), { target: { value: "11" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar traspaso" }));
+    answerDialog("Cancelar");
 
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(onTransferred).not.toHaveBeenCalled();
   });
 
   it("muestra el error de la API si no se puede traspasar", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     apiFetch
       .mockResolvedValueOnce(STAFF)
       .mockRejectedValueOnce(Object.assign(new Error("409"), { status: 409, data: { detail: "La sección está desactivada." } }));
     const onTransferred = renderTable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traspasar la sección/ }));
     await screen.findByText("Beto Soto · beto@prueba.cl");
     fireEvent.change(screen.getByLabelText("Nuevo profesor de la sección 1"), { target: { value: "11" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar traspaso" }));
+    answerDialog("Traspasar sección");
 
     expect(await screen.findByText("La sección está desactivada.")).toBeTruthy();
     expect(onTransferred).not.toHaveBeenCalled();
@@ -124,7 +129,7 @@ describe("SectionsTable (E2-22)", () => {
     apiFetch.mockResolvedValueOnce([{ id: 1, professor: ANA }]);
     renderTable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traspasar la sección/ }));
 
     expect(await screen.findByText("No hay otros profesores")).toBeTruthy();
   });
@@ -133,11 +138,30 @@ describe("SectionsTable (E2-22)", () => {
     apiFetch.mockResolvedValueOnce(STAFF);
     renderTable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Traspasar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traspasar la sección/ }));
+    // Al abrir, el foco va al selector del nuevo profesor.
+    expect(document.activeElement).toBe(screen.getByLabelText("Nuevo profesor de la sección 1"));
     await screen.findByText("Beto Soto · beto@prueba.cl");
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
-    expect(screen.getByRole("button", { name: "Traspasar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Traspasar la sección/ })).toBeTruthy();
+    // Al cerrar, el foco vuelve a «Traspasar».
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Traspasar la sección 1" }));
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("no traspasa sin elegir: el selector es obligatorio y el botón queda habilitado", async () => {
+    apiFetch.mockResolvedValueOnce(STAFF);
+    renderTable([section(1)]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Traspasar la sección/ }));
+    await screen.findByText("Beto Soto · beto@prueba.cl");
+    const submit = screen.getByRole("button", { name: "Confirmar traspaso" });
+
+    expect(submit.disabled).toBe(false);
+    expect(screen.getByLabelText("Nuevo profesor de la sección 1").required).toBe(true);
+    fireEvent.click(submit);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(apiFetch).toHaveBeenCalledTimes(1);
   });
 });
@@ -163,7 +187,8 @@ describe("SectionsTable: editar cupos (E2-13)", () => {
   it("solo ofrece editar las secciones activas", () => {
     renderEditable([section(1), section(2), section(3, { is_active: false })]);
 
-    expect(screen.getAllByRole("button", { name: "Editar" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^Editar cupos de la sección/ })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Editar cupos de la sección 2" }).textContent).toBe("Editar");
   });
 
   it("sin permiso para editar no muestra la columna ni los botones", () => {
@@ -175,19 +200,21 @@ describe("SectionsTable: editar cupos (E2-13)", () => {
   it("con permiso para editar pero no para traspasar, muestra solo Editar", () => {
     renderEditable([section(1)]);
 
-    expect(screen.getByRole("button", { name: "Editar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Editar cupos de la sección/ })).toBeTruthy();
     expect(screen.queryByText("Traspasar")).toBeNull();
   });
 
   it("abre el campo con los cupos actuales y cancelar lo cierra sin llamar a la API", () => {
     renderEditable([section(1, { capacity: 30 })]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar cupos de la sección/ }));
 
     expect(screen.getByLabelText("Cupos de la sección 1").value).toBe("30");
+    expect(document.activeElement).toBe(screen.getByLabelText("Cupos de la sección 1"));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByLabelText("Cupos de la sección 1")).toBeNull();
-    expect(screen.getByRole("button", { name: "Editar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Editar cupos de la sección/ })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Editar cupos de la sección 1" }));
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
@@ -196,7 +223,7 @@ describe("SectionsTable: editar cupos (E2-13)", () => {
     apiFetch.mockResolvedValueOnce(edited);
     const onEdited = renderEditable([section(1), section(2)]);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Editar" })[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Editar cupos de la sección/ })[1]);
     fireEvent.change(screen.getByLabelText("Cupos de la sección 2"), { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
@@ -214,12 +241,17 @@ describe("SectionsTable: editar cupos (E2-13)", () => {
     );
     const onEdited = renderEditable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar cupos de la sección/ }));
     fireEvent.change(screen.getByLabelText("Cupos de la sección 1"), { target: { value: "10" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     expect(await screen.findByText("Los cupos no pueden ser menos que los alumnos inscritos (12).")).toBeTruthy();
-    expect(screen.getByLabelText("Cupos de la sección 1")).toBeTruthy();
+    // El mensaje queda asociado al campo, que se marca inválido.
+    const input = screen.getByRole("spinbutton", {
+      name: "Cupos de la sección 1",
+      description: "Los cupos no pueden ser menos que los alumnos inscritos (12).",
+    });
+    expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(onEdited).not.toHaveBeenCalled();
   });
 
@@ -227,7 +259,7 @@ describe("SectionsTable: editar cupos (E2-13)", () => {
     apiFetch.mockRejectedValueOnce(apiError(409, { detail: "La carrera está desactivada." }));
     renderEditable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar cupos de la sección/ }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     expect(await screen.findByText("La carrera está desactivada.")).toBeTruthy();
@@ -238,14 +270,14 @@ describe("SectionsTable: editar cupos (E2-13)", () => {
     apiFetch.mockReturnValueOnce(new Promise((r) => (resolve = r)));
     renderEditable([section(1)]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar cupos de la sección/ }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     expect(screen.getByRole("button", { name: "Guardar" }).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(apiFetch).toHaveBeenCalledTimes(1);
     resolve(section(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Editar" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Editar cupos de la sección/ })).toBeTruthy());
   });
 });
 
@@ -261,8 +293,10 @@ describe("AddSectionControl (E2-13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar sección" }));
 
     expect(screen.getByLabelText("Cupos de la nueva sección").value).toBe("45");
+    expect(document.activeElement).toBe(screen.getByLabelText("Cupos de la nueva sección"));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.getByRole("button", { name: "Agregar sección" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Agregar sección" }));
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
@@ -320,45 +354,43 @@ describe("SectionsTable: desactivar, reactivar y eliminar (E2-14)", () => {
   it("con permiso para editar muestra las columnas y, sin él, no", () => {
     renderManaged([section(1), section(2, { is_active: false })]);
 
-    expect(screen.getByText("Disponibilidad")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Acciones" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Desactivar la sección 1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reactivar la sección 2" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^Eliminar la sección/ })).toHaveLength(2);
 
     cleanup();
     renderTable([section(1)]);
-    expect(screen.queryByText("Disponibilidad")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Desactivar la sección/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Eliminar la sección/ })).toBeNull();
   });
 
   it("desactiva tras confirmar y avisa con la sección que responde la API", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const deactivated = section(2, { is_active: false });
     apiFetch.mockResolvedValueOnce(deactivated);
     const { onEdited } = renderManaged([section(1), section(2)]);
 
     fireEvent.click(within(row("2")).getByRole("button", { name: /^Desactivar la sección/ }));
+    expect(
+      within(dialog()).getByText("¿Desactivar la sección 2? No admitirá nuevas inscripciones ni asignaciones."),
+    ).toBeTruthy();
+    answerDialog("Desactivar sección");
 
     await waitFor(() => expect(onEdited).toHaveBeenCalledWith(deactivated));
-    expect(confirm).toHaveBeenCalledWith(
-      "¿Desactivar la sección 2? No admitirá nuevas inscripciones ni asignaciones.",
-    );
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/102/deactivate/", { method: "POST" });
   });
 
   it("no desactiva si se cancela la confirmación", () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
     const { onEdited } = renderManaged([section(1)]);
 
     fireEvent.click(screen.getByRole("button", { name: /^Desactivar la sección/ }));
+    answerDialog("Cancelar");
 
     expect(apiFetch).not.toHaveBeenCalled();
     expect(onEdited).not.toHaveBeenCalled();
   });
 
   it("reactiva sin pedir confirmación", async () => {
-    const confirm = vi.spyOn(window, "confirm");
     const activated = section(1);
     apiFetch.mockResolvedValueOnce(activated);
     const { onEdited } = renderManaged([section(1, { is_active: false })]);
@@ -366,7 +398,7 @@ describe("SectionsTable: desactivar, reactivar y eliminar (E2-14)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Reactivar la sección/ }));
 
     await waitFor(() => expect(onEdited).toHaveBeenCalledWith(activated));
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/101/activate/", { method: "POST" });
   });
 
@@ -375,6 +407,13 @@ describe("SectionsTable: desactivar, reactivar y eliminar (E2-14)", () => {
 
     expect(deleteButton(1).disabled).toBe(true);
     expect(deleteButton(1).title).toBe("Primero desactívala para poder eliminarla.");
+    // El motivo también es la descripción accesible del botón, no solo su title.
+    expect(
+      within(row("1")).getByRole("button", {
+        name: "Eliminar la sección 1",
+        description: "Primero desactívala para poder eliminarla.",
+      }),
+    ).toBeTruthy();
     expect(deleteButton(2).disabled).toBe(true);
     expect(deleteButton(2).title).toBe("Solo se puede eliminar la última sección (la 3).");
     expect(deleteButton(3).disabled).toBe(true);
@@ -407,33 +446,33 @@ describe("SectionsTable: desactivar, reactivar y eliminar (E2-14)", () => {
   });
 
   it("elimina tras confirmar y avisa con el id de la sección", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     apiFetch.mockResolvedValueOnce(null);
     const { onDeleted } = renderManaged([section(1), section(2, { is_active: false })]);
 
     fireEvent.click(deleteButton(2));
+    expect(within(dialog()).getByText("¿Eliminar la sección 2? Esta acción no se puede deshacer.")).toBeTruthy();
+    answerDialog("Eliminar sección");
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(102));
-    expect(confirm).toHaveBeenCalledWith("¿Eliminar la sección 2? Esta acción no se puede deshacer.");
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/102/", { method: "DELETE" });
   });
 
   it("no elimina si se cancela la confirmación", () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
     const { onDeleted } = renderManaged([section(1, { is_active: false })]);
 
     fireEvent.click(deleteButton(1));
+    answerDialog("Cancelar");
 
     expect(apiFetch).not.toHaveBeenCalled();
     expect(onDeleted).not.toHaveBeenCalled();
   });
 
   it("muestra el mensaje de la API y no quita la fila si no se puede eliminar", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     apiFetch.mockRejectedValueOnce(apiError(409, { detail: "La sección tiene datos asociados; no se puede eliminar." }));
     const { onDeleted } = renderManaged([section(1, { is_active: false })]);
 
     fireEvent.click(deleteButton(1));
+    answerDialog("Eliminar sección");
 
     expect(await screen.findByText("La sección tiene datos asociados; no se puede eliminar.")).toBeTruthy();
     expect(onDeleted).not.toHaveBeenCalled();
@@ -450,12 +489,12 @@ describe("SectionsTable: desactivar, reactivar y eliminar (E2-14)", () => {
   });
 
   it("no envía dos veces mientras espera la respuesta", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     let resolve;
     apiFetch.mockReturnValueOnce(new Promise((r) => (resolve = r)));
     renderManaged([section(1), section(2)]);
 
     fireEvent.click(within(row("2")).getByRole("button", { name: /^Desactivar la sección/ }));
+    answerDialog("Desactivar sección");
 
     for (const button of screen.getAllByRole("button", { name: /^Desactivar la sección/ })) {
       expect(button.disabled).toBe(true);

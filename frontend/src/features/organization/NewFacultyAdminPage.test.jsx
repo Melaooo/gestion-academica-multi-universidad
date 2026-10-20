@@ -77,6 +77,8 @@ describe("NewFacultyAdminPage (E1-20)", () => {
     expect(await screen.findByText("El correo debe ser del dominio prueba.cl.")).toBeTruthy();
     expect(screen.getByText("Esta contraseña es demasiado corta.")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/facultades/7/administradores/nuevo");
+    // El foco va al primer campo con error.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Correo")));
   });
 
   it("muestra el detalle cuando la facultad está desactivada", async () => {
@@ -87,6 +89,19 @@ describe("NewFacultyAdminPage (E1-20)", () => {
     await fillAndSubmit("decano@prueba.cl", "clave-segura-123");
 
     expect(await screen.findByText("La facultad está desactivada.")).toBeTruthy();
+    // Sin errores por campo, el foco va al error general.
+    await waitFor(() => expect(document.activeElement.textContent).toBe("La facultad está desactivada."));
+  });
+
+  it("no deja que el navegador rellene el correo de la cuenta nueva", async () => {
+    apiFetch.mockResolvedValueOnce(FACULTY);
+
+    renderPage();
+
+    const email = await screen.findByLabelText("Correo");
+    expect(email.getAttribute("autocomplete")).toBe("off");
+    expect(email.getAttribute("autocapitalize")).toBe("none");
+    expect(email.getAttribute("spellcheck")).toBe("false");
   });
 
   it("avisa si la facultad no existe y no deja registrar", async () => {
@@ -95,6 +110,6 @@ describe("NewFacultyAdminPage (E1-20)", () => {
     renderPage();
 
     expect(await screen.findByText("La facultad no existe.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Registrar" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Registrar administrador" }).disabled).toBe(true);
   });
 });

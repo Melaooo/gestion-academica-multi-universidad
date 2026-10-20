@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import EditCoursePage from "./EditCoursePage";
+import { breadcrumb, TestLayout } from "./testUtils";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
@@ -18,12 +19,12 @@ const COURSE = {
   sections: [],
 };
 
-function renderPage() {
+function renderPage({ shell = false } = {}) {
   const session = { authenticated: true, user: { email: "jefe@prueba.cl", roles: ["program_admin"] } };
   const router = createMemoryRouter(
     [
       {
-        element: <Outlet context={{ session }} />,
+        element: <TestLayout context={{ session }} shell={shell} />,
         children: [
           { path: "/cursos/:id/editar", element: <EditCoursePage /> },
           { path: "/cursos/:id", element: <p>Detalle del curso</p> },
@@ -103,6 +104,8 @@ describe("EditCoursePage (E2-07)", () => {
     submit();
 
     expect(await screen.findByText("Este campo no puede estar en blanco.")).toBeTruthy();
+    // El foco va al campo con error.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Nombre del curso")));
     expect(router.state.location.pathname).toBe("/cursos/12/editar");
     expect(screen.getByRole("button", { name: "Guardar" }).disabled).toBe(false);
   });
@@ -117,6 +120,8 @@ describe("EditCoursePage (E2-07)", () => {
     submit();
 
     expect(await screen.findByText("El curso está desactivado.")).toBeTruthy();
+    // Sin error de campo, el foco va al error general, junto a las acciones.
+    await waitFor(() => expect(document.activeElement.textContent).toBe("El curso está desactivado."));
   });
 
   it("avisa si el curso no existe y no muestra el formulario", async () => {
@@ -139,10 +144,11 @@ describe("EditCoursePage (E2-07)", () => {
   it("Cancelar y la sigla del breadcrumb vuelven al detalle del curso", async () => {
     apiFetch.mockResolvedValueOnce(COURSE);
 
-    renderPage();
+    renderPage({ shell: true });
     await screen.findByLabelText("Nombre del curso");
 
     expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe("/cursos/12");
-    expect(screen.getByRole("link", { name: "ICC4204" }).getAttribute("href")).toBe("/cursos/12");
+    // La topbar recibe el breadcrumb en un efecto, después de cargar el curso.
+    expect((await within(breadcrumb()).findByRole("link", { name: "ICC4204" })).getAttribute("href")).toBe("/cursos/12");
   });
 });

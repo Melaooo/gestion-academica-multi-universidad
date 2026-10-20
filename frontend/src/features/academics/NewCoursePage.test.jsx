@@ -148,6 +148,8 @@ describe("NewCoursePage como Admin de Carrera (E2-05)", () => {
     submit();
 
     expect(await screen.findByText("Ya existe un curso con esa sigla en esta carrera.")).toBeTruthy();
+    // El foco va al primer campo con error.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Sigla")));
     expect(router.state.location.pathname).toBe("/cursos/nuevo");
     expect(screen.getByRole("button", { name: "Crear curso" }).disabled).toBe(false);
   });
@@ -175,6 +177,19 @@ describe("NewCoursePage como Admin de Carrera (E2-05)", () => {
       expect(screen.getByLabelText(label).disabled).toBe(false);
     }
     expect(screen.queryByText(/TODO/)).toBeNull();
+  });
+
+  it("los placeholders son ejemplos y la sigla no se corrige ni se capitaliza sola", () => {
+    mockProgramAdmin();
+
+    renderPage(["program_admin"]);
+
+    expect(screen.getByLabelText("Nombre del curso").placeholder).toBe("Ej.: Taller de Proyectos de Ingeniería");
+    expect(screen.getByLabelText("Cupos por sección").placeholder).toBe("Ej.: 45");
+    const code = screen.getByLabelText("Sigla");
+    expect(code.placeholder).toBe("Ej.: ICC4204");
+    expect(code.getAttribute("spellcheck")).toBe("false");
+    expect(code.getAttribute("autocapitalize")).toBe("none");
   });
 });
 

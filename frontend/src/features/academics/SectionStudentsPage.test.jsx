@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -66,13 +66,21 @@ describe("SectionStudentsPage (E2-21)", () => {
     renderPage();
 
     expect(await screen.findByText("La sección no existe.")).toBeTruthy();
+    // Una sección que no existe no se reintenta.
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
   });
 
-  it("muestra un error genérico si falla la carga", async () => {
-    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }));
+  it("muestra un error genérico si falla la carga y deja reintentar", async () => {
+    apiFetch
+      .mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }))
+      .mockResolvedValueOnce({ section: SECTION, students: [] });
 
     renderPage();
 
     expect(await screen.findByText("No se pudieron cargar los alumnos.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    expect(await screen.findByText("Esta sección todavía no tiene alumnos inscritos.")).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 });

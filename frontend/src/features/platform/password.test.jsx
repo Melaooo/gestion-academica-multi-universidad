@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { PasswordField } from "./components/ui";
+import { PasswordField } from "../../components/ui";
 afterEach(cleanup);
 it.each(["current-password", "new-password"])("revela sin perder valor, atributos ni enviar (%s)", autoComplete => {
   const submit = vi.fn(event => event.preventDefault());

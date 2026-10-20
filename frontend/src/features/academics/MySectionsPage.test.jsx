@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -37,16 +37,17 @@ afterEach(() => {
 });
 
 describe("MySectionsPage (E2-20)", () => {
-  it("lista cada sección con su curso, período, carrera, universidad y alumnos", async () => {
+  it("muestra cada sección como una tarjeta con su curso, período, carrera, universidad y alumnos", async () => {
     apiFetch.mockResolvedValueOnce([section()]);
 
     renderPage();
 
-    expect(await screen.findByText("ICC4204 · Ingeniería de Software")).toBeTruthy();
+    const title = await screen.findByRole("heading", { name: "ICC4204 · Ingeniería de Software" });
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/my-sections/");
-    const row = screen.getByText("ICC4204 · Ingeniería de Software").closest("tr");
-    for (const text of ["2", "2026-20", "Ingeniería Civil", "Universidad de Prueba", "31", "Activa"]) {
-      expect(row.textContent).toContain(text);
+    const card = title.closest("article");
+    expect(within(card).getByText("Sección 2 · 31 inscritos · 2026-20")).toBeTruthy();
+    for (const text of ["Ingeniería Civil", "Universidad de Prueba", "Activa"]) {
+      expect(card.textContent).toContain(text);
     }
   });
 
@@ -55,10 +56,16 @@ describe("MySectionsPage (E2-20)", () => {
 
     renderPage();
 
-    const link = await screen.findByRole("link", { name: "Cronograma" });
+    // Los enlaces se repiten en cada tarjeta: su nombre accesible dice de qué sección son.
+    const link = await screen.findByRole("link", { name: "Cronograma de ICC4204 · sección 2" });
     expect(link.getAttribute("href")).toBe("/mis-cursos/5/cronograma");
-    expect(screen.getByRole("link", { name: "Alumnos" }).getAttribute("href")).toBe("/mis-secciones/5/alumnos");
-    expect(screen.getByRole("link", { name: "Apoyo" }).getAttribute("href")).toBe("/mis-secciones/5/apoyo");
+    expect(link.textContent).toBe("Cronograma");
+    expect(screen.getByRole("link", { name: "Alumnos de ICC4204 · sección 2" }).getAttribute("href")).toBe(
+      "/mis-secciones/5/alumnos",
+    );
+    expect(
+      screen.getByRole("link", { name: "Ayudantes y correctores de ICC4204 · sección 2" }).getAttribute("href"),
+    ).toBe("/mis-secciones/5/apoyo");
   });
 
   it("marca como desactivada una sección desactivada", async () => {

@@ -1,6 +1,11 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { apiFetch } from "../../api/client";
+import { Avatar, Button, DataTable, Icon, Notice, StatusChip } from "../../components/ui";
+import { useInlineFocus } from "./focus";
+import useConfirmation from "./useConfirmation";
+
+import "./academics.css";
 
 const STAFF_URL = "/api/academics/my-program/staff/";
 const SECTIONS_URL = "/api/academics/sections/";
@@ -9,13 +14,16 @@ const MAX_CAPACITY = 200;
 // Secciones del curso con sus cupos y su profesor responsable y, para el Admin de Carrera, el
 // traspaso de cada una a otro profesor de la planta docente (E2-22). `onTransferred(sectionId, professor)`
 // recibe el nuevo profesor para que quien la usa actualice la sección sin volver a cargar el curso.
-// Sin `canTransfer` no se muestra la columna "Traspasar". Con `canEdit` (Admin de Carrera y
-// SuperAdmin) se editan los cupos de las secciones activas (E2-13) y `onEdited(section)` recibe
-// la sección como la responde la API. También se desactivan, se reactivan (también con
-// `onEdited`) y se elimina la última, si está desactivada (E2-14): `onDeleted(sectionId)`.
+// Sin `canTransfer` no se ofrece "Traspasar". Con `canEdit` (Admin de Carrera y SuperAdmin) se
+// editan los cupos de las secciones activas (E2-13) y `onEdited(section)` recibe la sección como
+// la responde la API. También se desactivan, se reactivan (también con `onEdited`) y se elimina la
+// última, si está desactivada (E2-14): `onDeleted(sectionId)`. Las acciones van en la última
+// columna, como botones ghost; las que cambian algo grave piden confirmación en un diálogo.
 export default function SectionsTable({ sections, canTransfer, onTransferred, canEdit, onEdited, onDeleted }) {
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
+  const [confirmation, ask] = useConfirmation();
+  const hintId = useId();
   // Solo se elimina la última sección de su período, para que sigan de 1 a n sin huecos.
   // Se calcula por período, igual que la API, aunque hoy un curso tenga secciones en uno solo.
   const lastNumbers = {};
@@ -24,11 +32,8 @@ export default function SectionsTable({ sections, canTransfer, onTransferred, ca
     lastNumbers[periodId] = Math.max(lastNumbers[periodId] ?? 0, section.number);
   }
 
-  // Pide confirmación si corresponde y muestra el detail de la API si la acción falla.
-  async function run(action, confirmation) {
-    if (confirmation && !window.confirm(confirmation)) {
-      return;
-    }
+  // Muestra el detail de la API si la acción falla.
+  async function run(action) {
     setSending(true);
     setError(null);
     try {
@@ -40,9 +45,15 @@ export default function SectionsTable({ sections, canTransfer, onTransferred, ca
   }
 
   function deactivate(section) {
-    run(async () => {
-      onEdited(await apiFetch(`${SECTIONS_URL}${section.id}/deactivate/`, { method: "POST" }));
-    }, `¿Desactivar la sección ${section.number}? No admitirá nuevas inscripciones ni asignaciones.`);
+    ask({
+      title: `Desactivar la sección ${section.number}`,
+      description: `¿Desactivar la sección ${section.number}? No admitirá nuevas inscripciones ni asignaciones.`,
+      confirmLabel: "Desactivar sección",
+      onConfirm: () =>
+        run(async () => {
+          onEdited(await apiFetch(`${SECTIONS_URL}${section.id}/deactivate/`, { method: "POST" }));
+        }),
+    });
   }
 
   function activate(section) {
@@ -52,10 +63,16 @@ export default function SectionsTable({ sections, canTransfer, onTransferred, ca
   }
 
   function remove(section) {
-    run(async () => {
-      await apiFetch(`${SECTIONS_URL}${section.id}/`, { method: "DELETE" });
-      onDeleted(section.id);
-    }, `¿Eliminar la sección ${section.number}? Esta acción no se puede deshacer.`);
+    ask({
+      title: `Eliminar la sección ${section.number}`,
+      description: `¿Eliminar la sección ${section.number}? Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar sección",
+      onConfirm: () =>
+        run(async () => {
+          await apiFetch(`${SECTIONS_URL}${section.id}/`, { method: "DELETE" });
+          onDeleted(section.id);
+        }),
+    });
   }
 
   function deleteHint(section) {
@@ -69,93 +86,93 @@ export default function SectionsTable({ sections, canTransfer, onTransferred, ca
     return undefined;
   }
 
+  const columns = [
+    { key: "number", label: "N.º de sección", render: (section) => section.number },
+    { key: "capacity", label: "Cupos", align: "right", render: (section) => section.capacity },
+    {
+      key: "professor",
+      label: "Profesor responsable",
+      render: (section) =>
+        section.professor ? (
+          <span className="sga-table__cell-main">
+            <Avatar name={section.professor.full_name} size="sm" />
+            {section.professor.full_name}
+          </span>
+        ) : (
+          <span className="sga-table__sub">Sin profesor</span>
+        ),
+    },
+    {
+      key: "status",
+      label: "Situación",
+      render: (section) => (
+        <StatusChip tone={section.is_active ? "success" : "neutral"}>{section.is_active ? "Activa" : "Desactivada"}</StatusChip>
+      ),
+    },
+  ];
+
+  if (canTransfer || canEdit) {
+    columns.push({
+      key: "actions",
+      label: "Acciones",
+      align: "right",
+      render: (section) => (
+        <div className="sga-table__actions">
+          {/* Una sección sin profesor se asigna (E2-15) y una desactivada no admite cambios. */}
+          {canTransfer && section.professor && section.is_active && (
+            <TransferControl section={section} onTransferred={onTransferred} />
+          )}
+          {/* Una sección desactivada no admite cambios: la API respondería 409. */}
+          {canEdit && section.is_active && <EditControl section={section} onEdited={onEdited} />}
+          {/* El aria-label distingue estos botones de los del curso, que se llaman igual (E2-08). */}
+          {canEdit &&
+            (section.is_active ? (
+              <Button
+                variant="ghost"
+                aria-label={`Desactivar la sección ${section.number}`}
+                disabled={sending}
+                onClick={() => deactivate(section)}
+              >
+                Desactivar
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                aria-label={`Reactivar la sección ${section.number}`}
+                disabled={sending}
+                onClick={() => activate(section)}
+              >
+                Reactivar
+              </Button>
+            ))}
+          {canEdit && (
+            <Button
+              variant="ghost"
+              aria-label={`Eliminar la sección ${section.number}`}
+              aria-describedby={deleteHint(section) ? `${hintId}-${section.id}` : undefined}
+              disabled={sending || deleteHint(section) !== undefined}
+              title={deleteHint(section)}
+              onClick={() => remove(section)}
+            >
+              Eliminar
+            </Button>
+          )}
+          {/* El motivo de que Eliminar esté deshabilitado, también para lectores de pantalla. */}
+          {canEdit && deleteHint(section) && (
+            <span className="sga-sr-only" id={`${hintId}-${section.id}`}>
+              {deleteHint(section)}
+            </span>
+          )}
+        </div>
+      ),
+    });
+  }
+
   return (
     <>
-      {error && <p className="org-error">{error}</p>}
-      <table className="org-table">
-        <thead>
-          <tr>
-            <th>N.º de sección</th>
-            <th>Cupos</th>
-            <th>Profesor responsable</th>
-            <th>Situación</th>
-            {canTransfer && <th>Traspasar</th>}
-            {canEdit && <th>Editar</th>}
-            {canEdit && <th>Disponibilidad</th>}
-            {canEdit && <th>Eliminar</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {sections.map((section) => (
-            <tr key={section.id} className={section.is_active ? undefined : "academics-row-inactive"}>
-              <td>{section.number}</td>
-              <td>{section.capacity}</td>
-              <td>{section.professor ? section.professor.full_name : "Sin profesor"}</td>
-              <td>
-                <span className={`org-badge ${section.is_active ? "org-badge-active" : "org-badge-inactive"}`}>
-                  {section.is_active ? "Activa" : "Desactivada"}
-                </span>
-              </td>
-              {canTransfer && (
-                <td>
-                  {/* Una sección sin profesor se asigna (E2-15) y una desactivada no admite cambios. */}
-                  {section.professor && section.is_active ? (
-                    <TransferControl section={section} onTransferred={onTransferred} />
-                  ) : (
-                    "—"
-                  )}
-                </td>
-              )}
-              {canEdit && (
-                <td>
-                  {/* Una sección desactivada no admite cambios: la API respondería 409. */}
-                  {section.is_active ? <EditControl section={section} onEdited={onEdited} /> : "—"}
-                </td>
-              )}
-              {/* El aria-label distingue estos botones de los del curso, que se llaman igual (E2-08). */}
-              {canEdit && (
-                <td>
-                  {section.is_active ? (
-                    <button
-                      className="org-btn-small"
-                      type="button"
-                      aria-label={`Desactivar la sección ${section.number}`}
-                      disabled={sending}
-                      onClick={() => deactivate(section)}
-                    >
-                      Desactivar
-                    </button>
-                  ) : (
-                    <button
-                      className="org-btn-small"
-                      type="button"
-                      aria-label={`Reactivar la sección ${section.number}`}
-                      disabled={sending}
-                      onClick={() => activate(section)}
-                    >
-                      Reactivar
-                    </button>
-                  )}
-                </td>
-              )}
-              {canEdit && (
-                <td>
-                  <button
-                    className="org-btn-small-destructive"
-                    type="button"
-                    aria-label={`Eliminar la sección ${section.number}`}
-                    disabled={sending || deleteHint(section) !== undefined}
-                    title={deleteHint(section)}
-                    onClick={() => remove(section)}
-                  >
-                    Eliminar
-                  </button>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {error && <Notice tone="danger">{error}</Notice>}
+      <DataTable columns={columns} rows={sections} caption="Secciones del curso" />
+      {confirmation}
     </>
   );
 }
@@ -170,6 +187,36 @@ function apiError(err, fields, fallback) {
   return err.data?.detail ?? fallback;
 }
 
+// Campo numérico compacto para editar o agregar cupos dentro de una fila.
+// Con `errorId`, el campo queda inválido y descrito por el mensaje de error.
+function CapacityInput({ label, value, onChange, inputRef, errorId }) {
+  return (
+    <input
+      ref={inputRef}
+      className="sga-input sga-academics-inline__number"
+      type="number"
+      min="1"
+      max={MAX_CAPACITY}
+      required
+      aria-label={label}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={errorId}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+// Error de un formulario dentro de una fila: debajo de sus controles.
+function InlineError({ id, children }) {
+  if (!children) return null;
+  return (
+    <p className="sga-field__error sga-academics-inline__error" id={id} role="alert">
+      {children}
+    </p>
+  );
+}
+
 // Botón que abre en la misma fila el campo de cupos, con los actuales (E2-13). El número no
 // se edita: las secciones van de 1 a n.
 function EditControl({ section, onEdited }) {
@@ -177,6 +224,8 @@ function EditControl({ section, onEdited }) {
   const [capacity, setCapacity] = useState("");
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
+  const { openerRef, fieldRef } = useInlineFocus(open);
+  const errorId = useId();
 
   function handleOpen() {
     setCapacity(String(section.capacity));
@@ -208,31 +257,28 @@ function EditControl({ section, onEdited }) {
 
   if (!open) {
     return (
-      <button className="org-btn-small" type="button" onClick={handleOpen}>
+      <Button ref={openerRef} variant="ghost" aria-label={`Editar cupos de la sección ${section.number}`} onClick={handleOpen}>
         Editar
-      </button>
+      </Button>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <input
-        className="org-input academics-capacity-input"
-        type="number"
-        min="1"
-        max={MAX_CAPACITY}
-        required
-        aria-label={`Cupos de la sección ${section.number}`}
+    <form className="sga-academics-inline" onSubmit={handleSubmit}>
+      <CapacityInput
+        inputRef={fieldRef}
+        label={`Cupos de la sección ${section.number}`}
         value={capacity}
-        onChange={(event) => setCapacity(event.target.value)}
-      />{" "}
-      <button className="org-btn-primary" type="submit" disabled={sending}>
+        onChange={setCapacity}
+        errorId={error ? errorId : undefined}
+      />
+      <Button type="submit" disabled={sending}>
         Guardar
-      </button>{" "}
-      <button className="org-btn-secondary" type="button" onClick={handleCancel}>
+      </Button>
+      <Button variant="secondary" onClick={handleCancel}>
         Cancelar
-      </button>
-      {error && <p className="org-error">{error}</p>}
+      </Button>
+      <InlineError id={errorId}>{error}</InlineError>
     </form>
   );
 }
@@ -245,6 +291,8 @@ export function AddSectionControl({ courseId, defaultCapacity, onAdded }) {
   const [capacity, setCapacity] = useState("");
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
+  const { openerRef, fieldRef } = useInlineFocus(open);
+  const errorId = useId();
 
   function handleOpen() {
     setCapacity(defaultCapacity ? String(defaultCapacity) : "");
@@ -276,48 +324,43 @@ export function AddSectionControl({ courseId, defaultCapacity, onAdded }) {
 
   if (!open) {
     return (
-      <div className="org-actions">
-        <button className="org-btn-secondary" type="button" onClick={handleOpen}>
-          Agregar sección
-        </button>
-      </div>
+      <Button ref={openerRef} variant="secondary" icon="plus" onClick={handleOpen}>
+        Agregar sección
+      </Button>
     );
   }
 
-  // El error va fuera del formulario, que es una fila (org-actions), para que quede debajo.
   return (
-    <>
-      <form className="org-actions" onSubmit={handleSubmit}>
-        <input
-          className="org-input academics-capacity-input"
-          type="number"
-          min="1"
-          max={MAX_CAPACITY}
-          required
-          aria-label="Cupos de la nueva sección"
-          value={capacity}
-          onChange={(event) => setCapacity(event.target.value)}
-        />
-        <button className="org-btn-primary" type="submit" disabled={sending}>
-          Agregar
-        </button>
-        <button className="org-btn-secondary" type="button" onClick={handleCancel}>
-          Cancelar
-        </button>
-      </form>
-      {error && <p className="org-error">{error}</p>}
-    </>
+    <form className="sga-academics-inline" onSubmit={handleSubmit}>
+      <CapacityInput
+        inputRef={fieldRef}
+        label="Cupos de la nueva sección"
+        value={capacity}
+        onChange={setCapacity}
+        errorId={error ? errorId : undefined}
+      />
+      <Button type="submit" disabled={sending}>
+        Agregar
+      </Button>
+      <Button variant="secondary" onClick={handleCancel}>
+        Cancelar
+      </Button>
+      <InlineError id={errorId}>{error}</InlineError>
+    </form>
   );
 }
 
 // Botón que abre la elección del nuevo profesor. La planta docente se pide recién al abrirlo,
-// y el profesor actual no se ofrece como destino.
+// y el profesor actual no se ofrece como destino. Antes de traspasar se confirma en un diálogo.
 function TransferControl({ section, onTransferred }) {
   const [open, setOpen] = useState(false);
   const [staff, setStaff] = useState(null);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
+  const [confirmation, ask] = useConfirmation();
+  const { openerRef, fieldRef } = useInlineFocus(open);
+  const errorId = useId();
 
   async function handleOpen() {
     setOpen(true);
@@ -335,13 +378,7 @@ function TransferControl({ section, onTransferred }) {
     setError(null);
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    const target = staff.find((member) => String(member.professor.id) === selected).professor;
-    const message = `¿Traspasar la sección ${section.number} de ${section.professor.full_name} a ${target.full_name}? Conserva todo lo registrado y ${section.professor.full_name} dejará de poder modificarla.`;
-    if (!window.confirm(message)) {
-      return;
-    }
+  async function transfer(target) {
     setSending(true);
     setError(null);
     try {
@@ -357,40 +394,62 @@ function TransferControl({ section, onTransferred }) {
     setSending(false);
   }
 
+  function handleSubmit(event) {
+    event.preventDefault();
+    const target = staff?.find((member) => String(member.professor.id) === selected)?.professor;
+    if (!target) return;
+    const current = section.professor.full_name;
+    ask({
+      title: `Traspasar la sección ${section.number}`,
+      description: `¿Traspasar la sección ${section.number} de ${current} a ${target.full_name}? Conserva todo lo registrado y ${current} dejará de poder modificarla.`,
+      confirmLabel: "Traspasar sección",
+      tone: "primary",
+      onConfirm: () => transfer(target),
+    });
+  }
+
   if (!open) {
     return (
-      <button className="org-btn-small" type="button" onClick={handleOpen}>
+      <Button ref={openerRef} variant="ghost" aria-label={`Traspasar la sección ${section.number}`} onClick={handleOpen}>
         Traspasar
-      </button>
+      </Button>
     );
   }
 
   const options = (staff ?? []).filter((member) => member.professor.id !== section.professor.id);
   return (
-    <form onSubmit={handleSubmit}>
-      <select
-        className="org-input"
-        aria-label={`Nuevo profesor de la sección ${section.number}`}
-        value={selected}
-        onChange={(event) => setSelected(event.target.value)}
-        required
-      >
-        <option value="" disabled>
-          {staff && options.length === 0 ? "No hay otros profesores" : "Selecciona un profesor"}
-        </option>
-        {options.map((member) => (
-          <option key={member.id} value={member.professor.id}>
-            {member.professor.full_name} · {member.professor.email}
+    <form className="sga-academics-inline" onSubmit={handleSubmit}>
+      <div className="sga-select-wrap">
+        <select
+          ref={fieldRef}
+          className="sga-input sga-select"
+          aria-label={`Nuevo profesor de la sección ${section.number}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          value={selected}
+          onChange={(event) => setSelected(event.target.value)}
+          required
+        >
+          <option value="" disabled>
+            {staff && options.length === 0 ? "No hay otros profesores" : "Selecciona un profesor"}
           </option>
-        ))}
-      </select>{" "}
-      <button className="org-btn-primary" type="submit" disabled={sending || !selected}>
+          {options.map((member) => (
+            <option key={member.id} value={member.professor.id}>
+              {member.professor.full_name} · {member.professor.email}
+            </option>
+          ))}
+        </select>
+        <Icon name="chevron" size={16} className="sga-select__chevron" />
+      </div>
+      {/* Sin elegir, el selector `required` lo avisa al enviar; solo sin opciones no hay a quién traspasar. */}
+      <Button type="submit" disabled={sending || (staff !== null && options.length === 0)}>
         Confirmar traspaso
-      </button>{" "}
-      <button className="org-btn-secondary" type="button" onClick={handleCancel}>
+      </Button>
+      <Button variant="secondary" onClick={handleCancel}>
         Cancelar
-      </button>
-      {error && <p className="org-error">{error}</p>}
+      </Button>
+      <InlineError id={errorId}>{error}</InlineError>
+      {confirmation}
     </form>
   );
 }

@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
+import { usePageTitle } from "../../components/AppShell";
+import { Field } from "../../components/ui";
 import { canSeeFaculty, facultyPath } from "./facultyAccess";
-import OrgTopbar from "./OrgTopbar";
-import "./organization.css";
+import FormCard from "./FormCard";
 
 const PROGRAMS_URL = "/api/organization/programs/";
 
@@ -22,6 +23,22 @@ export default function NewProgramPage() {
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
 
+  usePageTitle(
+    "Nueva carrera",
+    canSeeFaculty(session)
+      ? [
+          { label: "Inicio", to: "/inicio" },
+          { label: "Facultades", to: "/facultades" },
+          { label: facultyName ?? "…", to: backTo },
+          { label: "Nueva carrera" },
+        ]
+      : [
+          { label: "Inicio", to: "/inicio" },
+          { label: "Mi facultad", to: backTo },
+          { label: "Nueva carrera" },
+        ],
+  );
+
   async function handleSubmit(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -37,43 +54,24 @@ export default function NewProgramPage() {
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={
-          canSeeFaculty(session)
-            ? [
-                { label: "Inicio", to: "/inicio" },
-                { label: "Facultad", to: "/facultades" },
-                { label: facultyName ?? "…", to: backTo },
-                { label: "Nueva carrera" },
-              ]
-            : [
-                { label: "Inicio", to: "/inicio" },
-                { label: "Mi facultad", to: backTo },
-                { label: "Nueva carrera" },
-              ]
-        }
-        title="Crear carrera"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        <form onSubmit={handleSubmit}>
-          <h3 className="org-section-title">Datos de la carrera{facultyName && ` de ${facultyName}`}</h3>
-          <div className="org-field">
-            <label htmlFor="name">Nombre</label>
-            <input className="org-input" id="name" name="name" placeholder="Ingeniería Civil" required />
-          </div>
-          {errors.name && <p className="org-error">{errors.name.join(" ")}</p>}
-          <div className="org-actions">
-            <button className="org-btn-primary" type="submit" disabled={sending}>
-              Crear
-            </button>
-            <Link className="org-btn-secondary" to={backTo}>
-              Cancelar
-            </Link>
-          </div>
-        </form>
-      </div>
-    </section>
+    <div className="sga-page">
+      <FormCard
+        title={`Datos de la carrera${facultyName ? ` de ${facultyName}` : ""}`}
+        onSubmit={handleSubmit}
+        error={errors.detail}
+        submitLabel="Crear carrera"
+        sending={sending}
+        cancelTo={backTo}
+      >
+        <Field
+          label="Nombre"
+          id="name"
+          name="name"
+          placeholder="Ej.: Ingeniería Civil"
+          required
+          error={errors.name?.join(" ")}
+        />
+      </FormCard>
+    </div>
   );
 }

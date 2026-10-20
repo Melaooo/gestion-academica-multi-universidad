@@ -1,0 +1,142 @@
+/* Inter variable, fuente oficial del sistema (Google Fonts, licencia OFL en fonts/). */
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/inter-variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* ==========================================================================
+   Berliné SGA — tokens de diseño. Contrato en frontend/DESIGN.md.
+   Regla: los componentes y las features consumen variables --sga-*; ningún HEX fuera de aquí.
+   ========================================================================== */
+:root {
+  /* ---------- Marca (hoja del Figma) ---------- */
+  --sga-navy: #17262f;
+  --sga-slate: #61767e;
+  --sga-mist: #a6b4b8;
+  --sga-terracotta: #a9816e;
+  --sga-sand: #bc9f90;
+
+  /* ---------- Superficies ---------- */
+  --sga-ground: #f3f4f5;
+  --sga-surface: #ffffff;
+  --sga-raised: #f6f7f8;
+  --sga-border: #e4e8ea;
+  --sga-rule: #eef1f2;
+  --sga-control: #7f9096; /* borde de inputs, casillas y pista del interruptor: 3.4:1 sobre blanco (WCAG 1.4.11) */
+  --sga-control-soft: #c9d1d4; /* bordes punteados de estados vacíos (no son controles) */
+  --sga-overlay: rgba(23, 38, 47, 0.4);
+
+  /* ---------- Texto ---------- */
+  --sga-text: var(--sga-navy);
+  --sga-muted: #5b6f77; /* slate un paso más oscuro: 4.8:1 sobre el lienzo y 4.9:1 sobre las cabeceras de tabla */
+  --sga-faint: #566a71; /* 5.2:1 sobre el fondo gris del lienzo */
+  --sga-text-on-dark: #ffffff;
+  --sga-disabled: #7a8c93; /* ítems «próximamente»: se leen apagados pero legibles (3.5:1) */
+
+  /* ---------- Acento ---------- */
+  --sga-primary: #8f6a58;
+  --sga-primary-hover: #7e5c4c;
+  --sga-primary-ink: #ffffff;
+  --sga-accent-ink: #8a6350;
+  --sga-accent-tint: #f3ece7;
+  --sga-focus: #8f6a58;
+
+  /* ---------- Rail ---------- */
+  --sga-rail-bg: var(--sga-navy);
+  --sga-rail-muted: var(--sga-mist);
+  --sga-rail-active: rgba(255, 255, 255, 0.12);
+  --sga-rail-hover: rgba(255, 255, 255, 0.07);
+  --sga-rail-disabled: #7f9096; /* «próximamente» en el rail: 4.5:1 sobre navy, por debajo del mist (6.9:1) */
+  --sga-rail-logo: var(--sga-terracotta);
+
+  /* ---------- Estados semánticos ---------- */
+  --sga-success: #4f9a6b;
+  --sga-success-bg: #e6f2ea;
+  --sga-success-ink: #2f6b45;
+  --sga-warning: #d7a24a;
+  --sga-warning-bg: #fbefd9;
+  --sga-warning-ink: #8a5a12;
+  --sga-danger: #c9533f;
+  --sga-danger-bg: #fbe7e3;
+  --sga-danger-ink: #a33a2b;
+  --sga-danger-hover: #f6d9d3;
+  --sga-info: var(--sga-terracotta);
+  --sga-info-bg: var(--sga-accent-tint);
+  --sga-info-ink: var(--sga-accent-ink);
+  --sga-neutral-bg: #eef1f2;
+  --sga-neutral-ink: #4f626a;
+
+  /* ---------- Avatares (cinco tonos, por hash del nombre) ---------- */
+  --sga-avatar-1: #17262f;
+  --sga-avatar-2: #61767e;
+  --sga-avatar-3: #a9816e;
+  --sga-avatar-4: #bc9f90;
+  --sga-avatar-5: #4f626a;
+
+  /* ---------- Tipografía ---------- */
+  --sga-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sga-fs-title: 22px;   --sga-lh-title: 28px;
+  --sga-fs-section: 16px; --sga-lh-section: 22px;
+  --sga-fs-card: 15px;    --sga-lh-card: 20px;
+  --sga-fs-body: 14px;    --sga-lh-body: 20px;
+  --sga-fs-label: 13px;   --sga-lh-label: 18px;
+  --sga-fs-meta: 12px;    --sga-lh-meta: 16px;
+  --sga-fs-eyebrow: 11px; --sga-lh-eyebrow: 16px;
+  --sga-fs-kpi: 24px;     --sga-lh-kpi: 28px;
+  --sga-fw-regular: 400; --sga-fw-medium: 500; --sga-fw-semibold: 600; --sga-fw-logo: 700;
+  --sga-tracking-eyebrow: 0.06em;
+
+  /* ---------- Espaciado (base 4) ---------- */
+  --sga-space-1: 4px;  --sga-space-2: 8px;  --sga-space-3: 12px; --sga-space-4: 16px;
+  --sga-space-5: 20px; --sga-space-6: 24px; --sga-space-7: 28px; --sga-space-8: 32px;
+  --sga-space-10: 40px; --sga-space-12: 48px;
+  --sga-gap: 16px;
+  --sga-section-gap: 24px;
+  --sga-card-pad: 20px;
+  --sga-canvas-pad: 28px;
+  --sga-content-max: 1160px;
+  --sga-form-col: 480px;
+
+  /* ---------- Radios ---------- */
+  --sga-radius-control: 8px;
+  --sga-radius-card: 12px;
+  --sga-radius-full: 999px;
+
+  /* ---------- Elevación ---------- */
+  --sga-shadow-card: 0 1px 2px rgba(23, 38, 47, 0.05);
+  --sga-shadow-float: 0 12px 32px -12px rgba(23, 38, 47, 0.25);
+  --sga-focus-ring: 0 0 0 2px var(--sga-surface), 0 0 0 4px var(--sga-focus);
+
+  /* ---------- Tamaños ---------- */
+  --sga-control-h: 36px;
+  --sga-input-h: 38px;
+  --sga-button-lg-h: 40px;
+  --sga-row-h: 44px;
+  --sga-thead-h: 36px;
+  --sga-panel-item-h: 36px;
+  --sga-rail-item-h: 56px;
+  --sga-topbar-h: 64px;
+  --sga-rail-w: 72px;
+  --sga-panel-w: 208px;
+  --sga-mobile-bar-h: 48px;
+  --sga-icon: 20px;
+  --sga-icon-sm: 16px;
+  --sga-avatar-sm: 28px;
+  --sga-avatar-md: 32px;
+  --sga-avatar-lg: 44px;
+
+  /* ---------- Movimiento ---------- */
+  --sga-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sga-dur: 150ms;
+  --sga-dur-drawer: 220ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sga-dur: 0ms;
+    --sga-dur-drawer: 0ms;
+  }
+}

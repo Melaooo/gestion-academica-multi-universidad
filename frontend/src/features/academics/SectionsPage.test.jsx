@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import SectionsPage from "./SectionsPage";
+import { TestLayout } from "./testUtils";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
@@ -52,11 +53,11 @@ function session(roles) {
   return { authenticated: true, user: { email: "jefe@prueba.cl", roles, program: roles.includes("superadmin") ? null : PROGRAM } };
 }
 
-function renderPage(roles = ["program_admin"]) {
+function renderPage(roles = ["program_admin"], { shell = false } = {}) {
   const router = createMemoryRouter(
     [
       {
-        element: <Outlet context={{ session: session(roles) }} />,
+        element: <TestLayout context={{ session: session(roles) }} shell={shell} />,
         children: [{ path: "/secciones", element: <SectionsPage /> }],
       },
     ],
@@ -87,9 +88,9 @@ function chip(name) {
   return screen.getByRole("button", { name });
 }
 
-// La tarjeta de resumen con el rótulo indicado.
+// La métrica con el rótulo indicado.
 function stat(label) {
-  return screen.getByText(label).closest(".org-stat");
+  return screen.getByText(label, { selector: ".sga-metric__label" }).closest(".sga-metric");
 }
 
 function search(text) {
@@ -293,13 +294,13 @@ describe("SectionsPage (E2-12)", () => {
 
     await screen.findByRole("heading", { name: "Desactivadas" });
     search("nada");
-    expect(within(stat("SECCIONES")).getByText("2")).toBeTruthy();
-    expect(within(stat("SIN PROFESOR")).getByText("1")).toBeTruthy();
-    expect(within(stat("DESACTIVADAS")).getByText("1")).toBeTruthy();
+    expect(within(stat("Secciones")).getByText("2")).toBeTruthy();
+    expect(within(stat("Sin profesor")).getByText("1")).toBeTruthy();
+    expect(within(stat("Desactivadas")).getByText("1")).toBeTruthy();
 
     fireEvent.click(chip("Todos (4)"));
-    expect(within(stat("SECCIONES")).getByText("3")).toBeTruthy();
-    expect(within(stat("SIN PROFESOR")).getByText("2")).toBeTruthy();
+    expect(within(stat("Secciones")).getByText("3")).toBeTruthy();
+    expect(within(stat("Sin profesor")).getByText("2")).toBeTruthy();
   });
 
   it("muestra las desactivadas en su propia sección, atenuadas", async () => {
@@ -311,8 +312,8 @@ describe("SectionsPage (E2-12)", () => {
     const [activeTable, inactiveTable] = screen.getAllByRole("table");
     expect(within(activeTable).getAllByRole("row")).toHaveLength(2);
     expect(within(inactiveTable).getByText("Desactivada")).toBeTruthy();
-    expect(row("ICC4204", 1).className).toContain("academics-row-inactive");
-    expect(row("ICC4204", 2).className).not.toContain("academics-row-inactive");
+    expect(row("ICC4204", 1).closest(".sga-academics-inactive")).toBeTruthy();
+    expect(row("ICC4204", 2).closest(".sga-academics-inactive")).toBeNull();
     // La sección va después de la tabla de activas.
     expect(activeTable.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -342,7 +343,8 @@ describe("SectionsPage (E2-12)", () => {
 
     renderPage();
 
-    expect(screen.getByText("Cargando…")).toBeTruthy();
+    // Las métricas y la tabla dicen «Cargando…» a los lectores de pantalla.
+    expect(screen.getAllByText("Cargando…").length).toBeGreaterThan(0);
   });
 
   it("avisa si no hay secciones", async () => {
@@ -401,17 +403,17 @@ describe("SectionsPage (E2-12)", () => {
   it("muestra la carrera del Admin de Carrera en el título", async () => {
     mockApi([]);
 
-    renderPage();
+    renderPage(["program_admin"], { shell: true });
 
-    expect(await screen.findByRole("heading", { name: "Secciones · Ingeniería Civil" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Secciones · Ingeniería Civil" })).toBeTruthy();
   });
 
   it("el título del SuperAdmin no lleva carrera", async () => {
     mockApi([]);
 
-    renderPage(["superadmin"]);
+    renderPage(["superadmin"], { shell: true });
 
-    expect(await screen.findByRole("heading", { name: "Secciones" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Secciones" })).toBeTruthy();
   });
 });
 
@@ -468,7 +470,7 @@ describe("SectionsPage · asignar profesor (E2-15)", () => {
     mockApi([section()], undefined, STAFF);
     renderPage();
     await screen.findByRole("table");
-    expect(within(stat("SIN PROFESOR")).getByText("1")).toBeTruthy();
+    expect(within(stat("Sin profesor")).getByText("1")).toBeTruthy();
     expect(within(row("ICC4204")).getByText("Sin asignar")).toBeTruthy();
     const base = apiFetch.getMockImplementation();
     apiFetch.mockImplementation((url, options = {}) =>
@@ -485,7 +487,7 @@ describe("SectionsPage · asignar profesor (E2-15)", () => {
       body: { professor: 4 },
     });
     expect(within(row("ICC4204")).queryByText("Sin asignar")).toBeNull();
-    expect(within(stat("SIN PROFESOR")).getByText("0")).toBeTruthy();
+    expect(within(stat("Sin profesor")).getByText("0")).toBeTruthy();
     expect(within(row("ICC4204")).getByRole("button", { name: /Cambiar profesor/ })).toBeTruthy();
   });
 
@@ -505,7 +507,7 @@ describe("SectionsPage · asignar profesor (E2-15)", () => {
 
     expect(await within(row("ICC4204")).findByText("Beto Soto")).toBeTruthy();
     expect(within(row("ICC4204")).queryByText("Ana Rojas")).toBeNull();
-    expect(within(stat("SIN PROFESOR")).getByText("0")).toBeTruthy();
+    expect(within(stat("Sin profesor")).getByText("0")).toBeTruthy();
   });
 
   it("cada sección enlaza a sus alumnos, también las desactivadas", async () => {
@@ -514,8 +516,10 @@ describe("SectionsPage · asignar profesor (E2-15)", () => {
     renderPage();
 
     await screen.findByRole("heading", { name: "Desactivadas" });
-    expect(within(row("ICC4204", 1)).getByRole("link", { name: "Alumnos" }).getAttribute("href")).toBe("/secciones/1/alumnos");
-    expect(within(row("ICC4204", 2)).getByRole("link", { name: "Alumnos" }).getAttribute("href")).toBe("/secciones/2/alumnos");
+    const first = within(row("ICC4204", 1)).getByRole("link", { name: "Alumnos de ICC4204 · sección 1" });
+    expect(first.getAttribute("href")).toBe("/secciones/1/alumnos");
+    const second = within(row("ICC4204", 2)).getByRole("link", { name: "Alumnos de ICC4204 · sección 2" });
+    expect(second.getAttribute("href")).toBe("/secciones/2/alumnos");
   });
 
   it("al SuperAdmin no le muestra el enlace a los alumnos", async () => {
@@ -524,7 +528,7 @@ describe("SectionsPage · asignar profesor (E2-15)", () => {
     renderPage(["superadmin"]);
 
     await screen.findByRole("table");
-    expect(screen.queryByRole("link", { name: "Alumnos" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Alumnos/ })).toBeNull();
   });
 
   it("avisa si no se pudo cargar la planta docente", async () => {

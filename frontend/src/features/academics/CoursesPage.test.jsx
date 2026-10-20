@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import CoursesPage from "./CoursesPage";
+import { TestLayout } from "./testUtils";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
@@ -27,11 +28,11 @@ function session(roles) {
   return { authenticated: true, user: { email: "jefe@prueba.cl", roles, program: roles.includes("superadmin") ? null : PROGRAM } };
 }
 
-function renderPage(roles = ["program_admin"], entry = "/cursos") {
+function renderPage(roles = ["program_admin"], entry = "/cursos", { shell = false } = {}) {
   const router = createMemoryRouter(
     [
       {
-        element: <Outlet context={{ session: session(roles) }} />,
+        element: <TestLayout context={{ session: session(roles) }} shell={shell} />,
         children: [{ path: "/cursos", element: <CoursesPage /> }],
       },
     ],
@@ -45,9 +46,9 @@ function row(code) {
   return screen.getByText(code).closest("tr");
 }
 
-// La tarjeta de resumen con el rótulo indicado ("CURSOS" o "DESACTIVADOS").
+// La métrica con el rótulo indicado ("Cursos" o "Desactivados").
 function stat(label) {
-  return screen.getByText(label).closest(".org-stat");
+  return screen.getByText(label, { selector: ".sga-metric__label" }).closest(".sga-metric");
 }
 
 function search(text) {
@@ -60,7 +61,7 @@ afterEach(() => {
 });
 
 describe("CoursesPage (E2-06)", () => {
-  it("lista los cursos con su sigla, nombre, secciones y estado", async () => {
+  it("lista los cursos con su sigla, nombre y estado", async () => {
     apiFetch.mockResolvedValueOnce([course()]);
 
     renderPage();
@@ -69,8 +70,9 @@ describe("CoursesPage (E2-06)", () => {
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/courses/");
     expect(screen.getByRole("link", { name: "ICC4204" }).getAttribute("href")).toBe("/cursos/1");
     expect(within(row("ICC4204")).getByText("Ingeniería de Software")).toBeTruthy();
-    expect(within(row("ICC4204")).getByText("—")).toBeTruthy();
     expect(within(row("ICC4204")).getByText("Activo")).toBeTruthy();
+    // La lista no trae las secciones de cada curso: no hay una columna que siempre diga «—».
+    expect(screen.queryByRole("columnheader", { name: "Secciones" })).toBeNull();
   });
 
   it("enlaza el botón para crear un curso", async () => {
@@ -78,7 +80,7 @@ describe("CoursesPage (E2-06)", () => {
 
     renderPage();
 
-    expect((await screen.findByRole("link", { name: "Crear curso" })).getAttribute("href")).toBe("/cursos/nuevo");
+    expect((await screen.findByRole("link", { name: "Nuevo curso" })).getAttribute("href")).toBe("/cursos/nuevo");
   });
 
   it("avisa si no hay cursos", async () => {
@@ -135,17 +137,17 @@ describe("CoursesPage (E2-06)", () => {
   it("muestra la carrera del Admin de Carrera en el título", async () => {
     apiFetch.mockResolvedValueOnce([]);
 
-    renderPage();
+    renderPage(["program_admin"], "/cursos", { shell: true });
 
-    expect(await screen.findByRole("heading", { name: "Cursos · Ingeniería Civil" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Cursos · Ingeniería Civil" })).toBeTruthy();
   });
 
   it("el título del SuperAdmin no lleva carrera", async () => {
     apiFetch.mockResolvedValueOnce([]);
 
-    renderPage(["superadmin"]);
+    renderPage(["superadmin"], "/cursos", { shell: true });
 
-    expect(await screen.findByRole("heading", { name: "Cursos" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Cursos" })).toBeTruthy();
   });
 
   it("muestra los desactivados en su propia sección, atenuados", async () => {
@@ -162,8 +164,8 @@ describe("CoursesPage (E2-06)", () => {
     expect(within(activeTable).queryByText("ICC1001")).toBeNull();
     expect(within(inactiveTable).getByText("ICC1001")).toBeTruthy();
     expect(within(row("ICC1001")).getByText("Desactivado")).toBeTruthy();
-    expect(row("ICC1001").className).toContain("academics-row-inactive");
-    expect(row("ICC4204").className).not.toContain("academics-row-inactive");
+    expect(row("ICC1001").closest(".sga-academics-inactive")).toBeTruthy();
+    expect(row("ICC4204").closest(".sga-academics-inactive")).toBeNull();
     // La sección va después de la tabla de activos.
     expect(activeTable.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -186,7 +188,7 @@ describe("CoursesPage (E2-06)", () => {
     expect(await screen.findByText("No hay cursos activos que mostrar.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Desactivados" })).toBeTruthy();
     expect(screen.getAllByRole("table")).toHaveLength(1);
-    expect(row("ICC4204").className).toContain("academics-row-inactive");
+    expect(row("ICC4204").closest(".sga-academics-inactive")).toBeTruthy();
   });
 
   it("cuenta los activos y los desactivados en las tarjetas", async () => {
@@ -199,8 +201,8 @@ describe("CoursesPage (E2-06)", () => {
     renderPage();
 
     await screen.findByRole("link", { name: "ICC1001" });
-    expect(within(stat("CURSOS")).getByText("2")).toBeTruthy();
-    expect(within(stat("DESACTIVADOS")).getByText("1")).toBeTruthy();
+    expect(within(stat("Cursos")).getByText("2")).toBeTruthy();
+    expect(within(stat("Desactivados")).getByText("1")).toBeTruthy();
   });
 
   it("busca por sigla y por nombre, sin importar mayúsculas", async () => {
@@ -260,8 +262,8 @@ describe("CoursesPage (E2-06)", () => {
 
     search("ICC4204");
 
-    expect(within(stat("CURSOS")).getByText("2")).toBeTruthy();
-    expect(within(stat("DESACTIVADOS")).getByText("1")).toBeTruthy();
+    expect(within(stat("Cursos")).getByText("2")).toBeTruthy();
+    expect(within(stat("Desactivados")).getByText("1")).toBeTruthy();
   });
 });
 

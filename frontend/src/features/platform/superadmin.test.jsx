@@ -5,7 +5,7 @@ import App from "../../App";
 import { platformRoutes } from "./routes";
 
 const anonymous = { authenticated: false };
-const superadmin = { authenticated: true, user: { email: "superadmin@example.com", roles: ["superadmin"], university: null } };
+const superadmin = { authenticated: true, user: { email: "superadmin@berline.cl", roles: ["superadmin"], university: null } };
 const institutional = { authenticated: true, user: { email: "admin@prueba.cl", roles: ["university_admin"], university: { id: 1, name: "Prueba" } } };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 let currentSession, loginResponse, logoutResponse, sessionResponse, routers;
@@ -17,12 +17,13 @@ function renderApp(path = "/superadmin/login") {
   return router;
 }
 async function submitLogin() {
-  fireEvent.change(await screen.findByLabelText("Correo electrónico"), { target: { value: "superadmin@example.com" } });
+  fireEvent.change(await screen.findByLabelText("Correo electrónico"), { target: { value: "superadmin@berline.cl" } });
   fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave-de-prueba" } });
   fireEvent.submit(screen.getByRole("form", { name: "Iniciar sesión como SuperAdmin" }));
 }
-const findHome = () => screen.findByRole("heading", { name: "Tu plataforma, en un solo lugar." });
-const findLogin = () => screen.findByRole("heading", { name: "Bienvenido a Berliné" });
+const findHome = () => screen.findByRole("heading", { level: 1, name: "Panel de la plataforma" });
+const findLogin = () => screen.findByRole("heading", { level: 1, name: "Administración de la plataforma" });
+const canvas = () => within(document.getElementById("sga-content"));
 
 beforeEach(() => {
   routers = [];
@@ -36,6 +37,7 @@ beforeEach(() => {
     if (path === "/api/accounts/session/") return Promise.resolve(sessionResponse());
     if (path === "/api/accounts/superadmin/login/") return Promise.resolve(loginResponse());
     if (path === "/api/accounts/superadmin/logout/") return Promise.resolve(logoutResponse());
+    if (path === "/api/accounts/logout/") return Promise.resolve(new Response(null, { status: 204 }));
     if (path === "/api/institutions/universities/") return Promise.resolve(json([]));
     throw new Error(`Solicitud inesperada: ${path}`);
   }));
@@ -55,9 +57,9 @@ describe("Acceso SuperAdmin", () => {
     expect(router.state.location.pathname).toBe("/superadmin");
     expect(fetch).toHaveBeenCalledWith("/api/accounts/superadmin/login/", expect.objectContaining({
       method: "POST", credentials: "include", headers: { "Content-Type": "application/json", "X-CSRFToken": "token-inicial" },
-      body: JSON.stringify({ email: "superadmin@example.com", password: "clave-de-prueba" }),
+      body: JSON.stringify({ email: "superadmin@berline.cl", password: "clave-de-prueba" }),
     }));
-    expect(screen.getByText("superadmin@example.com")).toBeTruthy();
+    expect(screen.getByText("superadmin@berline.cl")).toBeTruthy();
   });
   it.each([[400, "Correo o contraseña incorrectos."], [429, "Demasiados intentos fallidos. Intenta de nuevo en 10 minutos."]])("muestra el error real %s sin iniciar sesión", async (status, detail) => {
     loginResponse = () => json({ detail }, status);
@@ -91,7 +93,7 @@ describe("Acceso SuperAdmin", () => {
     loginResponse = () => json({ email: ["Correo inválido."] }, 400);
     renderApp();
     await submitLogin();
-    await screen.findByRole("alert");
+    await screen.findAllByRole("alert");
     const input = screen.getByLabelText("Correo electrónico");
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(input.getAttribute("aria-describedby")).textContent).toBe("Correo inválido.");
@@ -126,7 +128,7 @@ describe("Acceso SuperAdmin", () => {
     renderApp();
     expect(screen.getByRole("status").textContent).toBe("Comprobando tu sesión…");
     await act(async () => rejectSession(new TypeError("Failed to fetch")));
-    await screen.findByRole("heading", { name: "No pudimos comprobar tu sesión" });
+    await screen.findByText("No pudimos comprobar tu sesión");
     expect(screen.queryByRole("form")).toBeNull();
     sessionResponse = () => json(anonymous);
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
@@ -134,39 +136,53 @@ describe("Acceso SuperAdmin", () => {
   });
 });
 
-describe("Layout y navegación", () => {
+
+describe("Marco y navegación", () => {
   beforeEach(() => { currentSession = superadmin; });
-  it("conserva el layout y sesión al navegar a universidades", async () => {
+  it("dibuja el área dentro del marco con el panel de Administración y conserva la sesión al navegar", async () => {
     const router = renderApp("/superadmin");
     await findHome();
-    const nav = screen.getByRole("navigation", { name: "Administración de la plataforma" });
-    fireEvent.click(screen.getByRole("button", { name: "Menú" }));
+    const nav = screen.getByRole("navigation", { name: "Administración" });
     fireEvent.click(within(nav).getByRole("link", { name: "Universidades" }));
     await screen.findByText("No hay universidades registradas.");
     expect(router.state.location.pathname).toBe("/superadmin/universidades");
-    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
-    expect(document.activeElement.id).toBe("sa-content");
-    expect(screen.getByRole("button", { name: "Menú" }).getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Universidades"));
+    expect(screen.getByRole("button", { name: "Salir" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement.id).toBe("superadmin-content"));
     expect(within(nav).getByRole("link", { name: "Universidades" }).getAttribute("aria-current")).toBe("page");
-    expect(within(nav).getByRole("link", { name: "Inicio" }).getAttribute("aria-current")).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Panel" }).getAttribute("aria-current")).toBeNull();
   });
   it("los accesos rápidos llevan a las rutas existentes", async () => {
     const router = renderApp("/superadmin");
     const register = await screen.findByRole("link", { name: /Registrar universidad/ });
     expect(screen.getByRole("link", { name: /Gestionar administradores/ }).getAttribute("href")).toBe("/superadmin/universidades");
     fireEvent.click(register);
-    await screen.findByRole("heading", { name: "Registrar universidad" });
+    await screen.findByRole("heading", { level: 1, name: "Registrar universidad" });
     expect(router.state.location.pathname).toBe("/superadmin/universidades/nueva");
   });
-  it("cierra sesión desde una ruta hija con el token CSRF actual", async () => {
-    const router = renderApp("/superadmin/universidades");
-    await screen.findByText("No hay universidades registradas.");
+  it("muestra las métricas reales de universidades", async () => {
+    renderApp("/superadmin");
+    await findHome();
+    await waitFor(() => expect(canvas().getAllByText("0")).toHaveLength(3));
+  });
+  it("cierra sesión desde el panel con el endpoint SuperAdmin y el token CSRF actual", async () => {
+    const router = renderApp("/superadmin");
+    await findHome();
     document.cookie = "csrftoken=token-rotado; path=/";
     fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
     await findLogin();
     expect(fetch).toHaveBeenCalledWith("/api/accounts/superadmin/logout/", expect.objectContaining({ method: "POST", credentials: "include", headers: { "X-CSRFToken": "token-rotado" } }));
     await act(async () => router.navigate("/superadmin"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/superadmin/login"));
+  });
+  it("cierra sesión desde una ruta hija con el botón Salir del marco", async () => {
+    const router = renderApp("/superadmin/universidades");
+    await screen.findByText("No hay universidades registradas.");
+    document.cookie = "csrftoken=token-rotado; path=/";
+    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
+    await findLogin();
+    expect(router.state.location.pathname).toBe("/superadmin/login");
+    expect(fetch).toHaveBeenCalledWith("/api/accounts/superadmin/logout/", expect.objectContaining({ method: "POST", credentials: "include", headers: { "X-CSRFToken": "token-rotado" } }));
   });
   it("mantiene la sesión local ante un logout fallido y permite reintentar", async () => {
     logoutResponse = () => Promise.reject(new TypeError("Failed to fetch"));
@@ -190,59 +206,12 @@ describe("Layout y navegación", () => {
     await act(async () => resolveLogout(new Response(null, { status: 204 })));
     await findLogin();
   });
-  it("expone el estado del menú y devuelve el foco con Escape", async () => {
-    renderApp("/superadmin");
-    const toggle = await screen.findByRole("button", { name: "Menú" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.keyDown(screen.getByRole("navigation"), { key: "Escape" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(toggle);
-  });
-  it("atrapa Tab en el menú y restaura scroll y foco al cerrarlo", async () => {
-    document.body.style.overflow = "auto";
-    renderApp("/superadmin");
-    const toggle = await screen.findByRole("button", { name: "Menú" });
-    fireEvent.click(toggle);
-    const dialog = screen.getByRole("dialog", { name: "Navegación SuperAdmin" });
-    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cerrar menú" }));
-    expect(document.body.style.overflow).toBe("hidden");
-    expect(document.getElementById("sa-content").parentElement.hasAttribute("inert")).toBe(true);
-    const first = within(dialog).getByRole("link", { name: "Berliné, inicio de SuperAdmin" });
-    const last = within(dialog).getByRole("button", { name: "Cerrar sesión" });
-    last.focus();fireEvent.keyDown(last, { key: "Tab" });expect(document.activeElement).toBe(first);
-    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });expect(document.activeElement).toBe(last);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar menú" }));
-    expect(document.activeElement).toBe(toggle);
-    expect(document.body.style.overflow).toBe("auto");
-    expect(document.getElementById("sa-content").parentElement.hasAttribute("inert")).toBe(false);
-    document.body.style.overflow = "";
-  });
-  it("libera scroll al pasar a escritorio o desmontar el menú", async () => {
-    const router = renderApp("/superadmin");
-    fireEvent.click(await screen.findByRole("button", { name: "Menú" }));
-    fireEvent(window, new Event("resize"));
-    expect(screen.queryByRole("dialog")).toBeNull();expect(document.body.style.overflow).toBe("");
-    expect(document.activeElement.id).toBe("sa-content");
-    fireEvent.click(screen.getByRole("button", { name: "Menú" }));
-    await act(async () => router.navigate("/login"));
-    expect(document.body.style.overflow).toBe("");
-  });
-  it("presenta el error de logout dentro del menú abierto", async () => {
-    logoutResponse = () => Promise.reject(new TypeError("offline"));
-    renderApp("/superadmin");fireEvent.click(await screen.findByRole("button", { name: "Menú" }));
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar sesión" }));
-    expect((await within(dialog).findByRole("alert")).textContent).toContain("No se pudo confirmar el cierre");
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
-  });
-  it("mantiene el inicio institucional fuera del layout SuperAdmin", async () => {
+  it("muestra a un usuario institucional el panel de su universidad y no el de Administración", async () => {
     currentSession = institutional;
     renderApp("/inicio");
-    await screen.findByRole("heading", { name: "Prueba" });
-    expect(document.querySelector(".sa-root")).toBeNull();
-    expect(screen.queryByRole("navigation", { name: "Administración de la plataforma" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Mi universidad" })).toBeTruthy();
+    await screen.findByRole("navigation", { name: "Prueba" });
+    expect(screen.queryByRole("navigation", { name: "Administración" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Panel"));
+    expect(canvas().getByRole("link", { name: "Mi universidad" })).toBeTruthy();
   });
 });

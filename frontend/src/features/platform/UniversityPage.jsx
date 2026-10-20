@@ -1,11 +1,73 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
-import useUniversityOperations from "./hooks/useUniversityOperations";
-import UniversityActionsMenu from "./components/UniversityActionsMenu";
-import UniversityOperationDialog from "./components/UniversityOperationDialog";
+import { useNavigate, useParams } from "react-router-dom";
+
+import { usePageTitle } from "../../components/AppShell";
+import { Button, Card, DataTable, ErrorBlock, LoadingRows, Metric, MetricStrip, Notice, PageActions } from "../../components/ui";
 import AdminDirectory from "./components/AdminDirectory";
 import { adminError } from "./components/adminErrors";
-import { Alert, Button, LoadingState, PageHeader, StatusBadge } from "./components/ui";
+import UniversityActionsMenu from "./components/UniversityActionsMenu";
+import UniversityOperationDialog from "./components/UniversityOperationDialog";
+import useUniversityOperations from "./hooks/useUniversityOperations";
 import useUniversityResource from "./hooks/useUniversityResource";
+
+const SUMMARY_COLUMNS = [
+  { key: "field", label: "Campo", width: "40%", header: true },
+  { key: "value", label: "Valor" },
+];
+
+// Contenido de la ficha una vez cargada la universidad: recién entonces se consultan sus cuentas.
+function UniversityContent({ university, operations }) {
+  const admins = useUniversityResource(`/api/institutions/universities/${university.id}/admins/`);
+  const adminCount = admins.data?.length;
+
+  return (
+    <>
+      {!university.is_active && (
+        <Notice tone="warning">
+          La universidad está desactivada. Sus usuarios no pueden acceder y no se pueden registrar ni reactivar administradores. Puedes
+          reactivarla con «Reactivar universidad».
+        </Notice>
+      )}
+      {operations.notice && <Notice tone="success">{operations.notice}</Notice>}
+
+      <MetricStrip>
+        <Metric label="Estado" value={university.is_active ? "Activa" : "Desactivada"} tone={university.is_active ? "success" : undefined} />
+        <Metric
+          label="Administradores"
+          value={admins.error ? <span className="sga-dash">—</span> : adminCount}
+          loading={!admins.data && !admins.error}
+          caption="cuentas institucionales"
+        />
+        <Metric
+          label="Ayudantes y correctores"
+          value={university.uses_support_roles ? "Habilitados" : "Deshabilitados"}
+          caption="Configuración de nuevas asignaciones"
+        />
+      </MetricStrip>
+
+      <Card title="Resumen" flush>
+        <DataTable
+          columns={SUMMARY_COLUMNS}
+          rows={[
+            { id: "name", field: "Nombre", value: university.name },
+            { id: "domain", field: "Dominio institucional", value: university.domain },
+          ]}
+          caption={`Datos de ${university.name}`}
+        />
+      </Card>
+
+      <AdminDirectory university={university} resource={admins} />
+
+      <PageActions>
+        {university.is_active && (
+          <Button variant="secondary" icon="edit" to={`/superadmin/universidades/${university.id}/editar`}>
+            Editar universidad
+          </Button>
+        )}
+        <UniversityActionsMenu university={university} pending={operations.pending} onSelect={operations.selectOperation} />
+      </PageActions>
+    </>
+  );
+}
 
 function UniversityDetail({ id }) {
   const navigate = useNavigate();
@@ -14,32 +76,31 @@ function UniversityDetail({ id }) {
     if (action === "remove") navigate("/superadmin/universidades", { replace: true });
     else setData(updated);
   });
+  usePageTitle(university?.name ?? "Detalle de universidad", [
+    { label: "Inicio", to: "/superadmin" },
+    { label: "Universidades", to: "/superadmin/universidades" },
+    { label: university?.name ?? "Detalle" },
+  ]);
+
   return (
-    <section className="sa-universities bo-detail">
-      <title>{university ? `${university.name} · Berliné` : "Detalle de universidad · Berliné"}</title>
-      <Link className="bo-back" to="/superadmin/universidades">← Universidades</Link>
-      {!university && !error && <LoadingState>Cargando universidad…</LoadingState>}
-      {error && <div className="sa-panel sa-state-panel"><Alert>{adminError(error, "No se pudo cargar la universidad.")}</Alert><Button variant="quiet" onClick={retry}>Reintentar</Button></div>}
-      {university && <>
-        <div className="bo-page-header">
-          <PageHeader eyebrow="Detalle institucional" title={university.name}>Información de la institución y gestión de sus administradores.</PageHeader>
-          <div className="bo-page-header__actions">{university.is_active && <Link className="bo-btn bo-btn--soft" to={`/superadmin/universidades/${id}/editar`}>Editar universidad</Link>}
-          <UniversityActionsMenu university={university} pending={operations.pending} onSelect={operations.selectOperation} /></div>
-        </div>
-        <dl className="bo-surface bo-summary">
-          <div className="bo-summary__item"><dt className="bo-summary__label">Dominio institucional</dt><dd className="bo-summary__value">{university.domain}</dd></div>
-          <div className="bo-summary__item"><dt className="bo-summary__label">Estado de la universidad</dt><dd className="bo-summary__value"><StatusBadge active={university.is_active} /></dd></div>
-          <div className="bo-summary__item"><dt className="bo-summary__label">Ayudantes y correctores</dt><dd className="bo-summary__value">{university.uses_support_roles ? "Habilitados" : "Deshabilitados"}<span className="bo-summary__hint">Configuración de nuevas asignaciones</span></dd></div>
-        </dl>
-        {!university.is_active && <p className="bo-alert bo-alert--warning">La universidad está desactivada. Sus usuarios no pueden acceder y no se pueden registrar ni reactivar administradores. Puedes reactivarla desde Más acciones.</p>}
-        {operations.notice && <p className="bo-alert bo-alert--success" role="status">{operations.notice}</p>}
-        <AdminDirectory university={university} />
-      </>}
+    <div className="sga-page">
+      {error && (
+        <Card>
+          <ErrorBlock message={adminError(error, "No se pudo cargar la universidad.")} onRetry={retry} />
+        </Card>
+      )}
+      {!university && !error && (
+        <Card>
+          <LoadingRows rows={3} columns={2} label="Cargando universidad…" />
+        </Card>
+      )}
+      {university && <UniversityContent university={university} operations={operations} />}
       <UniversityOperationDialog {...operations} />
-    </section>
+    </div>
   );
 }
 
+// Ficha de una universidad (E1-05 a E1-08): estado, configuración, administradores y operaciones.
 export default function UniversityPage() {
   const { id } = useParams();
   return <UniversityDetail key={id} id={id} />;

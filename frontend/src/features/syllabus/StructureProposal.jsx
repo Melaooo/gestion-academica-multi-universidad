@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { Button, Card, ConfirmDialog, LoadingRows, Notice, PageActions } from "../../components/ui";
 import { getStructure, saveStructure, submitStructure } from "./api";
-import ConfirmBox from "./ConfirmBox";
 import StructureEditor from "./StructureEditor";
 import StructureSummary from "./StructureSummary";
 import { errorsByKey, toContent, toForm } from "./structureForm";
 import StructureView from "./StructureView";
 import { EDITABLE_STATUSES } from "./statuses";
+import { UnsavedChangesDialog, useUnsavedChanges } from "./useUnsavedChanges";
 
 const NO_ERRORS = { units: {}, schedule: {} };
 
@@ -20,7 +21,8 @@ const READ_ONLY_NOTICE = {
 // La propuesta de cronograma `id` del profesor (E3-04, E3-05, E3-06, E3-10 y E3-11): se edita y
 // se envía mientras está en borrador o rechazada; en cualquier otro estado solo se consulta.
 // `onSubmitted` avisa a la página después de enviarla, para actualizar el estado del curso.
-export default function StructureProposal({ id, onSubmitted }) {
+// `actions` va en la cabecera de la tarjeta (por ejemplo, el enlace al syllabus del curso).
+export default function StructureProposal({ id, onSubmitted, actions }) {
   const [structure, setStructure] = useState(null);
   const [form, setForm] = useState(null);
   const [errors, setErrors] = useState(NO_ERRORS);
@@ -97,52 +99,64 @@ export default function StructureProposal({ id, onSubmitted }) {
   const section = structure?.section;
   const editable = structure && section.is_active && EDITABLE_STATUSES.includes(structure.status);
 
+  // Hay cambios sin guardar si el contenido del editor difiere del de la propuesta guardada.
+  const savedContent = useMemo(() => (structure ? JSON.stringify(toContent(toForm(structure))) : null), [structure]);
+  const dirty = Boolean(editable && form) && JSON.stringify(toContent(form)) !== savedContent;
+  const blocker = useUnsavedChanges(dirty);
+
   return (
     <>
-      {errors.detail && <p className="org-error">{errors.detail}</p>}
-      {message && <p className="syl-notice">{message}</p>}
-      {structure === null && !errors.detail && <p className="org-empty">Cargando…</p>}
+      {errors.detail && <Notice tone="danger">{errors.detail}</Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
+      {structure === null && !errors.detail && (
+        <Card title="Cronograma del curso">
+          <LoadingRows rows={4} columns={3} />
+        </Card>
+      )}
       {structure && (
         <>
-          <StructureSummary structure={structure} />
           {structure.rejection_reason && (
-            <div className="syl-rejection">
-              <strong>{structure.status === "rejected" ? "Motivo del rechazo" : "Motivo del rechazo anterior"}</strong>
+            <Notice tone="warning" title={structure.status === "rejected" ? "Motivo del rechazo" : "Motivo del rechazo anterior"}>
               {structure.rejection_reason}
-            </div>
+            </Notice>
           )}
           {!section.is_active && (
-            <p className="syl-notice">La sección está desactivada: puedes consultar la propuesta, pero no editarla ni enviarla.</p>
+            <Notice tone="warning">La sección está desactivada: puedes consultar la propuesta, pero no editarla ni enviarla.</Notice>
           )}
           {section.is_active && READ_ONLY_NOTICE[structure.status] && (
-            <p className="syl-notice">{READ_ONLY_NOTICE[structure.status]}</p>
+            <Notice tone="info">{READ_ONLY_NOTICE[structure.status]}</Notice>
           )}
-          {editable ? (
-            <>
-              <StructureEditor form={form} onChange={setForm} errors={errors} period={section.period} disabled={sending} />
-              {confirming ? (
-                <ConfirmBox
-                  id="syl-confirm-structure"
-                  text="¿Enviar la propuesta a aprobación? Se guardarán tus cambios y no podrás editarla mientras el Admin de Carrera la revisa."
-                  confirmLabel="Sí, enviar"
-                  onConfirm={handleSubmit}
-                  onCancel={() => setConfirming(false)}
-                />
+          <Card title="Cronograma del curso" actions={actions}>
+            <div className="sga-syllabus-stack">
+              <StructureSummary structure={structure} />
+              {editable ? (
+                <StructureEditor form={form} onChange={setForm} errors={errors} period={section.period} disabled={sending} />
               ) : (
-                // Textos y orden del Figma (J2 · 02 Proponer syllabus): la acción principal va primero.
-                <div className="org-actions">
-                  <button className="org-btn-primary" type="button" disabled={sending} onClick={() => setConfirming(true)}>
-                    Enviar a aprobación
-                  </button>
-                  <button className="org-btn-secondary" type="button" disabled={sending} onClick={handleSave}>
-                    Guardar borrador
-                  </button>
-                </div>
+                <StructureView structure={structure} />
               )}
-            </>
-          ) : (
-            <StructureView structure={structure} />
+            </div>
+          </Card>
+          {editable && (
+            // Textos y orden del Figma (J2 · 02 Proponer syllabus): la acción principal va primero.
+            <PageActions>
+              <Button size="lg" disabled={sending} onClick={() => setConfirming(true)}>
+                Enviar a aprobación
+              </Button>
+              <Button size="lg" variant="secondary" disabled={sending} onClick={handleSave}>
+                Guardar borrador
+              </Button>
+            </PageActions>
           )}
+          <ConfirmDialog
+            open={confirming}
+            title="¿Enviar la propuesta a aprobación?"
+            description="Se guardarán tus cambios y no podrás editarla mientras el Admin de Carrera la revisa."
+            confirmLabel="Sí, enviar"
+            pending={sending}
+            onConfirm={handleSubmit}
+            onCancel={() => setConfirming(false)}
+          />
+          <UnsavedChangesDialog blocker={blocker} />
         </>
       )}
     </>

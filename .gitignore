@@ -28,3 +28,8 @@ material/
 
 # Instrucciones para Claude Code (solo local)
 CLAUDE.md
+
+# Herramientas de diseño (solo local)
+.taste-skill/
+.design-lock
+.design-cache/

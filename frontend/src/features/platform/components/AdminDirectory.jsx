@@ -1,10 +1,9 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+
+import { Avatar, Button, Card, DataTable, EmptyState, ErrorBlock, LoadingRows, Notice, StatusChip } from "../../../components/ui";
 import useSuperadminApi from "../hooks/useSuperadminApi";
-import useUniversityResource from "../hooks/useUniversityResource";
-import ConfirmDialog from "./ConfirmDialog";
 import { adminError } from "./adminErrors";
-import { Alert, Button, EmptyState, Icon, LoadingState, StatusBadge } from "./ui";
+import ConfirmDialog from "./ConfirmDialog";
 
 const actions = {
   deactivate: { label: "Desactivar cuenta", result: "desactivada", danger: true },
@@ -12,10 +11,12 @@ const actions = {
   remove: { label: "Eliminar cuenta", result: "eliminada", danger: true },
 };
 
-export default function AdminDirectory({ university }) {
+// Administradores de una universidad (E1-06 a E1-08). `resource` es el resultado de
+// useUniversityResource sobre /admins/: la ficha lo consulta para mostrar también la cantidad.
+export default function AdminDirectory({ university, resource }) {
   const { request, isActive } = useSuperadminApi();
   const url = `/api/institutions/universities/${university.id}/admins/`;
-  const { data: admins, error, retry, setData } = useUniversityResource(url);
+  const { data: admins, error, retry, setData } = resource;
   const [operation, setOperation] = useState(null);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -41,7 +42,7 @@ export default function AdminDirectory({ university }) {
         setData((current) => current.filter((item) => item.id !== admin.id));
       } else {
         const updated = await request(`${url}${admin.id}/${action}/`, { method: "POST" });
-        setData((current) => current.map((item) => item.id === updated.id ? updated : item));
+        setData((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       }
       setNotice(`${admin.email}: cuenta ${actions[action].result} correctamente.`);
       setOperation(null);
@@ -54,42 +55,117 @@ export default function AdminDirectory({ university }) {
     }
   }
 
-  return (
-    <section className="bo-admin-directory" aria-labelledby="sa-admin-heading">
-      {notice && <div role="status" className="bo-alert bo-alert--success"><Icon name="check" /><span>{notice}</span></div>}
-        <div className="bo-section-head">
-          <div><h2 className="bo-section-title" id="sa-admin-heading">Administradores institucionales</h2><p className="bo-sr-only">Cuentas responsables de administrar esta universidad.</p>{admins && <p className="bo-section-desc" role="status">{admins.length} {admins.length === 1 ? "cuenta registrada" : "cuentas registradas"}</p>}</div>
-          {university.is_active && <Link className="bo-btn bo-btn--primary" to={`/superadmin/universidades/${university.id}/administradores/nuevo`}><Icon name="plus" /> Registrar administrador</Link>}
+  const columns = [
+    {
+      key: "email",
+      label: "Correo institucional",
+      render: (admin) => (
+        <span className="sga-table__cell-main">
+          <Avatar name={admin.email} size="sm" />
+          {admin.email}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: "Estado de la cuenta",
+      render: (admin) => <StatusChip tone={admin.is_active ? "success" : "neutral"}>{admin.is_active ? "Activa" : "Desactivada"}</StatusChip>,
+    },
+    {
+      key: "actions",
+      label: "Acciones",
+      align: "right",
+      render: (admin) => (
+        <div className="sga-table__actions" role="group" aria-label={`Acciones de ${admin.email}`}>
+          {admin.is_active ? (
+            <Button key="deactivate" variant="ghost" disabled={pending} onClick={() => select("deactivate", admin)}>
+              Desactivar
+            </Button>
+          ) : (
+            <>
+              {university.is_active && (
+                <Button key="activate" variant="ghost" disabled={pending} onClick={() => select("activate", admin)}>
+                  Reactivar
+                </Button>
+              )}
+              <Button key="remove" variant="ghost" disabled={pending} onClick={() => select("remove", admin)}>
+                Eliminar
+              </Button>
+            </>
+          )}
         </div>
-      <div className="bo-surface bo-table-wrap">
-        {error && <div className="sa-state-panel"><Alert>{adminError(error, "No se pudieron cargar los administradores.")}</Alert><Button variant="quiet" onClick={retry}>Reintentar administradores</Button></div>}
-        {!admins && !error && <div className="sa-state-panel"><LoadingState skeleton>Cargando administradores…</LoadingState></div>}
-        {admins && <>
-          {admins.length === 0 ? <EmptyState title="No hay administradores registrados"><p>{university.is_active ? "Registra una cuenta para que esta universidad pueda comenzar su administración institucional." : "Reactiva la universidad antes de registrar su primer administrador."}</p></EmptyState> :
-            <table className="sa-university-table sa-admin-table bo-table" role="table">
-              <caption className="sa-sr-only">Administradores de {university.name}</caption>
-              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Correo institucional</th><th role="columnheader" scope="col">Estado de la cuenta</th><th role="columnheader" scope="col">Acciones</th></tr></thead>
-              <tbody role="rowgroup">{admins.map((admin) => <tr key={admin.id} role="row">
-                <th role="rowheader" scope="row" className="sa-university-name">{admin.email.split("@")[0]}<wbr />@{admin.email.split("@").slice(1).join("@")}</th>
-                <td role="cell" data-label="Estado"><StatusBadge active={admin.is_active} /></td>
-                <td role="cell" className="sa-row-actions"><div className="bo-row-actions" role="group" aria-label={`Acciones de ${admin.email}`}>
-                  {admin.is_active ? <Button rowAction key="deactivate" variant="text-danger" disabled={pending} onClick={() => select("deactivate", admin)}>Desactivar</Button> : <>
-                    {university.is_active && <Button rowAction key="activate" variant="quiet" disabled={pending} onClick={() => select("activate", admin)}>Reactivar</Button>}
-                    <Button rowAction key="remove" variant="text-danger" disabled={pending} onClick={() => select("remove", admin)}>Eliminar</Button>
-                  </>}
-                </div></td>
-              </tr>)}</tbody>
-            </table>}
-        </>}
-      </div>
-      <p className="bo-note"><Icon name="lock" /> El estado corresponde a la cuenta completa. Una cuenta activa solo puede acceder si su universidad también está activa.</p>
-      {operation && <ConfirmDialog key={`${operation.action}-${operation.admin.id}`} title={`¿${actions[operation.action].label}?`} confirmLabel={actions[operation.action].label}
-        danger={actions[operation.action].danger} pending={pending} error={failure} onConfirm={confirm} onCancel={() => setOperation(null)}>
-        <p className="sa-dialog-entity"><strong>{operation.admin.email}</strong><span>{university.name}</span></p>
-        {operation.action === "deactivate" && <p>Se desactivará la cuenta completa, incluidos sus demás roles si los tiene. La persona perderá el acceso. Sus datos se conservarán y podrás reactivar la cuenta cuando la universidad esté activa.</p>}
-        {operation.action === "activate" && <p>La cuenta volverá a estar activa y podrá acceder con sus roles actuales. La universidad debe permanecer activa para completar esta operación.</p>}
-        {operation.action === "remove" && <p>Se eliminará permanentemente la cuenta. Esta acción no se puede deshacer. Solo se permite si está desactivada, no tiene otros roles ni relaciones que impidan eliminarla.</p>}
-      </ConfirmDialog>}
-    </section>
+      ),
+    },
+  ];
+
+  let content;
+  if (error) {
+    content = <ErrorBlock message={adminError(error, "No se pudieron cargar los administradores.")} onRetry={retry} />;
+  } else if (!admins) {
+    content = <LoadingRows rows={2} columns={3} label="Cargando administradores…" />;
+  } else if (admins.length === 0) {
+    content = (
+      <EmptyState title="No hay administradores registrados">
+        {university.is_active
+          ? "Registra una cuenta para que esta universidad pueda comenzar su administración institucional."
+          : "Reactiva la universidad antes de registrar su primer administrador."}
+      </EmptyState>
+    );
+  } else {
+    content = <DataTable columns={columns} rows={admins} caption={`Administradores de ${university.name}`} />;
+  }
+
+  return (
+    <>
+      {notice && <Notice tone="success">{notice}</Notice>}
+      <Card
+        title="Administradores"
+        meta={admins && <span role="status">{admins.length} {admins.length === 1 ? "cuenta registrada" : "cuentas registradas"}</span>}
+        actions={
+          university.is_active && (
+            <Button icon="plus" to={`/superadmin/universidades/${university.id}/administradores/nuevo`}>
+              Registrar administrador
+            </Button>
+          )
+        }
+        flush={Boolean(admins?.length)}
+      >
+        {content}
+      </Card>
+      <p className="sga-meta">
+        El estado corresponde a la cuenta completa. Una cuenta activa solo puede acceder si su universidad también está activa.
+      </p>
+      {operation && (
+        <ConfirmDialog
+          key={`${operation.action}-${operation.admin.id}`}
+          title={`¿${actions[operation.action].label}?`}
+          confirmLabel={actions[operation.action].label}
+          danger={actions[operation.action].danger}
+          pending={pending}
+          error={failure}
+          onConfirm={confirm}
+          onCancel={() => setOperation(null)}
+        >
+          <p>
+            <strong>{operation.admin.email}</strong> · {university.name}
+          </p>
+          {operation.action === "deactivate" && (
+            <p>
+              Se desactivará la cuenta completa, incluidos sus demás roles si los tiene. La persona perderá el acceso. Sus datos se conservarán y
+              podrás reactivar la cuenta cuando la universidad esté activa.
+            </p>
+          )}
+          {operation.action === "activate" && (
+            <p>La cuenta volverá a estar activa y podrá acceder con sus roles actuales. La universidad debe permanecer activa para completar esta operación.</p>
+          )}
+          {operation.action === "remove" && (
+            <p>
+              Se eliminará permanentemente la cuenta. Esta acción no se puede deshacer. Solo se permite si está desactivada, no tiene otros roles ni
+              relaciones que impidan eliminarla.
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+    </>
   );
 }

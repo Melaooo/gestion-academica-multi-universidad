@@ -1,359 +1,212 @@
-/* Estilos propios de syllabus y estructura (E3); el resto viene de ../organization/organization.css.
-   Los tamaños de letra van en rem, con la misma escala que el marco (components/AppShell.css).
-   Usa los mismos colores que organization.css: los tokens --bo-* solo existen dentro de .bo-app. */
+/* Piezas propias de syllabus y cronograma que no cubren los componentes base
+   (frontend/DESIGN.md). Solo variables --sga-*; todo lo demás sale de components/ui. */
 
-/* Badges de los estados de una propuesta (statuses.jsx). */
-.syl-badge-draft {
-  background: #eceff0;
-  color: #61767e;
+/* ---------- Mis cursos: grid de tarjetas de curso (Figma J2 · 01) ---------- */
+.sga-syllabus-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sga-gap);
 }
 
-.syl-badge-review {
-  background: #fbf0d9;
-  color: #8a6a1f;
+.sga-syllabus-course {
+  display: grid;
+  gap: var(--sga-space-2);
+  align-content: start;
+  justify-items: start;
+  padding: var(--sga-card-pad);
+  background: var(--sga-surface);
+  border: 1px solid var(--sga-border);
+  border-top: 4px solid var(--sga-mist);
+  border-radius: var(--sga-radius-card);
+  box-shadow: var(--sga-shadow-card); /* taste-skill-ignore: borde + sombra suave, DESIGN.md §9.5 */
+  color: var(--sga-text);
+  text-decoration: none;
+  transition: border-color var(--sga-dur) var(--sga-ease);
 }
 
-.syl-badge-approved {
-  background: #e5f0e5;
-  color: #6b8f70;
+.sga-syllabus-course:hover {
+  border-color: var(--sga-control);
 }
 
-.syl-badge-rejected {
-  background: #f7e5de;
-  color: #b05c4a;
+.sga-syllabus-course--new {
+  border-top-color: var(--sga-terracotta);
 }
 
-/* Resumen de la propuesta: estado, sección y fechas de envío y revisión. */
-.syl-summary {
+.sga-syllabus-course--active {
+  border-top-color: var(--sga-slate);
+}
+
+.sga-syllabus-course__title {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-course__meta {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+.sga-syllabus-course__states {
+  display: grid;
+  gap: var(--sga-space-1);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+  font-weight: var(--sga-fw-medium);
+}
+
+/* Texto de estado coloreado solo por su estado (Figma: «Syllabus pendiente» en ámbar). */
+.sga-syllabus-tone--success { color: var(--sga-success-ink); }
+.sga-syllabus-tone--warning { color: var(--sga-warning-ink); }
+.sga-syllabus-tone--danger  { color: var(--sga-danger-ink); }
+.sga-syllabus-tone--neutral { color: var(--sga-muted); }
+
+/* ---------- Datos del curso, solo lectura (Figma J2 · 02) ---------- */
+.sga-syllabus-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sga-gap);
+}
+
+/* ---------- Contenido dentro de una tarjeta ---------- */
+.sga-syllabus-stack {
+  display: grid;
+  gap: var(--sga-gap);
+}
+
+.sga-syllabus-subtitle {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-label {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-label);
+  line-height: var(--sga-lh-label);
+  font-weight: var(--sga-fw-medium);
+}
+
+/* Estado de la propuesta y sus fechas, en una línea. */
+.sga-syllabus-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
   align-items: center;
-  margin: 0 0 16px;
-  font-size: 0.9375rem;
-  color: #61767e;
+  gap: var(--sga-space-2) var(--sga-space-4);
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
 }
 
-/* Motivo de rechazo, destacado mientras la propuesta está rechazada. */
-.syl-rejection {
-  background: #f7e5de;
-  color: #8c4535;
-  border-left: 4px solid #b05c4a;
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin: 0 0 16px;
-  font-size: 1rem;
-}
-
-.syl-rejection strong {
-  display: block;
-  margin-bottom: 4px;
-}
-
-.syl-notice {
-  background: #eef3f4;
-  color: #61767e;
-  border-radius: 8px;
-  padding: 10px 14px;
-  margin: 0 0 16px;
-  font-size: 0.9375rem;
-}
-
-/* El editor completo. Un fieldset no se angosta bajo su contenido si no lleva min-width: 0. */
-.syl-fieldset {
-  border: 0;
-  padding: 0;
+/* ---------- Editor del cronograma ---------- */
+.sga-syllabus-fieldset {
+  display: grid;
+  gap: var(--sga-gap);
+  min-inline-size: 0;
   margin: 0;
-  min-width: 0;
+  padding: 0;
+  border: 0;
 }
 
-/* Confirmación en la misma página (ConfirmBox). */
-.syl-confirm {
-  background: #fbf0d9;
-  border-left: 4px solid #8a6a1f;
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin: 8px 0 0;
-  font-size: 1rem;
-  color: #5c4613;
-}
-
-.syl-confirm p {
-  margin: 0 0 4px;
-}
-
-/* Tablas que se desplazan con poco ancho en vez de cortarse. */
-.syl-scroll {
-  overflow-x: auto;
-}
-
-.syl-table td {
-  vertical-align: top;
-}
-
-.syl-table .org-input {
+.sga-syllabus-fieldset .sga-input {
   width: 100%;
-  min-width: 140px;
-  box-sizing: border-box;
 }
 
-.syl-table textarea.org-input {
-  resize: vertical;
-}
-
-.syl-table .org-error {
-  margin: 6px 0 0;
-}
-
-.syl-row-actions {
+.sga-syllabus-row-actions {
   display: flex;
-  gap: 4px;
-  white-space: nowrap;
+  justify-content: flex-end;
+  gap: var(--sga-space-1);
 }
 
-.syl-add {
-  margin: 8px 0 24px;
+.sga-syllabus-up svg {
+  transform: rotate(180deg);
 }
 
-/* Separación entre la tabla de unidades y la del cronograma (StructureView). */
-.syl-view .org-table {
-  margin-bottom: 24px;
-}
-
-/* ---------- Vistas del Figma (J2) ---------- */
-
-/* Aviso destacado arriba de Mis cursos ("Tienes un curso nuevo asignado"). */
-.syl-banner {
-  background: #f3ebe6;
-  border-left: 4px solid #a9816e;
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin: 0 0 20px;
-  font-size: 0.9375rem;
-  color: #61767e;
-}
-
-.syl-banner strong {
-  display: block;
-  margin-bottom: 2px;
-  color: #a9816e;
-}
-
-/* Tarjetas de Mis cursos: franja superior terracota si falta algo, slate si está listo. */
-.syl-cards {
-  display: grid;
-  /* Nunca más ancha que el espacio disponible, aunque sea menos de 260 px. */
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.syl-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 18px;
-  background: #fff;
-  border: 1px solid #e7eced;
-  border-top: 4px solid #a9816e;
-  border-radius: 8px;
-  color: #17262f;
-  text-decoration: none;
-  box-shadow: 0 1px 2px rgba(23, 38, 47, 0.04);
-}
-
-.syl-card:hover {
-  box-shadow: 0 4px 12px rgba(23, 38, 47, 0.08);
-}
-
-.syl-card.is-ready {
-  border-top-color: #61767e;
-}
-
-.syl-card-title {
-  font-size: 1.0625rem;
-  font-weight: 600;
-}
-
-.syl-card-meta,
-.syl-cell-sub {
-  color: #61767e;
-  font-size: 0.875rem;
-}
-
-.syl-cell-sub {
-  display: block;
-  margin-top: 2px;
-}
-
-.syl-card-states {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.875rem;
-}
-
-.syl-tone-approved {
-  color: #6b8f70;
-}
-
-.syl-tone-pending,
-.syl-tone-draft,
-.syl-tone-in_review {
-  color: #8a6a1f;
-}
-
-.syl-tone-rejected {
-  color: #b05c4a;
-}
-
-/* Datos del curso, como campos de solo lectura. */
-.syl-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
-.syl-field-value {
-  display: block;
-  padding: 10px 12px;
-  background: #fff;
-  border: 1px solid #e7eced;
-  border-radius: 8px;
-  font-size: 0.9375rem;
-}
-
-/* Tarjeta de un PDF. */
-.syl-file {
+/* ---------- Fila de archivo PDF (Figma J2 · 02) ---------- */
+.sga-syllabus-file {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  margin: 0 0 16px;
-  background: #fff;
-  border: 1px solid #e7eced;
-  border-radius: 8px;
+  gap: var(--sga-space-3);
+  padding: var(--sga-space-3) var(--sga-space-4);
+  border: 1px solid var(--sga-border);
+  border-radius: var(--sga-radius-card);
+  background: var(--sga-surface);
 }
 
-.syl-file-empty {
-  justify-content: space-between;
+.sga-syllabus-file--empty {
   border-style: dashed;
-  color: #61767e;
-  font-size: 0.9375rem;
+  color: var(--sga-muted);
 }
 
-.syl-file-tag {
+.sga-syllabus-file__tag {
   flex: none;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: #f7e5de;
-  color: #b05c4a;
-  font-size: 0.8125rem;
-  font-weight: 700;
+  padding: var(--sga-space-1) var(--sga-space-2);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-accent-tint);
+  color: var(--sga-accent-ink);
+  font-size: var(--sga-fs-eyebrow);
+  line-height: var(--sga-lh-eyebrow);
+  font-weight: var(--sga-fw-medium);
 }
 
-.syl-file-info {
-  display: flex;
+.sga-syllabus-file__info {
+  display: grid;
   flex: 1;
-  flex-direction: column;
   min-width: 0;
 }
 
-.syl-file-name {
-  overflow: hidden;
-  color: #17262f;
-  font-size: 1rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sga-syllabus-file__name {
+  overflow-wrap: anywhere;
+  font-weight: var(--sga-fw-medium);
 }
 
-a.syl-file-name:hover {
-  color: #a9816e;
+.sga-syllabus-file__meta {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
 }
 
-.syl-file-meta {
-  color: #61767e;
-  font-size: 0.875rem;
-}
-
-.syl-file-pick {
-  position: relative;
-  flex: none;
+/* El botón «Subir PDF / Reemplazar» es una etiqueta que abre el selector de archivos. */
+.sga-syllabus-pick {
   cursor: pointer;
-  text-decoration: none;
 }
 
-/* El campo del archivo está oculto dentro del botón: el foco se ve en el botón. */
-.syl-file-pick:focus-within {
-  outline: 2px solid #a9816e;
+.sga-syllabus-pick:has(:focus-visible) {
+  outline: 2px solid var(--sga-focus);
   outline-offset: 2px;
 }
 
-/* Syllabus por aprobar. */
-/* Contadores en grilla: con poco ancho pasan a la línea siguiente en vez de salirse
-   (org-stats los deja en una sola fila). */
-.syl-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+/* Ícono «abre en otra pestaña» al final de un enlace de texto (en un botón lo separa el gap). */
+.sga-link.sga-syllabus-external svg {
+  display: inline-block;
+  vertical-align: -2px;
 }
 
-.syl-stats .org-stat {
-  min-width: 0;
-}
-
-.syl-stat-pending {
-  color: #8a6a1f;
-}
-
-.syl-stat-rejected {
-  color: #b05c4a;
-}
-
-.syl-queue tr.is-selected td {
-  background: #f3ebe6;
-}
-
-.syl-review-card {
-  margin-top: 20px;
-  padding: 18px 20px;
-  background: #fff;
-  border: 1px solid #e7eced;
-  border-radius: 8px;
-}
-
-.syl-checks {
+/* ---------- Revisión automática (Figma J2 · 03) ---------- */
+.sga-syllabus-checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 12px;
+  gap: var(--sga-space-2);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.syl-checks li {
-  padding: 4px 10px;
-  border-radius: 11px;
-  font-size: 0.8125rem;
+/* Chips de verificación en «sentence case», con su ícono, como en el Figma. */
+.sga-syllabus-checks .sga-chip {
+  gap: var(--sga-space-1);
+  text-transform: none;
+  letter-spacing: normal;
 }
 
-.syl-checks .is-ok {
-  background: #e5f0e5;
-  color: #6b8f70;
-}
+@media (max-width: 767px) {
+  .sga-syllabus-grid,
+  .sga-syllabus-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-.syl-checks .is-fail {
-  background: #f7e5de;
-  color: #b05c4a;
-}
-
-/* Etiqueta pequeña sobre un dato (por ejemplo, "Revisión automática"). */
-.syl-field-label {
-  display: block;
-  margin: 0 0 6px;
-  color: #61767e;
-  font-size: 0.8125rem;
-  font-weight: 500;
+  .sga-syllabus-file {
+    flex-wrap: wrap;
+  }
 }

@@ -8,8 +8,12 @@ export default function ResultsCount({ count, total, query, filter }) {
     const timer = setTimeout(() => setAnnouncement(`Resultados: ${message}`), 500);
     return () => clearTimeout(timer);
   }, [message, query, filter]);
-  return <>
-    <p className="sa-results-count">{message}</p>
-    <span className="sa-sr-only" aria-live="polite" aria-atomic="true">{announcement}</span>
-  </>;
+  return (
+    <>
+      <p className="sga-meta sga-num">{message}</p>
+      <span className="sga-sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </span>
+    </>
+  );
 }

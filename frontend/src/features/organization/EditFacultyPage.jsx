@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
-import OrgTopbar from "./OrgTopbar";
-import "./organization.css";
+import { usePageTitle } from "../../components/AppShell";
+import { Card, Field, FormError, LoadingRows } from "../../components/ui";
+import FormCard from "./FormCard";
 
 // Editar el nombre de una facultad de la propia universidad (E1-14).
 export default function EditFacultyPage() {
@@ -11,16 +12,23 @@ export default function EditFacultyPage() {
   const navigate = useNavigate();
   const facultyUrl = `/api/organization/faculties/${id}/`;
   const [faculty, setFaculty] = useState(null);
+  // Error al cargar la facultad; los del guardado van en `errors`.
+  const [loadError, setLoadError] = useState(null);
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
 
+  usePageTitle("Editar facultad", [
+    { label: "Inicio", to: "/inicio" },
+    { label: "Facultades", to: "/facultades" },
+    ...(faculty ? [{ label: faculty.name, to: `/facultades/${faculty.id}` }] : []),
+    { label: "Editar" },
+  ]);
+
   useEffect(() => {
     apiFetch(facultyUrl)
       .then(setFaculty)
-      .catch((err) =>
-        setErrors({ detail: err.status === 404 ? "La facultad no existe." : "No se pudo cargar la facultad." }),
-      );
+      .catch((err) => setLoadError(err.status === 404 ? "La facultad no existe." : "No se pudo cargar la facultad."));
   }, [facultyUrl]);
 
   async function handleSubmit(event) {
@@ -38,38 +46,28 @@ export default function EditFacultyPage() {
   }
 
   return (
-    <section className="org-page">
-      <OrgTopbar
-        breadcrumb={[
-          { label: "Inicio", to: "/inicio" },
-          { label: "Facultad", to: "/facultades" },
-          ...(faculty ? [{ label: faculty.name, to: `/facultades/${faculty.id}` }] : []),
-          { label: "Editar" },
-        ]}
-        title="Editar facultad"
-      />
-      <div className="org-content">
-        {errors.detail && <p className="org-error">{errors.detail}</p>}
-        {!faculty && !errors.detail && <p className="org-empty">Cargando…</p>}
-        {faculty && (
-          <form onSubmit={handleSubmit}>
-            <h3 className="org-section-title">Datos de la facultad</h3>
-            <div className="org-field">
-              <label htmlFor="name">Nombre</label>
-              <input className="org-input" id="name" name="name" defaultValue={faculty.name} required />
-            </div>
-            {errors.name && <p className="org-error">{errors.name.join(" ")}</p>}
-            <div className="org-actions">
-              <button className="org-btn-primary" type="submit" disabled={sending}>
-                Guardar
-              </button>
-              <Link className="org-btn-secondary" to="/facultades">
-                Cancelar
-              </Link>
-            </div>
-          </form>
-        )}
-      </div>
-    </section>
+    <div className="sga-page">
+      {!faculty && (
+        <Card title="Datos de la facultad">
+          {loadError ? (
+            <FormError>{loadError}</FormError>
+          ) : (
+            <LoadingRows rows={1} columns={2} label="Cargando la facultad…" />
+          )}
+        </Card>
+      )}
+      {faculty && (
+        <FormCard
+          title="Datos de la facultad"
+          onSubmit={handleSubmit}
+          error={errors.detail}
+          submitLabel="Guardar cambios"
+          sending={sending}
+          cancelTo="/facultades"
+        >
+          <Field label="Nombre" id="name" name="name" defaultValue={faculty.name} required error={errors.name?.join(" ")} />
+        </FormCard>
+      )}
+    </div>
   );
 }

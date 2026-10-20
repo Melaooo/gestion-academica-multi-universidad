@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+
+import { Button, Card, DataTable, Field, FormGrid, Notice, PageActions, PasswordField, StatusChip } from "../../../components/ui";
 import useSuperadminApi from "../hooks/useSuperadminApi";
 import { adminError, fieldMessage } from "./adminErrors";
-import { Alert, Button, Field, Icon, PageHeader, PasswordField, StatusBadge } from "./ui";
 
+const SUMMARY_COLUMNS = [
+  { key: "field", label: "Campo", width: "40%", header: true },
+  { key: "value", label: "Valor" },
+];
+
+// Registro de un Admin de Universidad (E1-06). La contraseña inicial viaja tal cual se escribió
+// y no se vuelve a mostrar.
 export default function AdminRegistrationForm({ university }) {
   const { request, isActive } = useSuperadminApi();
   const [errors, setErrors] = useState({});
@@ -14,8 +21,12 @@ export default function AdminRegistrationForm({ university }) {
   const success = useRef(null);
   const back = `/superadmin/universidades/${university.id}`;
 
-  useEffect(() => { if (errors.detail) summary.current?.focus(); }, [errors]);
-  useEffect(() => { if (saved) success.current?.focus(); }, [saved]);
+  useEffect(() => {
+    if (errors.detail) summary.current?.focus();
+  }, [errors]);
+  useEffect(() => {
+    if (saved) success.current?.focus();
+  }, [saved]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -32,57 +43,119 @@ export default function AdminRegistrationForm({ university }) {
     setErrors({});
     try {
       const account = await request(`/api/institutions/universities/${university.id}/admins/`, {
-        method: "POST", body: { email, password: form.get("password") },
+        method: "POST",
+        body: { email, password: form.get("password") },
       });
       element.reset();
       setSaved({ email: account.email });
     } catch (error) {
       if (!isActive()) return;
       const data = error.data ?? {};
-      setErrors({ ...data, detail: fieldMessage(data.non_field_errors || data.__all__) || adminError(error,
-        Object.keys(data).length ? "Revisa los campos indicados para continuar." : undefined) });
+      setErrors({
+        ...data,
+        detail:
+          fieldMessage(data.non_field_errors || data.__all__) ||
+          adminError(error, Object.keys(data).length ? "Revisa los campos indicados para continuar." : undefined),
+      });
     } finally {
       inFlight.current = false;
       if (isActive()) setPending(false);
     }
   }
 
-  if (saved) return (
-    <section className="sa-saved bo-form-card bo-saved">
-      <span className="sa-success-icon"><Icon name="check" /></span>
-      <h1 ref={success} tabIndex={-1}>Administrador registrado</h1>
-      <p role="status">La cuenta se registró correctamente en {university.name}.</p>
-      <dl className="sa-saved-details"><div><dt>Correo institucional</dt><dd>{saved.email}</dd></div><div><dt>Universidad</dt><dd>{university.name}</dd></div></dl>
-      <p>La persona podrá iniciar sesión con la contraseña inicial que definiste. Compártela por un medio seguro.</p>
-      <Link className="bo-btn bo-btn--primary" to={back}>Volver al detalle</Link>
-    </section>
-  );
+  if (saved) {
+    return (
+      <>
+        <Notice tone="success">
+          <h2 ref={success} tabIndex={-1} className="sga-platform-focus-title">
+            Administrador registrado
+          </h2>
+          <p>La cuenta se registró correctamente en {university.name}.</p>
+        </Notice>
+        <Card title="Resumen" flush>
+          <DataTable
+            columns={SUMMARY_COLUMNS}
+            rows={[
+              { id: "email", field: "Correo institucional", value: saved.email },
+              { id: "university", field: "Universidad", value: university.name },
+            ]}
+            caption="Cuenta registrada"
+          />
+        </Card>
+        <p className="sga-meta">La persona podrá iniciar sesión con la contraseña inicial que definiste. Compártela por un medio seguro.</p>
+        <PageActions>
+          <Button size="lg" to={back}>
+            Volver al detalle
+          </Button>
+        </PageActions>
+      </>
+    );
+  }
 
-  return (<>
-    <PageHeader eyebrow="Administradores institucionales" title="Registrar administrador">Crea una cuenta para administrar {university.name}.</PageHeader>
-    <div className="bo-form-layout">
-      <form className="sa-editor bo-form bo-form-card" aria-label="Registrar administrador" aria-busy={pending} onSubmit={handleSubmit}>
-        <div className="bo-destination"><div><span className="bo-help">Universidad de destino</span><strong>{university.name}</strong><span>{university.domain}</span></div><StatusBadge active={university.is_active} /></div>
-        <div className="bo-form-heading"><h2>Datos de acceso</h2><p>Ambos campos son obligatorios.</p></div>
-        {errors.detail && <div ref={summary} tabIndex={-1}><Alert title="No se pudo registrar la cuenta">{errors.detail}</Alert></div>}
-        <Field label="Correo institucional" name="email" type="email" required maxLength={254} readOnly={pending}
-          autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={`nombre@${university.domain}`}
-          hint={`Obligatorio. Debe pertenecer al dominio ${university.domain}.`} error={fieldMessage(errors.email)} />
-        <PasswordField label="Contraseña inicial" name="password" type="password" required autoComplete="new-password" readOnly={pending}
-          hint="Obligatoria. El servidor comprobará su seguridad al registrar la cuenta. Compártela por un medio seguro."
-          error={fieldMessage(errors.password)} />
-        {errors.role && <Alert>{fieldMessage(errors.role)}</Alert>}
-        <div className="bo-form-actions">
-          {pending ? <Button variant="quiet" disabled>Cancelar</Button> : <Link className="bo-btn bo-btn--soft" to={back}>Cancelar</Link>}
-          <Button type="submit" pending={pending}>{pending ? "Registrando…" : "Registrar administrador"}</Button>
-        </div>
-        {pending && <p className="sa-field-hint" role="status">Registrando la cuenta…</p>}
-      </form>
-      <aside className="bo-guide" aria-label="Universidad de la cuenta">
-        <p className="sa-eyebrow">Universidad de destino</p><h2>{university.name}</h2><p>{university.domain}</p>
-        <div className="bo-guide__item"><strong>Acceso institucional</strong><p>La cuenta recibirá el rol de administrador de esta universidad. Su correo debe usar el dominio institucional exacto.</p></div>
-        <p>La contraseña no se mostrará en el listado ni en la confirmación de registro.</p>
-      </aside>
-    </div>
-  </>);
+  return (
+    <>
+      <Card title={university.name} meta={university.domain} actions={<StatusChip tone="success">Activa</StatusChip>}>
+        <p className="sga-muted">
+          La cuenta recibirá el rol de administrador de esta universidad. Su correo debe usar el dominio institucional exacto. La contraseña no se
+          mostrará en el listado ni en la confirmación de registro.
+        </p>
+      </Card>
+
+      <Card title="Datos de acceso" meta="Ambos campos son obligatorios.">
+        <form className="sga-platform-form" aria-label="Registrar administrador" aria-busy={pending} onSubmit={handleSubmit}>
+          {errors.detail && (
+            <div ref={summary} tabIndex={-1}>
+              <Notice tone="danger" title="No se pudo registrar la cuenta">
+                {errors.detail}
+              </Notice>
+            </div>
+          )}
+          <FormGrid>
+            <Field
+              label="Correo institucional"
+              name="email"
+              type="email"
+              required
+              maxLength={254}
+              readOnly={pending}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              hint={`Obligatorio. Debe pertenecer al dominio ${university.domain}, por ejemplo nombre@${university.domain}.`}
+              error={fieldMessage(errors.email)}
+            />
+            <PasswordField
+              label="Contraseña inicial"
+              name="password"
+              required
+              autoComplete="new-password"
+              readOnly={pending}
+              hint="Obligatoria. El servidor comprobará su seguridad al registrar la cuenta. Compártela por un medio seguro."
+              error={fieldMessage(errors.password)}
+            />
+          </FormGrid>
+          {errors.role && <Notice tone="danger">{fieldMessage(errors.role)}</Notice>}
+          <PageActions>
+            <Button type="submit" size="lg" pending={pending}>
+              {pending ? "Registrando…" : "Registrar administrador"}
+            </Button>
+            {pending ? (
+              <Button variant="secondary" size="lg" disabled>
+                Cancelar
+              </Button>
+            ) : (
+              <Button variant="secondary" size="lg" to={back}>
+                Cancelar
+              </Button>
+            )}
+          </PageActions>
+          {pending && (
+            <p className="sga-sr-only" role="status">
+              Registrando la cuenta…
+            </p>
+          )}
+        </form>
+      </Card>
+    </>
+  );
 }
