@@ -3,14 +3,15 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 
 import Icon from "./icons";
 import { panelFor, railFor } from "./navigation";
-import { Avatar } from "./ui";
+import { Avatar, Notice } from "./ui";
 import "./AppShell.css";
 
 // Marco de todas las pantallas autenticadas (frontend/DESIGN.md §5): rail navy con íconos,
 // panel blanco con la navegación del contexto y el lienzo. El rail y el panel salen de
 // navigation.js; una pantalla puede reemplazar el panel con usePanel().
 //
-// Props: `session` (con user.email y roles), `onLogout` y `children`.
+// Props: `session` (con user.email y roles), `onLogout`, `logoutError` (el mensaje si el último
+// cierre de sesión no llegó al servidor) y `children`.
 // En teléfono el rail y el panel se pliegan a una barra de 48 px con un botón de menú.
 
 const ShellContext = createContext(null);
@@ -43,7 +44,7 @@ export function usePageTitle(title, breadcrumb) {
   }, [setHeader, title, JSON.stringify(breadcrumb)]);
 }
 
-export default function AppShell({ session, onLogout, children }) {
+export default function AppShell({ session, onLogout, logoutError, children }) {
   const { pathname } = useLocation();
   const [panelOverride, setPanel] = useState(null);
   const [header, setHeader] = useState(null);
@@ -85,6 +86,15 @@ export default function AppShell({ session, onLogout, children }) {
 
   const user = session?.user;
   const displayName = user?.full_name || user?.name || user?.email || "";
+
+  // Si el cierre de sesión falla, el error ya llega en `logoutError`: aquí no hay más que hacer.
+  async function handleLogout() {
+    try {
+      await onLogout();
+    } catch {
+      // El marco muestra el aviso.
+    }
+  }
 
   return (
     <ShellContext.Provider value={context}>
@@ -135,7 +145,7 @@ export default function AppShell({ session, onLogout, children }) {
               ),
             )}
             {onLogout && (
-              <button type="button" className="sga-rail__item sga-rail__logout" onClick={onLogout}>
+              <button type="button" className="sga-rail__item sga-rail__logout" onClick={handleLogout}>
                 <Icon name="logout" />
                 <span>Salir</span>
               </button>
@@ -197,6 +207,11 @@ export default function AppShell({ session, onLogout, children }) {
             )}
           </div>
           <main className="sga-canvas" id="sga-content" ref={mainRef} tabIndex={-1}>
+            {logoutError && (
+              <Notice tone="danger" title="No se pudo confirmar el cierre de sesión" className="sga-shell__notice">
+                {logoutError}
+              </Notice>
+            )}
             {children}
           </main>
         </div>

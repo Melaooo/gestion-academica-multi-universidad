@@ -8,7 +8,7 @@ const anonymous = { authenticated: false };
 const superadmin = { authenticated: true, user: { email: "superadmin@berline.cl", roles: ["superadmin"], university: null } };
 const institutional = { authenticated: true, user: { email: "admin@prueba.cl", roles: ["university_admin"], university: { id: 1, name: "Prueba" } } };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
-let currentSession, loginResponse, logoutResponse, sessionResponse, routers;
+let currentSession, loginResponse, logoutResponse, institutionalLogoutResponse, sessionResponse, routers;
 
 function renderApp(path = "/superadmin/login") {
   const router = createMemoryRouter([{ path: "/", element: <App />, children: platformRoutes }], { initialEntries: [path] });
@@ -30,6 +30,7 @@ beforeEach(() => {
   currentSession = anonymous;
   loginResponse = () => json(superadmin);
   logoutResponse = () => new Response(null, { status: 204 });
+  institutionalLogoutResponse = () => new Response(null, { status: 204 });
   sessionResponse = () => json(currentSession);
   document.cookie = "csrftoken=token-inicial; path=/";
   vi.stubGlobal("fetch", vi.fn((path) => {
@@ -37,7 +38,7 @@ beforeEach(() => {
     if (path === "/api/accounts/session/") return Promise.resolve(sessionResponse());
     if (path === "/api/accounts/superadmin/login/") return Promise.resolve(loginResponse());
     if (path === "/api/accounts/superadmin/logout/") return Promise.resolve(logoutResponse());
-    if (path === "/api/accounts/logout/") return Promise.resolve(new Response(null, { status: 204 }));
+    if (path === "/api/accounts/logout/") return Promise.resolve(institutionalLogoutResponse());
     if (path === "/api/institutions/universities/") return Promise.resolve(json([]));
     throw new Error(`Solicitud inesperada: ${path}`);
   }));
@@ -183,6 +184,36 @@ describe("Marco y navegación", () => {
     await findLogin();
     expect(router.state.location.pathname).toBe("/superadmin/login");
     expect(fetch).toHaveBeenCalledWith("/api/accounts/superadmin/logout/", expect.objectContaining({ method: "POST", credentials: "include", headers: { "X-CSRFToken": "token-rotado" } }));
+  });
+  it("mantiene la sesión si Salir no llega al servidor, muestra el error en el marco y permite reintentar", async () => {
+    logoutResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    const router = renderApp("/superadmin/universidades");
+    await screen.findByText("No hay universidades registradas.");
+    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
+    expect((await canvas().findByRole("alert")).textContent).toContain("No se pudo confirmar el cierre de sesión");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(router.state.location.pathname).toBe("/superadmin/universidades");
+    logoutResponse = () => new Response(null, { status: 204 });
+    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
+    await findLogin();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("cierra la sesión local con Salir si el servidor responde con un error", async () => {
+    logoutResponse = () => json({ detail: "Las credenciales de autenticación no se proveyeron." }, 403);
+    const router = renderApp("/superadmin/universidades");
+    await screen.findByText("No hay universidades registradas.");
+    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
+    await findLogin();
+    expect(router.state.location.pathname).toBe("/superadmin/login");
+  });
+  it("mantiene la sesión institucional si Cerrar sesión no llega al servidor", async () => {
+    currentSession = institutional;
+    institutionalLogoutResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    const router = renderApp("/inicio");
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
+    expect((await canvas().findByRole("alert")).textContent).toContain("Comprueba tu conexión");
+    expect(router.state.location.pathname).toBe("/inicio");
+    await waitFor(() => expect(canvas().getByRole("button", { name: "Cerrar sesión" }).disabled).toBe(false));
   });
   it("mantiene la sesión local ante un logout fallido y permite reintentar", async () => {
     logoutResponse = () => Promise.reject(new TypeError("Failed to fetch"));

@@ -1,0 +1,262 @@
+# Arquitectura
+
+Actualiza lo definido en la Entrega 3 (secciones 4, 6 y 7) con lo que se construyó. Las diferencias están resumidas en [Diferencias con la Entrega 3](#diferencias-con-la-entrega-3).
+
+## Vista general
+
+Es una aplicación web con el frontend y el backend separados en el código, pero servidos desde un mismo origen. El navegador carga la aplicación de React, y esta llama a la API REST de Django, que aplica las reglas de negocio, la autenticación y los permisos y es la única que accede a la base de datos.
+
+```mermaid
+flowchart LR
+    U["Usuarios<br/>(navegador)"] -- HTTPS --> W
+    subgraph Render
+        W["Servicio web berline<br/>Gunicorn + Django"]
+        DB[("PostgreSQL<br/>berline-db")]
+    end
+    W -- red privada --> DB
+```
+
+El servicio web responde según la ruta:
+
+- `/api/...`: la API REST, en JSON.
+- `/assets/...` y `/static/...`: los archivos del frontend compilado y de Django, servidos con WhiteNoise.
+- `/admin/`: el admin de Django, solo para desarrollo.
+- Cualquier otra ruta: el `index.html` de React, que resuelve la pantalla en el navegador.
+
+Al compartir el origen, la sesión de Django y el token CSRF funcionan sin CORS ni cookies entre sitios. En desarrollo, el proxy de Vite logra lo mismo redirigiendo `/api` a `localhost:8000`. El detalle del despliegue está en [deploy-render.md](deploy-render.md).
+
+## Tecnologías
+
+| Capa | Tecnología | Versión |
+|---|---|---|
+| Frontend | React con React Router, compilado con Vite | React 19, React Router 7, Vite 8 |
+| Backend | Django con Django REST Framework | Django 6.1, DRF 3.18, Python 3.14 |
+| Base de datos | PostgreSQL | 18 |
+| Servidor | Gunicorn, con WhiteNoise para los archivos estáticos | Gunicorn 26, WhiteNoise 6.12 |
+| Contenedores | Docker y Docker Compose | — |
+| Despliegue | Render: un Web Service con Docker y Render Postgres | Plan Free |
+| Pruebas | Pruebas de Django (backend), Vitest con Testing Library y jsdom (frontend) | Vitest 5 |
+| Integración continua | GitHub Actions | — |
+
+Las dependencias van con versión fija en `requirements.txt` y `frontend/package-lock.json`.
+
+## Organización del código
+
+Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefijo, y cada feature del frontend declara sus pantallas en su `routes.jsx`; así se agregan funcionalidades sin editar archivos compartidos.
+
+| Backend (`backend/`) | Prefijo de la API | Contenido | Historias |
+|---|---|---|---|
+| `config` | — | Configuración, URLs generales, health check y entrega del frontend | — |
+| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11 |
+| `institutions` | `/api/institutions/` | Universidades y sus administradores | E1-03 a E1-09 |
+| `organization` | `/api/organization/` | Facultades, carreras y sus administradores | E1-12 a E1-24 |
+| `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
+| `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
+| `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
+
+| Frontend (`frontend/src/`) | Contenido |
+|---|---|
+| `api/client.js` | `apiFetch`: envía la cookie de sesión, agrega `X-CSRFToken` a lo que no es GET y lanza un error si la respuesta no es 2xx |
+| `router.jsx`, `App.jsx` | Router principal: junta las rutas de cada feature y carga la sesión |
+| `components/AppShell.jsx`, `components/navigation.js` | Marco común de todas las pantallas salvo los inicios de sesión: barra de navegación, panel según el rol y barra superior |
+| `components/ui/`, `styles/` | Componentes base (botones, campos, tablas, diálogos, avisos, filtros) y los tokens del sistema de diseño, documentado en `frontend/DESIGN.md` |
+| `features/platform` | Inicio de sesión, panel de inicio, mi universidad y el área SuperAdmin |
+| `features/organization` | Facultades, carreras y sus administradores |
+| `features/users` | Usuarios de la universidad |
+| `features/academics` | Períodos, cursos, secciones, planta docente, inscripciones, mis secciones y apoyo |
+| `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
+| `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
+
+## Modelo de datos
+
+```mermaid
+erDiagram
+    University ||--o{ User : "cuentas"
+    University ||--o{ Faculty : "facultades"
+    University ||--o{ AcademicPeriod : "períodos"
+    User ||--o{ RoleAssignment : "roles"
+    User ||--o| UserProfile : "datos personales"
+    Faculty ||--o{ Program : "carreras"
+    Faculty |o--o{ RoleAssignment : "Admin de Facultad"
+    Program |o--o{ RoleAssignment : "Admin de Carrera"
+    Program ||--o{ Course : "cursos"
+    Program ||--o{ TeachingStaffMember : "planta docente"
+    User ||--o{ TeachingStaffMember : "profesor"
+    Course ||--o{ Section : "secciones"
+    AcademicPeriod ||--o{ Section : "secciones"
+    User |o--o{ Section : "profesor responsable"
+    Section ||--o{ Enrollment : "inscripciones"
+    User ||--o{ Enrollment : "alumno"
+    Section ||--o{ SectionSupportStaffMember : "apoyo"
+    User ||--o{ SectionSupportStaffMember : "ayudante o corrector"
+    Course ||--o{ CourseSyllabus : "versiones del syllabus"
+    Section ||--o{ SectionStructure : "versiones de la estructura"
+    SectionStructure ||--o{ StructureUnit : "unidades"
+    SectionStructure ||--o{ ScheduleEntry : "cronograma"
+    StructureUnit |o--o{ ScheduleEntry : "unidad"
+
+    University {
+        string name
+        string domain
+        bool is_active
+        bool uses_support_roles
+    }
+    User {
+        string email
+        string username
+        bool is_active
+    }
+    RoleAssignment {
+        string role
+    }
+    UserProfile {
+        string full_name
+        string nationality
+        string rut
+        string address
+    }
+    Faculty {
+        string name
+        bool is_active
+    }
+    Program {
+        string name
+        bool is_active
+    }
+    AcademicPeriod {
+        int year
+        string term
+        date start_date
+        date end_date
+        date grades_deadline
+        bool is_active
+    }
+    Course {
+        string code
+        string name
+        bool is_active
+    }
+    Section {
+        int number
+        int capacity
+        bool is_active
+    }
+    Enrollment {
+        bool is_active
+    }
+    SectionSupportStaffMember {
+        string role
+    }
+    CourseSyllabus {
+        string status
+        bytes pdf
+        string change_reason
+        string rejection_reason
+    }
+    SectionStructure {
+        string status
+        string rejection_reason
+    }
+    StructureUnit {
+        int order
+        string title
+        string description
+    }
+    ScheduleEntry {
+        date date
+        string activity
+    }
+```
+
+`CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
+
+Reglas que garantiza la base de datos, además de las validaciones de la API:
+
+- El dominio de la universidad no se repite. Los nombres de universidades, facultades y carreras no se repiten entre las activas del mismo nivel.
+- El nombre de usuario no se repite dentro de una universidad, y el RUT tampoco.
+- Un usuario no repite un rol. Solo el Admin de Facultad lleva facultad y solo el Admin de Carrera lleva carrera.
+- Un período por año y semestre en cada universidad. La sigla del curso no se repite en la carrera. El número de sección no se repite para un mismo curso y período.
+- Un profesor no se repite en la planta docente de una carrera, un alumno no se repite en una sección y un usuario no repite el mismo rol de apoyo en una sección.
+- Un curso o una sección tiene a lo más una propuesta abierta y una versión vigente, y una propuesta rechazada siempre tiene motivo.
+- Las relaciones usan `PROTECT`: no se borra nada que tenga datos asociados. Por eso eliminar solo funciona con lo que no tiene nada asociado, y lo demás se desactiva ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#eliminar-o-desactivar)).
+
+## API
+
+API REST con JSON, autenticada con la sesión de Django. Toda vista exige sesión iniciada salvo las marcadas como públicas: `GET /api/health/`, `GET /api/accounts/session/` y los inicios y cierres de sesión. El detalle de cada endpoint por historia está en [04-trazabilidad.md](04-trazabilidad.md#de-historia-a-implementación).
+
+Formato de errores, el de Django REST Framework:
+
+- `{"detail": "..."}` para errores generales, con 403, 404, 409 o 429.
+- Un objeto con una lista de errores por campo para las validaciones (400), por ejemplo `{"email": ["El correo debe ser del dominio prueba.cl."]}`.
+- Todos los mensajes están en español.
+
+## Seguridad
+
+Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
+
+| Medida | Estado |
+|---|---|
+| Sesión creada solo después de validar las credenciales | Implementada |
+| HTTPS | Implementado: Render sirve HTTPS, Django redirige HTTP a HTTPS y envía HSTS |
+| Expiración por inactividad | **Pendiente.** La sesión dura lo que define Django por defecto (dos semanas). Si se hace, son 15 minutos con `SESSION_COOKIE_AGE` y `SESSION_SAVE_EVERY_REQUEST` |
+| Invalidar la sesión al cerrarla | Implementado (E1-02 y E1-11) |
+| Cookies `HttpOnly`, `Secure` y `SameSite` | Implementado: la cookie de sesión es `HttpOnly`, ambas son `Secure` fuera de desarrollo y `SameSite=Lax`. La de CSRF no es `HttpOnly` porque el frontend la lee |
+| Límite de intentos | Implementado: 5 intentos fallidos cada 10 minutos por correo e IP, con 429. Ver [limitaciones](#limitaciones-conocidas) |
+| Mensajes de error sin información sensible | Implementado: mismo mensaje para credenciales incorrectas, cuenta desactivada o sin acceso; `DEBUG` desactivado en producción |
+| Contraseñas como hash | Implementado con el hasher de Django (PBKDF2) y sus validadores de contraseña |
+| Autorización por rol y alcance en el backend | Implementada ([02-roles-y-permisos.md](02-roles-y-permisos.md#cómo-se-aplican)) |
+| Validación de los datos recibidos | Implementada con serializers de DRF, validaciones de los modelos y restricciones de la base |
+| Protección frente a inyección SQL | Todo el acceso a datos pasa por el ORM de Django, con consultas parametrizadas |
+| Protección CSRF | Implementada, también en el inicio de sesión |
+| Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo |
+| Acceso directo a la base restringido | Implementado: la base solo acepta conexiones del servicio, por la red privada de Render |
+| Copias de seguridad | **Pendiente:** el plan Free de Render no tiene backups |
+| Secretos fuera del repositorio | Implementado: variables de entorno; `.env` está en `.gitignore`, y Render genera `DJANGO_SECRET_KEY` |
+| Registro de errores | Logs de Render: cada solicitud de Gunicorn y los errores de Django con su traza |
+
+## Despliegue y ambientes
+
+| Ambiente | Cómo se levanta | Datos |
+|---|---|---|
+| Desarrollo | `docker compose up --build` (backend y PostgreSQL) y `npm run dev` (frontend en `localhost:5173`) | Datos de prueba con `loaddata demo` |
+| Render | Blueprint `render.yaml`: un Web Service con Docker que sirve la API y el frontend compilado, y una base Render Postgres, en la región `virginia` | Sin datos de prueba; el SuperAdmin inicial se crea desde las variables de entorno |
+
+La imagen se construye con `backend/Dockerfile` en tres etapas: compila el frontend, instala el backend y ejecuta `collectstatic`, y junta ambos. Al arrancar, `backend/start.sh` aplica las migraciones, crea el SuperAdmin si corresponde y lanza Gunicorn. Variables, costos, logs, errores frecuentes y cómo revertir: [deploy-render.md](deploy-render.md).
+
+## Pruebas e integración continua
+
+- Backend: pruebas de Django por app (`python manage.py test`), con PostgreSQL. Cada endpoint se prueba al menos con el caso que funciona, un rol sin permiso y un usuario de otra universidad.
+- Frontend: Vitest con Testing Library y jsdom (`npm test`), en archivos `*.test.js` y `*.test.jsx` junto a cada pantalla.
+- CI (`.github/workflows/ci.yml`), en cada PR y push hacia `develop` y `main`: revisa que no falten migraciones (`makemigrations --check`), corre las pruebas del backend con PostgreSQL 18 y las del frontend, y compila el frontend. No se integra un PR con el CI en rojo.
+
+## Datos de prueba
+
+`python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Se pueden cargar más de una vez y nunca se cargan en producción, porque sus contraseñas son públicas.
+
+| Cuenta | Rol | Contraseña |
+|---|---|---|
+| `superadmin@example.com` | SuperAdmin | `superadmin` |
+| `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
+| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `admin-prueba` |
+| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `admin-prueba` |
+| `profesor@prueba.cl` | Profesor | `admin-prueba` |
+| `alumno@prueba.cl` | Alumno | `admin-prueba` |
+
+Incluyen además los períodos 2026-20 y 2027-10. Los cursos, las secciones y el syllabus se crean durante la demo.
+
+## Diferencias con la Entrega 3
+
+| Entrega 3 | Implementación | Detalle |
+|---|---|---|
+| Frontend como servicio estático aparte del backend (tabla 4.1) | Un solo servicio sirve la API y el frontend en el mismo origen | Con la API en otro dominio, la cookie de sesión y el token CSRF no funcionan bien entre subdominios de `onrender.com` (ver [deploy-render.md](deploy-render.md)). |
+| Archivos en un almacenamiento aparte, Cloud Storage o S3 (tabla 6.1) | El PDF del syllabus se guarda en PostgreSQL, hasta 10 MB | El disco de Render se borra en cada despliegue, así que un archivo guardado en el servidor se perdería. |
+| El servicio de correo institucional como sistema externo que valida el dominio (figura 1) | El dominio se valida comparando el correo con el dominio registrado de la universidad | No hay integración con un servicio de correo. |
+| Componente de Auditoría (figura 3) | Pendiente para la Épica 7 | Ninguna historia de E1 a E3 registra un historial de cambios. |
+| Roles del Superusuario, Director, Coordinador y Administrativo de Facultad (tabla 4.2) | Roles del Informe 4 | Ver [02-roles-y-permisos.md](02-roles-y-permisos.md#equivalencia-con-los-roles-de-las-entregas-2-y-3). |
+
+## Limitaciones conocidas
+
+- **Límite de intentos por proceso:** el contador usa la caché local de Django, que es de cada proceso de Gunicorn. Con los 2 workers configurados en Render, el límite efectivo puede llegar al doble.
+- **Base de datos de Render Free:** expira 30 días después de crearse y no tiene backups. Pasar a un plan pago tiene costo y requiere la aprobación del equipo.
+- **Servicio Free:** se duerme tras 15 minutos sin tráfico y tarda cerca de un minuto en despertar.
+- **Sin expiración por inactividad:** ver la tabla de [seguridad](#seguridad).

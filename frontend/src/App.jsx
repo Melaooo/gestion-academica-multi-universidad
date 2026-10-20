@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Outlet, useMatches } from "react-router-dom";
+import { Outlet, useLocation, useMatches } from "react-router-dom";
 
 import { apiFetch } from "./api/client";
 import AppShell from "./components/AppShell";
@@ -16,7 +16,13 @@ export default function App() {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [sessionError, setSessionError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Mensaje del último cierre de sesión que no llegó al servidor; lo muestra el marco.
+  const [logoutError, setLogoutError] = useState(null);
+  const { pathname } = useLocation();
   const standaloneLayout = useMatches().some((match) => match.handle?.standaloneLayout);
+
+  // El aviso es de la pantalla donde se intentó salir: al navegar, se descarta.
+  useEffect(() => setLogoutError(null), [pathname]);
 
   const setSession = useCallback((data, { expired = false } = {}) => {
     setSessionExpired(expired);
@@ -44,14 +50,20 @@ export default function App() {
     setAttempt((current) => current + 1);
   };
 
-  // El SuperAdmin cierra su sesión por su propio endpoint. Si la petición falla, la sesión
-  // local se cierra igual: la próxima consulta a /session/ dirá la verdad.
+  // El SuperAdmin cierra su sesión por su propio endpoint. Si el servidor respondió con un
+  // error (por ejemplo, 403 porque la sesión ya venció), no queda sesión que cerrar y se sale
+  // igual. Si la petición no llegó (sin red), la cookie puede seguir valiendo: la sesión local
+  // se mantiene, el marco muestra el error y se relanza para que el botón que llamó lo sepa.
   async function handleLogout() {
     const path = isSuperadmin(session) ? "/api/accounts/superadmin/logout/" : "/api/accounts/logout/";
+    setLogoutError(null);
     try {
       await apiFetch(path, { method: "POST" });
-    } catch {
-      // Sin red o sesión ya vencida: no hay nada más que hacer que salir.
+    } catch (error) {
+      if (error.status === undefined) {
+        setLogoutError("No se pudo cerrar la sesión. Comprueba tu conexión e intenta nuevamente.");
+        throw error;
+      }
     }
     setSession({ authenticated: false });
   }
@@ -85,7 +97,7 @@ export default function App() {
   }
 
   return (
-    <AppShell session={session} onLogout={handleLogout}>
+    <AppShell session={session} onLogout={handleLogout} logoutError={logoutError}>
       {/* Las pantallas leen y cambian la sesión con useOutletContext(). */}
       <Outlet context={context} />
     </AppShell>

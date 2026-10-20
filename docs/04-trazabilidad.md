@@ -1,0 +1,203 @@
+# Trazabilidad: historias, pantallas, API y pull requests
+
+Este documento permite comprobar en ambos sentidos que la documentación y la aplicación coinciden:
+
+1. [Cada historia tiene su pantalla, su API y su PR](#de-historia-a-implementación).
+2. [Cada pantalla de la aplicación pertenece a una historia](#de-pantalla-a-historia).
+3. [Lo que la aplicación hace sin una tarjeta propia está identificado](#funcionalidades-sin-tarjeta-propia).
+
+Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por número). Tablero: <https://trello.com/b/GQfuPWYo/proyecto-berline>. Las rutas de la API van sin el prefijo `/api/`.
+
+## De historia a implementación
+
+### Épica 1
+
+| Historia | Pantalla | API | PR | Tablero |
+|---|---|---|---|---|
+| E1-01 Iniciar sesión como SuperAdmin | `/superadmin/login`, `/superadmin` | `POST accounts/superadmin/login/`, `GET accounts/session/` | #2, #3, #29 | Terminado |
+| E1-02 Cerrar sesión como SuperAdmin | área SuperAdmin | `POST accounts/superadmin/logout/` | #3, #29 | Terminado |
+| E1-03 Registrar universidad | `/superadmin/universidades/nueva` | `POST institutions/universities/` | #5, #29 | Terminado |
+| E1-04 Consultar universidades | `/superadmin/universidades` | `GET institutions/universities/` | #5, #29 | Terminado |
+| E1-05 Editar mi universidad | `/mi-universidad`, `/superadmin/universidades/<id>/editar` | `GET`, `PATCH institutions/universities/<id>/` | #8, #29 | Terminado |
+| E1-06 Eliminar universidad | `/superadmin/universidades` | `POST institutions/universities/<id>/deactivate/`, `.../activate/`, `DELETE institutions/universities/<id>/` | #5, #6, #29 | Terminado |
+| E1-07 Registrar Admin de Universidad | `/superadmin/universidades/<id>/administradores/nuevo` | `POST institutions/universities/<id>/admins/` | #6, #29 | Terminado |
+| E1-08 Desactivar Admin de Universidad | `/superadmin/universidades/<id>` | `GET .../admins/`, `POST .../admins/<user_id>/deactivate/`, `.../activate/`, `DELETE .../admins/<user_id>/` | #6, #29 | Terminado |
+| E1-09 Configurar roles de apoyo | `/mi-universidad` | `PATCH institutions/universities/<id>/` | #8 | Terminado |
+| E1-10 Iniciar sesión institucional | `/login`, `/inicio` | `POST accounts/login/`, `GET accounts/session/` | #7 | Terminado |
+| E1-11 Cerrar sesión institucional | `/inicio` | `POST accounts/logout/` | #7 | Terminado |
+| E1-12 Crear facultad | `/facultades/nueva` | `POST organization/faculties/` | #9 | Terminado |
+| E1-13 Consultar facultades | `/facultades`, `/facultades/<id>` | `GET organization/faculties/`, `GET organization/faculties/<id>/` | #9 | Terminado |
+| E1-14 Editar facultad | `/facultades/<id>/editar` | `PATCH organization/faculties/<id>/` | #9 | Terminado |
+| E1-15 Eliminar facultad | `/facultades` | `POST organization/faculties/<id>/deactivate/`, `.../activate/`, `DELETE organization/faculties/<id>/` | #9 | Terminado |
+| E1-16 Crear carrera | `/facultades/<id>/carreras/nueva` | `POST organization/programs/` | #16 | Terminado |
+| E1-17 Consultar carreras | `/mi-facultad`, `/facultades/<id>`, `/facultades/<id>/carreras/<programId>` | `GET organization/programs/`, `GET organization/my-faculty/` | #16 | Terminado |
+| E1-18 Editar carrera | `/facultades/<id>/carreras/<programId>/editar` | `PATCH organization/programs/<id>/` | #16 | Terminado |
+| E1-19 Eliminar carrera | `/mi-facultad`, `/facultades/<id>` | `POST organization/programs/<id>/deactivate/`, `.../activate/`, `DELETE organization/programs/<id>/` | #16 | Terminado |
+| E1-20 Registrar Admin de Facultad | `/facultades/<id>/administradores/nuevo`, `/mi-facultad` | `POST organization/faculties/<id>/admins/`, `GET organization/my-faculty/` | #11 | Terminado |
+| E1-21 Registrar Admin de Carrera | `/facultades/<id>/carreras/<programId>/administradores/nuevo`, `/mi-carrera` | `POST organization/programs/<id>/admins/`, `GET organization/my-program/` | #20 | Terminado |
+| E1-22 Consultar Admins de Carrera | `/mi-facultad`, `/facultades/<id>` | `GET organization/program-admins/`, `GET organization/program-admins/<id>/` | #20 | Terminado |
+| E1-23 Editar Admin de Carrera | `/facultades/<id>/administradores-carrera/<adminId>/editar` | `PATCH organization/program-admins/<id>/` | #22 | Terminado |
+| E1-24 Desactivar Admin de Carrera | `/mi-facultad`, `/facultades/<id>` | `POST organization/program-admins/<id>/deactivate/`, `.../activate/` | #23 | Terminado |
+| E1-25 Registrar usuario de universidad | `/usuarios/nuevo` | `POST users/` | #12 | Terminado |
+| E1-26 Consultar usuarios de universidad | `/usuarios` | `GET users/`, `GET users/<id>/` | #19 | Terminado |
+| E1-27 Editar usuario de universidad | `/usuarios/<id>/editar` | `PATCH users/<id>/` | #19 | Terminado |
+| E1-28 Desactivar usuario de universidad | `/usuarios` | `POST users/<id>/deactivate/`, `.../activate/` | #19 | Terminado |
+| E1-29 Cambiar mi contraseña | — | — | — | Por hacer |
+
+### Épica 2
+
+| Historia | Pantalla | API | PR | Tablero |
+|---|---|---|---|---|
+| E2-01 Crear período académico | `/periodos/nuevo` | `POST academics/periods/` | #25 | Terminado |
+| E2-02 Consultar períodos académicos | `/periodos` | `GET academics/periods/` | #25 | Terminado |
+| E2-03 Editar período académico | `/periodos/<id>/editar` | `GET`, `PATCH academics/periods/<id>/` | #25 | Terminado |
+| E2-04 Eliminar período académico | `/periodos` | `POST academics/periods/<id>/deactivate/`, `.../activate/`, `DELETE academics/periods/<id>/` | #25 | Terminado |
+| E2-05 Crear curso | `/cursos/nuevo` | `POST academics/courses/` | #10, #27 | Terminado |
+| E2-06 Consultar cursos | `/cursos`, `/cursos/<id>` | `GET academics/courses/`, `GET academics/courses/<id>/` | #30 | Terminado |
+| E2-07 Editar curso | `/cursos/<id>/editar` | `PATCH academics/courses/<id>/` | #50 | Terminado |
+| E2-08 Eliminar curso | `/cursos/<id>` | `POST academics/courses/<id>/deactivate/`, `.../activate/`, `DELETE academics/courses/<id>/` | #52 | Terminado |
+| E2-09 Agregar profesor a planta docente | `/mi-carrera` | `GET`, `POST academics/my-program/staff/`, `GET .../staff/candidates/` | #31 | Terminado |
+| E2-10 Quitar profesor de planta docente | `/mi-carrera` | `DELETE academics/my-program/staff/<id>/` | #31 | Terminado |
+| E2-11 Crear sección | `/cursos/nuevo`, `/cursos/<id>` | `POST academics/courses/` (secciones iniciales), `POST academics/sections/` | #27, #36, #53 | Terminado |
+| E2-12 Consultar secciones de la carrera | `/secciones` | `GET academics/sections/` | #41 | Terminado |
+| E2-13 Editar sección | `/cursos/<id>` | `PATCH academics/sections/<id>/` | #53 | Terminado |
+| E2-14 Eliminar sección | `/cursos/<id>` | `POST academics/sections/<id>/deactivate/`, `.../activate/`, `DELETE academics/sections/<id>/` | #56 | Terminado |
+| E2-15 Asignar profesor a sección | `/secciones` | `PUT academics/sections/<id>/professor/` | #34, #48 | Terminado |
+| E2-16 Inscribir alumno en sección | `/secciones`, `/secciones/<id>/alumnos` | `GET`, `POST academics/sections/<id>/students/`, `GET .../students/candidates/` | #39, #55 | Terminado |
+| E2-17 Desinscribir alumno de sección | `/secciones/<id>/alumnos` | `DELETE academics/sections/<id>/students/<id>/` | #55 | Terminado |
+| E2-18 Asignar ayudante o corrector | `/mis-secciones/<id>/apoyo`, `/secciones-de-apoyo` | `GET`, `POST academics/my-sections/<id>/support/`, `GET academics/my-support-sections/` | #46 | Terminado |
+| E2-19 Quitar ayudante o corrector | `/mis-secciones/<id>/apoyo` | `DELETE academics/my-sections/<id>/support/<id>/` | #46 | Terminado |
+| E2-20 Ver mis secciones | `/mis-secciones` | `GET academics/my-sections/` | #46 | Terminado |
+| E2-21 Ver alumnos de la sección | `/mis-secciones/<id>/alumnos` | `GET academics/my-sections/<id>/students/` | #46 | Terminado |
+| E2-22 Traspasar sección a otro profesor | `/cursos/<id>` | `POST academics/sections/<id>/transfer/` | #47 | Terminado |
+
+### Épica 3
+
+| Historia | Pantalla | API | PR | Tablero |
+|---|---|---|---|---|
+| E3-01 Crear syllabus de curso | `/mis-cursos/<sectionId>/syllabus` | `POST syllabus/courses/<id>/syllabi/`, `PUT syllabus/syllabi/<id>/` | #33, #49 | Terminado |
+| E3-02 Consultar syllabus vigente | `/mis-cursos/<sectionId>/syllabus` | `GET syllabus/courses/<id>/current-syllabus/`, `GET syllabus/syllabi/<id>/file/` | #33, #49 | Terminado |
+| E3-03 Editar syllabus propuesto | `/mis-cursos/<sectionId>/syllabus` | `PUT syllabus/syllabi/<id>/` | #33, #49 | Terminado |
+| E3-04 Crear propuesta de estructura | `/mis-cursos/<sectionId>/cronograma` | `POST syllabus/sections/<id>/structures/`, `PUT syllabus/structures/<id>/` | #28, #32 | Terminado |
+| E3-05 Editar propuesta de estructura | `/mis-cursos/<sectionId>/cronograma` | `PUT syllabus/structures/<id>/` | #28, #32 | Terminado |
+| E3-06 Enviar propuesta a revisión | `/mis-cursos/<sectionId>/syllabus`, `/mis-cursos/<sectionId>/cronograma` | `POST syllabus/syllabi/<id>/submit/`, `POST syllabus/structures/<id>/submit/` | #28, #32, #33, #49 | Terminado |
+| E3-07 Consultar propuestas pendientes | `/coordinacion/por-aprobar` | `GET syllabus/syllabi/`, `GET syllabus/structures/`, `GET` del detalle de cada una | #35, #38, #42, #49 | Terminado |
+| E3-08 Aprobar propuesta | `/coordinacion/por-aprobar`, `/coordinacion/cronogramas/<id>` | `POST syllabus/syllabi/<id>/approve/`, `POST syllabus/structures/<id>/approve/` | #35, #38, #42, #49 | Terminado |
+| E3-09 Rechazar propuesta | `/coordinacion/por-aprobar`, `/coordinacion/cronogramas/<id>` | `POST syllabus/syllabi/<id>/reject/`, `POST syllabus/structures/<id>/reject/` | #35, #38, #42, #49 | Terminado |
+| E3-10 Consultar estado de propuesta | `/mis-cursos` y sus pantallas de syllabus y cronograma | `GET syllabus/my-courses/`, `GET syllabus/my-sections/`, `GET syllabus/syllabi/<id>/`, `GET syllabus/structures/<id>/` | #28, #32, #33, #49 | Terminado |
+| E3-11 Corregir propuesta rechazada | `/mis-cursos/<sectionId>/syllabus`, `/mis-cursos/<sectionId>/cronograma` | `PUT` y `submit` de E3-03, E3-05 y E3-06 | #28, #32, #33, #49 | Terminado |
+| E3-12 Solicitar cambio al syllabus autorizado | `/mis-cursos/<sectionId>/syllabus` | `POST syllabus/courses/<id>/syllabi/`, `PUT syllabus/syllabi/<id>/` (motivo del cambio) | #33, #38, #49 | Terminado |
+| E3-13 Consultar syllabus y cronograma | `/mis-cursos`, `/mis-cursos/<sectionId>/syllabus`, `/mis-cursos/<sectionId>/cronograma` | `GET syllabus/my-courses/`, `GET syllabus/courses/<id>/current-syllabus/`, `GET syllabus/syllabi/<id>/file/`, `GET syllabus/sections/<id>/current-structure/` | #40, #54 | Terminado |
+
+PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`) y #59 (rediseño del frontend según el sistema de diseño del Figma).
+
+El #59 cambió todas las pantallas de las tablas anteriores, con el mismo marco y los mismos componentes, sin cambiar la API ni las rutas.
+
+## De pantalla a historia
+
+Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La columna "Quién" es el rol que la usa; el SuperAdmin también entra donde se indica.
+
+| Ruta | Quién | Historias |
+|---|---|---|
+| `/` | todos | E1-01, E1-10 (lleva a `/superadmin`, `/inicio` o `/login`) |
+| `/login` | usuario institucional | E1-10 |
+| `/inicio` (panel) | usuario institucional | E1-10, E1-11 |
+| `/mi-universidad` | Admin de Universidad | E1-05, E1-09 |
+| `/superadmin/login` | SuperAdmin | E1-01 |
+| `/superadmin` (panel) | SuperAdmin | E1-01, E1-02, E1-04 |
+| `/superadmin/universidades` | SuperAdmin | E1-04, E1-06 |
+| `/superadmin/universidades/nueva` | SuperAdmin | E1-03 |
+| `/superadmin/universidades/<id>` | SuperAdmin | E1-08 |
+| `/superadmin/universidades/<id>/editar` | SuperAdmin | E1-05 |
+| `/superadmin/universidades/<id>/administradores/nuevo` | SuperAdmin | E1-07 |
+| `/facultades` | Admin de Universidad y SuperAdmin | E1-13, E1-15 |
+| `/facultades/nueva` | Admin de Universidad y SuperAdmin | E1-12 |
+| `/facultades/<id>` | Admin de Universidad y SuperAdmin | E1-13, E1-17, E1-22 |
+| `/facultades/<id>/editar` | Admin de Universidad y SuperAdmin | E1-14 |
+| `/facultades/<id>/administradores/nuevo` | Admin de Universidad y SuperAdmin | E1-20 |
+| `/mi-facultad` | Admin de Facultad | E1-17, E1-19, E1-20, E1-22, E1-24 |
+| `/facultades/<id>/carreras/nueva` | Admin de Facultad, Admin de Universidad y SuperAdmin | E1-16 |
+| `/facultades/<id>/carreras/<programId>` | Admin de Facultad, Admin de Universidad y SuperAdmin | E1-17, E1-21 |
+| `/facultades/<id>/carreras/<programId>/editar` | Admin de Facultad, Admin de Universidad y SuperAdmin | E1-18 |
+| `/facultades/<id>/carreras/<programId>/administradores/nuevo` | Admin de Facultad, Admin de Universidad y SuperAdmin | E1-21 |
+| `/facultades/<id>/administradores-carrera/<adminId>/editar` | Admin de Facultad, Admin de Universidad y SuperAdmin | E1-23 |
+| `/mi-carrera` | Admin de Carrera | E1-21, E2-09, E2-10 |
+| `/usuarios` | Admin de Universidad | E1-26, E1-28 |
+| `/usuarios/nuevo` | Admin de Universidad | E1-25 |
+| `/usuarios/<id>/editar` | Admin de Universidad | E1-27 |
+| `/periodos` | Admin de Universidad y SuperAdmin | E2-02, E2-04 |
+| `/periodos/nuevo` | Admin de Universidad y SuperAdmin | E2-01 |
+| `/periodos/<id>/editar` | Admin de Universidad y SuperAdmin | E2-03 |
+| `/cursos` | Admin de Carrera y SuperAdmin | E2-06 |
+| `/cursos/nuevo` | Admin de Carrera y SuperAdmin | E2-05, E2-11 |
+| `/cursos/<id>` | Admin de Carrera y SuperAdmin | E2-06, E2-08, E2-11, E2-13, E2-14, E2-22 |
+| `/cursos/<id>/editar` | Admin de Carrera y SuperAdmin | E2-07 |
+| `/secciones` | Admin de Carrera y SuperAdmin | E2-12, E2-15, E2-16 |
+| `/secciones/<id>/alumnos` | Admin de Carrera | E2-16, E2-17 |
+| `/mis-secciones` | Profesor | E2-20 |
+| `/mis-secciones/<id>/alumnos` | Profesor | E2-21 |
+| `/mis-secciones/<id>/apoyo` | Profesor | E2-18, E2-19, E1-09 |
+| `/secciones-de-apoyo` | Ayudante y Corrector | E2-18 |
+| `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
+| `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
+| `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |
+| `/coordinacion/por-aprobar` | Admin de Carrera | E3-07, E3-08, E3-09 |
+| `/coordinacion/cronogramas/<id>` | Admin de Carrera | E3-07, E3-08, E3-09 |
+
+Rutas técnicas, sin pantalla de usuario: `/api/health/` (lo usa Render para saber si el servicio está arriba), `/api/accounts/session/` (estado de la sesión y cookie CSRF, que usan E1-01 y E1-10) y `/admin/` (admin de Django, solo para desarrollo).
+
+## Funcionalidades sin tarjeta propia
+
+Lo que la aplicación hace además de lo que piden las historias. Cada una está documentada en la ficha de su historia en [03-casos-de-uso.md](03-casos-de-uso.md), bajo "Agregado en la implementación". La última columna indica si ya tiene registro en el tablero.
+
+| Funcionalidad | Documentada en | Registro en Trello |
+|---|---|---|
+| Modelo de usuarios y roles, y comando `crear_superadmin` | E1-01 | Comentario en E1-01 |
+| El SuperAdmin ve y opera en todas las universidades: facultades, carreras, períodos, cursos, secciones y usuarios | E1-03, [02-roles-y-permisos.md](02-roles-y-permisos.md) | Comentario en E1-03 |
+| El SuperAdmin edita una universidad | E1-05 | Comentario en E1-05 |
+| Reactivar una universidad | E1-06 | Comentario en E1-06 |
+| Reactivar un Admin de Universidad | E1-08 | Comentario en E1-08 |
+| Eliminar un Admin de Universidad desactivado | E1-08 | Comentario en E1-08 |
+| Reactivar una facultad | E1-15 | — |
+| El Admin de Universidad también administra carreras y sus Admins de Carrera (las historias nombran al Admin de Facultad) | E1-16 a E1-24, [02-roles-y-permisos.md](02-roles-y-permisos.md) | — |
+| Reactivar una carrera | E1-19 | — |
+| Reactivar un Admin de Carrera | E1-24 | — |
+| Reactivar un usuario de universidad | E1-28 | — |
+| Reactivar un período académico | E2-04 | — |
+| Reactivar un curso | E2-08 | — |
+| Reactivar una sección | E2-14 | — |
+| "Secciones de apoyo": el ayudante o corrector ve las secciones donde fue asignado | E2-18 | — |
+| Ver el PDF del syllabus (es la forma de consultarlo) | E3-02, E3-13 | — |
+| Contadores del panel del SuperAdmin: universidades activas y desactivadas | E1-01 | — |
+| Contadores del panel de cada rol institucional | E1-10 | — |
+| Búsqueda y filtros en las listas | Las historias de consulta (E1-04, E1-13, E1-17, E1-26, E2-02, E2-06, E2-12) | — |
+| "Revisión automática" de una propuesta: PDF adjunto, unidades, actividades y fechas dentro del período | E3-07 | — |
+
+Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
+
+## Opciones deshabilitadas en la navegación
+
+El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas como "próximamente", opciones que todavía no existen. No hacen nada. Esta tabla indica a qué parte del alcance corresponde cada una.
+
+| Dónde | Opción | Corresponde a |
+|---|---|---|
+| Barra de navegación (todos) | Cuenta | Sin historia; cambiar la contraseña es E1-29 |
+| Barra de navegación (todos) | Calendario, Bandeja, Ayuda | Sin historia |
+| Panel del SuperAdmin | Reportes | E10 |
+| Panel del Admin de Universidad | Reportes | E10 |
+| Panel del Admin de Universidad | Configuración | Sin historia; la configuración de la universidad está en "Mi universidad" (E1-05 y E1-09) |
+| Panel del Admin de Facultad | Actas, Auditoría | E7 |
+| Panel del Admin de Facultad | Reportes | E10 |
+| Panel del Admin de Facultad | Profesores, Configuración | Sin historia |
+| Panel del Admin de Carrera | Reportes | E10 |
+| Panel del Admin de Carrera | Profesores, Configuración | Sin historia; la planta docente está en "Mi carrera" (E2-09) |
+| Panel del Profesor | Activos, Por iniciar, Cerrados, Favoritos | Sin historia |
+| Panel del Alumno | Notas | E6-12 |
+| Panel del Alumno | Asistencia | E5-05 y E5-06 |
+| Panel del Ayudante o Corrector | Notas | E6-08 |
+| Panel del Ayudante o Corrector | Asistencia | Sin historia |
+| Panel de un curso (`/mis-cursos/<id>`) | Material | E4 |
+| Panel de un curso | Notas | E6 |
+| Panel de un curso | Asistencia | E5 |
+| Panel de un curso | Tareas | Fuera del alcance: el cliente rechazó las tareas en línea (Entrega 2, tabla 4.2.1) |
+| Panel de un curso | Módulos, Personas, Configuración | Sin historia |

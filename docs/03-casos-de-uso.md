@@ -1,0 +1,1246 @@
+# Casos de uso: historias de usuario de E1 a E3
+
+Cada ficha corresponde a una tarjeta de Trello y contiene:
+
+- **Historia:** el texto de la historia, igual que en el Informe 4 (Anexo A) y en la tarjeta.
+- **Criterios de aceptación:** el checklist de la tarjeta.
+- **En la aplicación:** cómo se cumple hoy, con la pantalla, el endpoint de la API y las reglas que aplica el backend.
+- **Agregado en la implementación:** solo cuando la aplicación hace algo más de lo que pide la historia. Estas funcionalidades se reúnen también en [04-trazabilidad.md](04-trazabilidad.md#funcionalidades-sin-tarjeta-propia).
+
+Convenciones de las respuestas de la API, que se repiten en todas las fichas:
+
+- **403:** el rol no tiene permiso para la operación.
+- **404:** el recurso no existe o está fuera del alcance de quien consulta, por ejemplo de otra universidad, facultad o carrera. Así no se revela que existe.
+- **409:** el recurso o algo de lo que depende está desactivado, o la operación no corresponde a su estado.
+- **400:** los datos no son válidos. La respuesta trae un error por campo, en el formato de Django REST Framework.
+
+El SuperAdmin pasa todos los permisos por rol y ve los datos de todas las universidades (ver [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#alcance-del-superadmin)). Las pantallas "Mi facultad" y "Mi carrera" y las del Profesor, el Alumno, el Ayudante y el Corrector son solo para quien tiene ese rol.
+
+Salvo los inicios de sesión, todas las pantallas van dentro de un marco común: una barra con el botón "Salir", un panel con la navegación del rol y una barra superior con la ruta. Las listas tienen búsqueda y filtros, que se aplican en la pantalla sobre lo que ya entregó la API. Las opciones de la navegación que todavía no existen aparecen deshabilitadas ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)).
+
+## Índice
+
+- [Épica 1: Acceso y plataforma multi-universidad](#épica-1-acceso-y-plataforma-multi-universidad)
+- [Épica 2: Creación y mantenimiento de cursos](#épica-2-creación-y-mantenimiento-de-cursos)
+- [Épica 3: Syllabus y planificación del curso](#épica-3-syllabus-y-planificación-del-curso)
+- [Historias pendientes](#historias-pendientes)
+
+---
+
+## Épica 1: Acceso y plataforma multi-universidad
+
+Crea el entorno multi-universidad: universidades separadas por dominio institucional, facultades, carreras, cuentas, roles y autenticación con correo institucional.
+
+### E1-01 · Iniciar sesión como SuperAdmin
+
+Como SuperAdmin, quiero iniciar sesión en el área de administración de la plataforma, para gestionar las universidades registradas.
+
+**Criterios de aceptación**
+
+1. Se puede iniciar sesión en el área administrativa con una cuenta válida de SuperAdmin.
+2. Una cuenta que no tenga el rol SuperAdmin no puede ingresar al área de administración de la plataforma.
+3. Si las credenciales son incorrectas, el sistema rechaza el acceso y no inicia una sesión.
+4. Después de iniciar sesión, el SuperAdmin puede acceder a las funciones de administración global de universidades.
+
+**En la aplicación**
+
+- Pantalla `/superadmin/login`. API: `POST /api/accounts/superadmin/login/` con `email` y `password`.
+- Exige el token CSRF, que entrega `GET /api/accounts/session/`.
+- Una cuenta sin el rol SuperAdmin, una contraseña incorrecta o una cuenta desactivada reciben el mismo mensaje genérico, "Correo o contraseña incorrectos.", para no revelar qué cuentas existen.
+- Límite de intentos: con 5 fallidos en 10 minutos para el mismo correo e IP, responde 429 con el tiempo de espera. Un inicio de sesión correcto reinicia el contador.
+- Al entrar llega a `/superadmin`, un panel con la cantidad de universidades (activas y desactivadas) y accesos para registrar universidades, gestionar sus administradores y consultar cursos. `SuperadminArea` protege todas las pantallas del área.
+
+**Agregado en la implementación:** la base técnica que necesita la historia, el modelo de usuario y los roles (`accounts`), y el comando `crear_superadmin <correo>`, que crea el SuperAdmin de producción con una contraseña que pasa los validadores de Django. Quedaron registrados en esta tarjeta.
+
+### E1-02 · Cerrar sesión como SuperAdmin
+
+Como SuperAdmin, quiero cerrar mi sesión, para terminar de forma segura mi acceso administrativo.
+
+**Criterios de aceptación**
+
+1. El SuperAdmin puede cerrar su sesión desde el área administrativa.
+2. Al cerrar sesión, la sesión administrativa queda invalidada.
+3. Después de cerrar sesión, no se puede acceder a páginas protegidas del área SuperAdmin sin autenticarse nuevamente.
+
+**En la aplicación**
+
+- Botón "Salir" en la barra de navegación. API: `POST /api/accounts/superadmin/logout/`, que responde 204.
+- La sesión queda invalidada en el servidor: la cookie anterior ya no sirve.
+- Si la solicitud no llega al servidor, por ejemplo sin conexión, la sesión no se da por cerrada: se mantiene y se muestra el error, para que la persona no crea que salió. Si el servidor responde con un error, como un 403 porque la sesión ya venció, se sale igual.
+- Las pantallas `/superadmin/...` llevan a `/superadmin/login` mientras no haya sesión.
+
+### E1-03 · Registrar universidad
+
+Como SuperAdmin, quiero registrar una universidad con su nombre y dominio institucional, para incorporarla a la plataforma.
+
+**Criterios de aceptación**
+
+1. Se puede registrar una universidad indicando al menos su nombre y su dominio de correo institucional.
+2. No se permite registrar dos universidades con el mismo dominio institucional.
+3. La universidad registrada queda disponible como un entorno institucional separado dentro de la misma plataforma.
+4. Los datos académicos y usuarios de una universidad no son visibles desde otra universidad.
+
+**En la aplicación**
+
+- Pantalla `/superadmin/universidades/nueva`. API: `POST /api/institutions/universities/` con `name` y `domain`.
+- El dominio se guarda en minúsculas, se valida como nombre de dominio y no se repite nunca, ni con una universidad desactivada, porque los correos de sus usuarios lo siguen usando.
+- El nombre no se repite entre universidades activas, sin distinguir mayúsculas.
+- La universidad parte activa y con los roles de apoyo activados (E1-09).
+- Separación entre universidades (criterios 3 y 4): todas las consultas pasan por el filtro común `accounts.scoping.filter_by_university`, y cada endpoint comprueba el alcance del usuario. Lo verifican las pruebas `FilterByUniversityTests` y las pruebas de cada app con un usuario de otra universidad.
+
+### E1-04 · Consultar universidades
+
+Como SuperAdmin, quiero consultar las universidades registradas, para conocer qué instituciones utilizan la plataforma.
+
+**Criterios de aceptación**
+
+1. El SuperAdmin puede consultar las universidades registradas en la plataforma.
+2. Cada universidad se muestra identificada por su nombre y dominio institucional.
+3. La consulta incluye el estado vigente de cada universidad.
+4. La información mostrada corresponde únicamente a la administración global y no mezcla datos académicos internos entre universidades.
+
+**En la aplicación**
+
+- Pantalla `/superadmin/universidades`. API: `GET /api/institutions/universities/`, solo para el SuperAdmin.
+- Cada fila muestra el nombre, el dominio y el estado (Activa o Desactivada), con sus acciones: ver, editar, desactivar o reactivar, y eliminar.
+- Se busca por nombre o dominio y se filtra por estado (Todas, Activas o Desactivadas).
+- La lista no incluye datos internos de las universidades.
+
+### E1-05 · Editar mi universidad
+
+Como Admin de Universidad, quiero editar los datos de mi propia universidad, para mantener su configuración actualizada sin depender del SuperAdmin.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede modificar los datos configurables de su propia universidad.
+2. El Admin de Universidad no puede editar la configuración de otra universidad.
+3. Si se modifica el dominio institucional, el nuevo dominio no puede coincidir con el de otra universidad.
+4. Al volver a consultar la universidad, se muestran los datos actualizados.
+
+**En la aplicación**
+
+- Pantalla `/mi-universidad`, enlazada desde `/inicio`. API: `GET` y `PATCH /api/institutions/universities/<id>/`, con nombre, dominio y uso de roles de apoyo (E1-09).
+- Para el Admin de Universidad, otra universidad responde 404, como si no existiera. Los demás roles reciben 403.
+- El nuevo dominio no puede ser el de otra universidad, aunque esté desactivada, ni uno que ya usen otras cuentas, como el del SuperAdmin.
+- Al cambiar el dominio, cambia también el correo de todos los usuarios de la universidad (la misma parte antes del arroba con el dominio nuevo). La pantalla pide confirmación antes de guardar.
+- El estado no se edita aquí, y una universidad desactivada no se puede editar (409).
+
+**Agregado en la implementación:** el SuperAdmin también edita cualquier universidad activa, con el mismo formulario, desde "Editar" en su lista (`/superadmin/universidades/<id>/editar`).
+
+### E1-06 · Eliminar universidad
+
+Como SuperAdmin, quiero eliminar o desactivar una universidad, para retirar de la plataforma una institución que ya no deba operar.
+
+**Criterios de aceptación**
+
+1. El SuperAdmin puede eliminar o desactivar una universidad registrada.
+2. Una universidad eliminada o desactivada deja de estar disponible para nuevas operaciones en la plataforma.
+3. Los usuarios de la universidad retirada no pueden continuar accediendo a su entorno institucional.
+4. La operación no modifica ni elimina la información de otras universidades.
+
+**En la aplicación**
+
+- En `/superadmin/universidades`, con confirmación antes de actuar.
+- Desactivar: `POST /api/institutions/universities/<id>/deactivate/`. La universidad queda Desactivada y no admite operaciones nuevas: editarla, registrar o reactivar administradores y crear facultades, carreras, períodos o cursos responden 409.
+- Sus usuarios pierden el acceso en la siguiente solicitud, aunque tengan la sesión abierta: `ActiveUniversitySessionAuthentication` deja de reconocer su sesión, y el inicio de sesión institucional los rechaza. Lo verifican las pruebas `DeactivatedUniversityAccessTests`.
+- Eliminar: `DELETE /api/institutions/universities/<id>/`. Solo se elimina una universidad ya desactivada y sin nada asociado; si no, responde 409 e indica que solo se puede desactivar. "Eliminar" aparece solo en las desactivadas.
+- Ninguna de las dos operaciones toca otras universidades.
+
+**Agregado en la implementación:** reactivar una universidad (`POST .../activate/`), que responde 409 si ya hay otra activa con el mismo nombre. Al reactivarla, sus usuarios recuperan el acceso y cada uno conserva su propio estado.
+
+### E1-07 · Registrar Admin de Universidad
+
+Como SuperAdmin, quiero registrar al administrador de una universidad, para delegarle la gestión interna de su institución.
+
+**Criterios de aceptación**
+
+1. El SuperAdmin puede registrar un Admin de Universidad para una universidad existente.
+2. La cuenta queda asociada únicamente a la universidad seleccionada.
+3. El correo utilizado debe corresponder al dominio institucional de esa universidad.
+4. El Admin de Universidad registrado puede autenticarse y acceder a las funciones administrativas de su propia universidad.
+
+**En la aplicación**
+
+- Pantalla `/superadmin/universidades/<id>/administradores/nuevo`. API: `POST /api/institutions/universities/<id>/admins/` con correo y contraseña inicial.
+- La contraseña inicial se escribe en el formulario y debe pasar los validadores de Django.
+- El correo debe ser del dominio de la universidad. Si ya tiene una cuenta, responde un error en `email` y no le agrega el rol.
+- Una universidad puede tener varios Admins de Universidad. Una universidad desactivada no admite registros (409).
+- La cuenta se crea con `accounts.services.create_account`, que reutilizan E1-20, E1-21 y E1-25.
+- El administrador entra por `/login` (E1-10) y ve las funciones de su universidad en `/inicio`.
+
+### E1-08 · Desactivar Admin de Universidad
+
+Como SuperAdmin, quiero desactivar a un Admin de Universidad, para revocar su acceso cuando corresponda.
+
+**Criterios de aceptación**
+
+1. El SuperAdmin puede desactivar una cuenta de Admin de Universidad.
+2. Una cuenta desactivada no puede iniciar sesión ni ejecutar funciones administrativas.
+3. La desactivación del administrador no elimina la universidad ni sus datos.
+4. Al consultar la administración de la universidad, se muestra el estado actualizado de la cuenta.
+
+**En la aplicación**
+
+- Pantalla `/superadmin/universidades/<id>`, con los datos de la universidad y sus administradores con su estado. API: `GET .../admins/` y `POST .../admins/<user_id>/deactivate/`.
+- La cuenta queda con `is_active = False`: no puede iniciar sesión y pierde la sesión abierta en la siguiente solicitud.
+- No toca la universidad ni sus datos.
+
+**Agregado en la implementación:**
+
+- Reactivar un administrador (`POST .../admins/<user_id>/activate/`), salvo que su universidad esté desactivada (409).
+- Eliminar un administrador desactivado (`DELETE .../admins/<user_id>/`): se borra su cuenta con sus roles y se libera el correo. Responde 409 si la cuenta está activa, si tiene otros roles además de Admin de Universidad o si otra app la protege.
+
+### E1-09 · Configurar roles de apoyo
+
+Como Admin de Universidad, quiero indicar si mi universidad utiliza ayudantes y correctores, para adaptar la plataforma a su estructura académica sin depender del SuperAdmin.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede activar o desactivar el uso de ayudantes y correctores en su propia universidad.
+2. Si los roles están desactivados, no aparece la opción de realizar nuevas asignaciones de ayudantes o correctores.
+3. La configuración de roles de apoyo se aplica a toda la universidad.
+4. Al volver a consultar la universidad, se muestra la configuración guardada.
+
+**En la aplicación**
+
+- Opción "Usa ayudantes y correctores" en `/mi-universidad`, guardada en `University.uses_support_roles` con el mismo `PATCH` de E1-05. Viene activada por defecto.
+- Es un solo ajuste para ayudantes y correctores, y llega en la sesión de todos los usuarios de la universidad (`session.user.university.uses_support_roles`).
+- Con el ajuste desactivado:
+  - E2-18 oculta la opción de asignar y su endpoint responde 409.
+  - E1-25 y E1-27 no aceptan los roles Ayudante o Corrector en cuentas que no los tenían ("Esta universidad no usa ayudantes ni correctores.").
+- Las asignaciones y los roles que ya existían se conservan.
+
+### E1-10 · Iniciar sesión institucional
+
+Como usuario institucional, quiero iniciar sesión con mi correo institucional, para acceder a las funciones correspondientes a mi institución y rol.
+
+**Criterios de aceptación**
+
+1. Un usuario institucional puede iniciar sesión con una cuenta registrada en su universidad.
+2. No se permite iniciar sesión con una cuenta perteneciente a otro dominio institucional.
+3. Al ingresar, el usuario solo puede acceder a la información de su universidad que corresponde a sus roles y alcance.
+4. Una cuenta desactivada no puede iniciar sesión.
+
+**En la aplicación**
+
+- Pantalla `/login`, una sola para todos los usuarios institucionales. API: `POST /api/accounts/login/`.
+- El correo determina la cuenta y, con ella, la universidad: cada cuenta entra solo a la universidad de su dominio.
+- No entran por aquí el SuperAdmin, que usa `/superadmin/login`, una cuenta desactivada ni una cuenta de una universidad desactivada. Todos reciben el mismo mensaje genérico.
+- Comparte con E1-01 la exigencia de CSRF y el límite de 5 intentos fallidos cada 10 minutos por correo e IP.
+- Al entrar llega a su panel (`/inicio`), con la universidad, el correo, los roles y los accesos de cada rol, y el panel lateral muestra la navegación del rol. `/` lleva a `/superadmin`, `/inicio` o `/login` según la sesión.
+- `GET /api/accounts/session/` entrega la universidad del usuario, la facultad del Admin de Facultad y la carrera del Admin de Carrera. Las pantallas los usan para mostrar solo lo de su alcance, y la API vuelve a revisarlo en cada solicitud.
+
+**Agregado en la implementación:** el panel muestra contadores de su rol, calculados con las mismas consultas de las historias: facultades, usuarios y períodos (Admin de Universidad), carreras (Admin de Facultad), cursos y secciones (Admin de Carrera), secciones asignadas (Profesor) y secciones de apoyo (Ayudante o Corrector).
+
+### E1-11 · Cerrar sesión institucional
+
+Como usuario institucional, quiero cerrar sesión, para impedir que otras personas continúen usando mi cuenta.
+
+**Criterios de aceptación**
+
+1. Un usuario institucional puede cerrar su sesión desde la plataforma.
+2. Al cerrar sesión, la sesión activa queda invalidada.
+3. Después de cerrar sesión, no se puede acceder a páginas protegidas sin autenticarse nuevamente.
+
+**En la aplicación**
+
+- Botón "Cerrar sesión" en el panel (`/inicio`) y "Salir" en la barra de navegación de todas las pantallas. API: `POST /api/accounts/logout/`, que responde 204.
+- La cookie anterior deja de servir, aunque alguien la haya copiado (prueba `InstitutionalLogoutTests`).
+- Si la solicitud no llega al servidor, la sesión se mantiene y el marco muestra "No se pudo confirmar el cierre de sesión", igual que en E1-02.
+- Las pantallas protegidas llevan a `/login` mientras no haya sesión.
+
+### E1-12 · Crear facultad
+
+Como Admin de Universidad, quiero crear una facultad, para representar la estructura de mi universidad.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede crear una facultad dentro de su propia universidad.
+2. La facultad queda asociada únicamente a la universidad del administrador.
+3. Un Admin de Universidad no puede crear facultades en otra universidad.
+4. La nueva facultad aparece al consultar la estructura institucional de la universidad.
+
+**En la aplicación**
+
+- Pantalla `/facultades/nueva`. API: `POST /api/organization/faculties/` con `name`.
+- La facultad queda siempre en la universidad del Admin: si envía otra universidad, se ignora. El SuperAdmin indica la universidad.
+- El nombre no se repite entre las facultades activas de la universidad, sin distinguir mayúsculas.
+- Una universidad desactivada no admite facultades nuevas (409).
+
+### E1-13 · Consultar facultades
+
+Como Admin de Universidad, quiero consultar las facultades registradas, para administrar la estructura de mi universidad.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede consultar las facultades registradas en su universidad.
+2. No se muestran facultades pertenecientes a otras universidades.
+3. La consulta muestra la información vigente de cada facultad.
+4. Las facultades desactivadas se distinguen de las facultades activas.
+
+**En la aplicación**
+
+- Pantalla `/facultades`, con el nombre y el estado (Activa o Desactivada) de cada facultad. API: `GET /api/organization/faculties/`, filtrada por la universidad del usuario.
+- Detalle en `/facultades/<id>`, con sus carreras (E1-17) y sus Admins de Carrera (E1-22). Una facultad de otra universidad responde 404.
+
+### E1-14 · Editar facultad
+
+Como Admin de Universidad, quiero editar los datos de una facultad, para mantenerlos actualizados.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede editar los datos de una facultad de su universidad.
+2. No se permite modificar una facultad perteneciente a otra universidad.
+3. Los cambios quedan asociados a la misma universidad y no alteran sus carreras o usuarios vinculados.
+4. Al volver a consultar la facultad, se muestran los datos actualizados.
+
+**En la aplicación**
+
+- Pantalla `/facultades/<id>/editar`. API: `PATCH /api/organization/faculties/<id>/`, que cambia el nombre.
+- La universidad no cambia, y sus carreras y usuarios quedan igual.
+- Una facultad de otra universidad responde 404. Una facultad o universidad desactivada no se edita (409).
+
+### E1-15 · Eliminar facultad
+
+Como Admin de Universidad, quiero eliminar o desactivar una facultad, para retirar una unidad que ya no corresponda.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede eliminar o desactivar una facultad de su universidad.
+2. La facultad retirada deja de estar disponible para nuevas operaciones académicas.
+3. La operación no afecta facultades de otras universidades.
+4. Al consultar la estructura institucional, se muestra el estado actualizado de la facultad.
+
+**En la aplicación**
+
+- Acciones en `/facultades`. API: `POST .../faculties/<id>/deactivate/` y `DELETE .../faculties/<id>/`.
+- Una facultad desactivada no admite carreras nuevas, Admins de Facultad ni ediciones (409). Su Admin de Facultad pierde el acceso a "Mi facultad" y a sus carreras (403, "Tu facultad está desactivada."), y lo mismo pasa con los Admins de Carrera de sus carreras.
+- Eliminar solo funciona con una facultad desactivada y sin nada asociado; si no, responde 409.
+
+**Agregado en la implementación:** reactivar una facultad (`POST .../activate/`), salvo que su universidad esté desactivada o ya haya otra activa con el mismo nombre (409).
+
+### E1-16 · Crear carrera
+
+Como Admin de Facultad, quiero crear una carrera dentro de mi facultad, para representar su estructura académica.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede crear una carrera dentro de su propia facultad.
+2. La carrera queda asociada a la facultad y universidad correspondientes.
+3. Un Admin de Facultad no puede crear carreras en otra facultad.
+4. La carrera creada aparece al consultar las carreras de la facultad.
+
+**En la aplicación**
+
+- Desde `/mi-facultad`, pantalla `/facultades/<id>/carreras/nueva`. API: `POST /api/organization/programs/` con `name`.
+- El Admin de Facultad crea siempre en su facultad: si envía otra, se ignora. El Admin de Universidad y el SuperAdmin indican la facultad.
+- El nombre no se repite entre las carreras activas de la facultad, sin distinguir mayúsculas.
+- Una facultad o universidad desactivada no admite carreras nuevas (409).
+
+### E1-17 · Consultar carreras
+
+Como Admin de Facultad, quiero consultar las carreras de mi facultad, para conocer su organización académica.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar las carreras pertenecientes a su facultad.
+2. No se muestran carreras de facultades fuera de su alcance.
+3. La consulta muestra la información y estado vigente de cada carrera.
+4. Una carrera creada queda disponible para su posterior administración académica.
+
+**En la aplicación**
+
+- La lista de carreras con su estado está en `/mi-facultad` (Admin de Facultad) y en `/facultades/<id>` (Admin de Universidad). Detalle en `/facultades/<id>/carreras/<programId>`.
+- API: `GET /api/organization/programs/?faculty=<id>`. El Admin de Facultad solo ve las de su facultad, y una carrera de otra facultad responde 404.
+- Desde el detalle se registra su Admin de Carrera (E1-21), que administra sus cursos y secciones (E2).
+
+### E1-18 · Editar carrera
+
+Como Admin de Facultad, quiero editar los datos de una carrera de mi facultad, para mantener su información vigente.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede editar los datos de una carrera de su facultad.
+2. No se permite editar una carrera perteneciente a otra facultad.
+3. La edición no cambia la universidad ni la facultad a la que pertenece la carrera.
+4. Al volver a consultar la carrera, se muestran los datos actualizados.
+
+**En la aplicación**
+
+- Pantalla `/facultades/<id>/carreras/<programId>/editar`. API: `PATCH /api/organization/programs/<id>/`, que cambia el nombre.
+- La facultad y la universidad no se pueden cambiar. Una carrera de otra facultad responde 404.
+- Una carrera, facultad o universidad desactivada no se edita (409).
+
+### E1-19 · Eliminar carrera
+
+Como Admin de Facultad, quiero eliminar o desactivar una carrera de mi facultad, para retirar una carrera que ya no corresponda.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede eliminar o desactivar una carrera de su facultad.
+2. La carrera retirada deja de estar disponible para nuevas operaciones académicas.
+3. La operación no modifica otras carreras de la facultad.
+4. Al consultar las carreras, se muestra el estado actualizado.
+
+**En la aplicación**
+
+- Acciones en la lista de carreras. API: `POST .../programs/<id>/deactivate/` y `DELETE .../programs/<id>/`.
+- Una carrera desactivada no admite cursos, Admins de Carrera ni ediciones (409). Su Admin de Carrera pierde el acceso a "Mi carrera" y a sus funciones (403, "Tu carrera está desactivada.").
+- Eliminar solo funciona con una carrera desactivada y sin nada asociado; si no, responde 409.
+
+**Agregado en la implementación:** reactivar una carrera (`POST .../activate/`), salvo que su facultad o su universidad estén desactivadas o ya haya otra activa con el mismo nombre (409).
+
+### E1-20 · Registrar Admin de Facultad
+
+Como Admin de Universidad, quiero registrar un administrador para una facultad, para delegarle la gestión académica de esa unidad.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede registrar un Admin de Facultad para una facultad de su universidad.
+2. La cuenta queda asociada a la facultad seleccionada y a la universidad correspondiente.
+3. El Admin de Facultad no obtiene acceso administrativo a facultades fuera de su alcance.
+4. El administrador registrado puede autenticarse y acceder a las funciones asignadas a su facultad.
+
+**En la aplicación**
+
+- Desde el detalle de la facultad, pantalla `/facultades/<id>/administradores/nuevo`. API: `POST /api/organization/faculties/<id>/admins/` con correo y contraseña inicial.
+- La cuenta tiene el rol Admin de Facultad con su facultad, y su correo debe ser del dominio de la universidad.
+- Una facultad de otra universidad responde 404, y una facultad o universidad desactivada no admite registros (409).
+- El administrador entra por `/login` y ve `/mi-facultad`: solo su facultad, sus carreras y sus Admins de Carrera. Las demás facultades responden 404.
+
+### E1-21 · Registrar Admin de Carrera
+
+Como Admin de Facultad, quiero registrar un administrador para una carrera, para delegarle la gestión académica de esa carrera.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede registrar un Admin de Carrera para una carrera de su facultad.
+2. La cuenta queda asociada a la carrera seleccionada.
+3. El administrador registrado puede acceder a las funciones académicas de su carrera.
+4. No se puede asignar un Admin de Carrera a una carrera perteneciente a otra facultad.
+
+**En la aplicación**
+
+- Desde el detalle de la carrera, pantalla `/facultades/<id>/carreras/<programId>/administradores/nuevo`. API: `POST /api/organization/programs/<id>/admins/` con correo y contraseña inicial.
+- La cuenta tiene el rol Admin de Carrera con su carrera. Una carrera de otra facultad responde 404, y una carrera, facultad o universidad desactivada no admite registros (409).
+- El administrador entra por `/login` y ve `/mi-carrera` (planta docente), `/cursos`, `/secciones` y `/coordinacion/por-aprobar`, solo con datos de su carrera.
+
+### E1-22 · Consultar Admins de Carrera
+
+Como Admin de Facultad, quiero consultar los administradores de las carreras de mi facultad, para revisar quién gestiona cada una.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar los Admins de Carrera de las carreras bajo su facultad.
+2. No se muestran administradores de carreras pertenecientes a otras facultades.
+3. Se muestra el estado vigente de cada cuenta administrativa.
+4. La consulta muestra a qué carrera está asociado cada administrador.
+
+**En la aplicación**
+
+- La sección "Administradores de carrera" de `/mi-facultad` (y de `/facultades/<id>` para el Admin de Universidad) muestra el correo, la carrera y el estado de cada uno.
+- API: `GET /api/organization/program-admins/?faculty=<id>`. Solo incluye las carreras que ve quien consulta, también las cuentas desactivadas.
+
+### E1-23 · Editar Admin de Carrera
+
+Como Admin de Facultad, quiero modificar la asignación o los datos administrativos de un Admin de Carrera, para mantener correcta la administración de la carrera.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede modificar los datos administrativos o la asignación de un Admin de Carrera dentro de su facultad.
+2. No se permite asignar al administrador a una carrera fuera de la facultad.
+3. Los cambios no entregan permisos sobre carreras no asignadas.
+4. Al volver a consultar los Admins de Carrera, se muestra la configuración actualizada.
+
+**En la aplicación**
+
+- Pantalla `/facultades/<id>/administradores-carrera/<adminId>/editar`. API: `PATCH /api/organization/program-admins/<id>/`, con el correo y la carrera.
+- La carrera nueva debe ser una que quien edita ve y que esté activa: el Admin de Facultad no puede pasar a nadie a otra facultad ("La carrera no existe o no es de tu facultad.").
+- El administrador sigue con una sola carrera. La contraseña y la universidad no se editan aquí (400).
+
+### E1-24 · Desactivar Admin de Carrera
+
+Como Admin de Facultad, quiero desactivar a un Admin de Carrera, para revocar su acceso cuando corresponda.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede desactivar a un Admin de Carrera de su facultad.
+2. Una cuenta desactivada no puede acceder a las funciones administrativas de la carrera.
+3. La desactivación no elimina la carrera ni su información académica.
+4. La cuenta aparece con su estado actualizado al consultar los administradores.
+
+**En la aplicación**
+
+- Acción en la lista de Admins de Carrera. API: `POST /api/organization/program-admins/<id>/deactivate/`.
+- Se desactiva la cuenta: no puede iniciar sesión y pierde la sesión abierta. Si tiene otros roles, también los pierde.
+- La asignación y la carrera se conservan, y la cuenta aparece como desactivada en la lista.
+
+**Agregado en la implementación:** reactivar la cuenta (`POST .../activate/`), salvo que la universidad esté desactivada (409).
+
+### E1-25 · Registrar usuario de universidad
+
+Como Admin de Universidad, quiero registrar profesores, alumnos, ayudantes y correctores en mi universidad, para que puedan ser utilizados posteriormente por sus facultades y carreras.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede registrar profesores, alumnos, ayudantes y correctores en su universidad.
+2. El registro utiliza nombre completo, correo, nacionalidad, RUT y dirección, y permite asignar los roles correspondientes.
+3. No se permite registrar un correo que no pertenezca al dominio institucional de la universidad.
+4. No se permite registrar dos usuarios con el mismo correo o el mismo RUT dentro de una misma universidad.
+5. Si una persona pertenece a dos universidades, requiere una cuenta separada en cada una.
+
+**En la aplicación**
+
+- Pantalla `/usuarios/nuevo`. API: `POST /api/users/` con correo, contraseña inicial, nombre completo, nacionalidad, RUT, dirección y roles.
+- Roles posibles: Profesor, Alumno, Ayudante y Corrector, al menos uno. Ayudante y Corrector solo se aceptan si la universidad usa roles de apoyo (E1-09).
+- Validaciones:
+  - El correo debe ser del dominio de la universidad y no tener ya una cuenta.
+  - El RUT se valida con su dígito verificador, se guarda sin puntos (`12345678-5`) y no se repite dentro de la universidad.
+- Una persona que está en dos universidades tiene una cuenta y un perfil en cada una. El nombre de usuario (la parte del correo antes del arroba) es único dentro de cada universidad.
+- El SuperAdmin indica la universidad. Una universidad desactivada no admite registros (409).
+
+### E1-26 · Consultar usuarios de universidad
+
+Como Admin de Universidad, quiero consultar los usuarios registrados en mi universidad, para mantener una visión centralizada de sus cuentas institucionales.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede consultar los usuarios registrados en su universidad.
+2. La consulta muestra los roles y el estado vigente de cada cuenta.
+3. No se muestran usuarios pertenecientes a otras universidades.
+4. Los usuarios registrados quedan disponibles para ser utilizados por las facultades y carreras de la universidad según corresponda.
+
+**En la aplicación**
+
+- Pantalla `/usuarios`, con el nombre, el correo, el RUT, los roles y el estado de cada uno, búsqueda por nombre o correo y filtros por rol y por estado. API: `GET /api/users/?role=<rol>&active=<true|false>`.
+- Solo muestra los usuarios de la universidad del Admin; el SuperAdmin ve los de todas.
+- Los usuarios activos quedan como candidatos en la planta docente (E2-09), las inscripciones (E2-16) y los ayudantes y correctores (E2-18).
+
+### E1-27 · Editar usuario de universidad
+
+Como Admin de Universidad, quiero editar los datos o roles generales de un usuario de mi universidad, para mantener su información actualizada.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede editar los datos y roles generales de un usuario de su universidad.
+2. Los datos editados siguen respetando las validaciones de correo institucional y unicidad de la universidad.
+3. No se puede trasladar una cuenta a otra universidad mediante esta operación.
+4. Al volver a consultar al usuario, se muestran los datos y roles actualizados.
+
+**En la aplicación**
+
+- Pantalla `/usuarios/<id>/editar`. API: `PATCH /api/users/<id>/`, con correo, datos personales y roles (Profesor, Alumno, Ayudante y Corrector).
+- Aplica las mismas validaciones que el registro. Enviar `university` o `password` responde 400: la cuenta no cambia de universidad y la contraseña no se cambia aquí.
+- Los roles que no se asignan desde aquí, como Admin de Facultad, se conservan. Un rol de apoyo que la cuenta ya tenía se conserva aunque la universidad haya dejado de usarlos.
+- Un usuario de otra universidad responde 404, y una universidad desactivada no admite ediciones (409).
+
+### E1-28 · Desactivar usuario de universidad
+
+Como Admin de Universidad, quiero desactivar un usuario de mi universidad, para revocar su acceso sin perder su información histórica.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede desactivar un usuario de su universidad.
+2. Un usuario desactivado no puede iniciar sesión.
+3. El usuario desactivado deja de estar disponible para nuevas asignaciones académicas.
+4. La desactivación conserva la información académica histórica asociada a la cuenta.
+
+**En la aplicación**
+
+- Acción en `/usuarios`. API: `POST /api/users/<id>/deactivate/`.
+- La cuenta no puede iniciar sesión y pierde la sesión abierta en la siguiente solicitud.
+- Deja de aparecer como candidata en la planta docente, las inscripciones y los ayudantes y correctores: todas las asignaciones nuevas parten de `user_management.services.assignable_users`, que solo incluye cuentas activas.
+- No borra nada: su perfil, sus roles, sus inscripciones y sus asignaciones se conservan.
+
+**Agregado en la implementación:** reactivar la cuenta (`POST /api/users/<id>/activate/`), salvo que la universidad esté desactivada (409).
+
+---
+
+## Épica 2: Creación y mantenimiento de cursos
+
+Permite armar la oferta académica de un período: períodos, cursos, secciones, planta docente, asignación de profesor, inscripciones, ayudantes y correctores, y traspaso de sección.
+
+### E2-01 · Crear período académico
+
+Como Admin de Universidad, quiero crear un período académico, para configurar un nuevo semestre común a toda la universidad.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede crear un período académico con nombre, fecha de inicio, fecha de término y fecha límite de cierre de notas.
+2. El período queda disponible para todas las facultades y carreras de la misma universidad.
+3. No se permite guardar un período sin fecha límite de cierre de notas.
+4. El período creado aparece como opción al crear nuevas secciones.
+
+**En la aplicación**
+
+- Pantalla `/periodos/nuevo`. API: `POST /api/academics/periods/`.
+- Datos: año, semestre (Primer o Segundo), fecha de inicio, fecha de término y fecha de cierre de notas, todos obligatorios.
+- El nombre del criterio 1 es el código año-semestre, por ejemplo `2026-20`, que no se repite dentro de la universidad.
+- Las fechas deben cumplir: inicio < cierre de notas ≤ término.
+- El período es de la universidad, así que lo ven todas sus carreras. El Admin de Carrera lo elige al crear un curso con sus secciones (E2-05 y E2-11).
+- El SuperAdmin indica la universidad. Una universidad desactivada no admite períodos nuevos (409).
+
+### E2-02 · Consultar períodos académicos
+
+Como Admin de Universidad, quiero consultar los períodos registrados, para revisar la configuración académica vigente de la universidad.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede consultar los períodos académicos de su universidad.
+2. Cada período muestra sus fechas de inicio, término y cierre de notas.
+3. No se muestran períodos pertenecientes a otras universidades.
+4. La consulta distingue los períodos vigentes de los que ya terminaron o fueron desactivados.
+
+**En la aplicación**
+
+- Pantalla `/periodos`. API: `GET /api/academics/periods/`, filtrada por la universidad del usuario.
+- Cada período muestra su código, sus tres fechas y un estado calculado por la API: Vigente, Por comenzar, Terminado o Desactivado.
+
+### E2-03 · Editar período académico
+
+Como Admin de Universidad, quiero editar un período académico, para corregir sus fechas o configuración.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede editar la configuración de un período académico de su universidad.
+2. Se pueden modificar sus fechas mientras se mantenga una configuración válida.
+3. Los cambios se reflejan al volver a consultar el período.
+4. La modificación afecta el período común utilizado por las carreras de la universidad.
+
+**En la aplicación**
+
+- Pantalla `/periodos/<id>/editar`. API: `PATCH /api/academics/periods/<id>/`.
+- Aplica las mismas reglas de fechas que al crearlo.
+- No se cambian el año ni el semestre de un período que ya tiene secciones (409).
+- Un período desactivado no se edita (409).
+
+### E2-04 · Eliminar período académico
+
+Como Admin de Universidad, quiero eliminar o desactivar un período académico que no deba utilizarse, para mantener la configuración vigente.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede eliminar o desactivar un período académico que no deba utilizarse.
+2. Un período retirado deja de estar disponible para crear nuevas secciones.
+3. La operación solo afecta períodos de la propia universidad.
+4. Al consultar los períodos, se muestra el estado actualizado.
+
+**En la aplicación**
+
+- Acciones en `/periodos`. API: `POST .../periods/<id>/deactivate/`, `POST .../periods/<id>/activate/` y `DELETE .../periods/<id>/`.
+- Un período desactivado no admite secciones nuevas ("El período académico debe estar activo.").
+- Eliminar solo funciona con un período desactivado y sin secciones; si no, responde 409.
+
+**Agregado en la implementación:** reactivar un período, salvo que su universidad esté desactivada (409).
+
+### E2-05 · Crear curso
+
+Como Admin de Carrera, quiero registrar un curso en mi carrera, para utilizarlo al crear sus secciones.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede registrar un curso dentro de su carrera.
+2. El curso queda asociado a la carrera y facultad correspondientes.
+3. Un Admin de Carrera no puede crear cursos en otra carrera.
+4. El curso creado queda disponible para crear secciones en los períodos académicos de la universidad.
+
+**En la aplicación**
+
+- Pantalla `/cursos/nuevo`. API: `POST /api/academics/courses/` con sigla, nombre, período académico, cantidad de secciones (1 a 20) y cupos por sección (1 a 200).
+- El curso queda siempre en la carrera del Admin: si envía otra, se ignora. El SuperAdmin indica la carrera.
+- La sigla se guarda en mayúsculas y no se repite dentro de la carrera, ni con un curso desactivado.
+- El curso y sus primeras secciones se crean juntos en una sola transacción (E2-11): si algo falla, no se guarda nada.
+- Una universidad, facultad o carrera desactivada no admite cursos nuevos (409).
+
+### E2-06 · Consultar cursos
+
+Como Admin de Carrera, quiero consultar los cursos de mi carrera, para gestionar su oferta académica.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede consultar los cursos registrados en su carrera.
+2. No se muestran cursos pertenecientes a carreras fuera de su alcance.
+3. La consulta muestra la información y estado vigente de cada curso.
+4. Un curso recién creado aparece en la lista de la carrera.
+
+**En la aplicación**
+
+- Pantalla `/cursos`, con la sigla, el nombre y el estado de cada curso. Detalle en `/cursos/<id>`, con sus secciones. API: `GET /api/academics/courses/` y `GET /api/academics/courses/<id>/`.
+- El Admin de Carrera solo ve los de su carrera, y un curso de otra carrera responde 404. El SuperAdmin ve los de todas, con su carrera, facultad y universidad.
+
+### E2-07 · Editar curso
+
+Como Admin de Carrera, quiero editar un curso de mi carrera, para mantener actualizada su información.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede editar los datos de un curso de su carrera.
+2. No se permite editar un curso perteneciente a otra carrera.
+3. La edición conserva la asociación del curso con su carrera.
+4. Al volver a consultar el curso, se muestran los datos actualizados.
+
+**En la aplicación**
+
+- Pantalla `/cursos/<id>/editar`. API: `PATCH /api/academics/courses/<id>/`, que cambia el nombre.
+- La sigla y la carrera son de solo lectura. Un curso de otra carrera responde 404.
+- Un curso desactivado, o de una carrera, facultad o universidad desactivada, no se edita (409).
+
+### E2-08 · Eliminar curso
+
+Como Admin de Carrera, quiero eliminar o desactivar un curso, para impedir que siga utilizándose cuando ya no corresponda.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede eliminar o desactivar un curso de su carrera.
+2. Un curso retirado deja de estar disponible para crear nuevas secciones.
+3. La operación no modifica otros cursos de la carrera.
+4. Al consultar los cursos, se muestra el estado actualizado.
+
+**En la aplicación**
+
+- Acciones en `/cursos/<id>`. API: `POST .../courses/<id>/deactivate/`, `POST .../courses/<id>/activate/` y `DELETE .../courses/<id>/`.
+- Un curso desactivado no admite secciones nuevas, y sus secciones existentes siguen activas.
+- Eliminar solo funciona con un curso desactivado, sin secciones y sin syllabus; si no, responde 409.
+
+**Agregado en la implementación:** reactivar un curso, salvo que su carrera, facultad o universidad estén desactivadas (409).
+
+### E2-09 · Agregar profesor a planta docente
+
+Como Admin de Carrera, quiero incorporar un profesor registrado en la universidad a la planta docente de mi carrera, para habilitar su asignación a secciones.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede agregar a la planta docente un usuario registrado como profesor en la universidad.
+2. El profesor agregado queda asociado a la planta docente de la carrera.
+3. Solo los profesores de la planta docente aparecen como opción para asignar una sección de esa carrera.
+4. Al consultar la planta docente, se muestra el profesor incorporado.
+
+**En la aplicación**
+
+- Sección "Planta docente" de `/mi-carrera`. API: `GET` y `POST /api/academics/my-program/staff/`, con los candidatos en `GET .../staff/candidates/`.
+- Los candidatos son los usuarios activos de la universidad con el rol Profesor que todavía no están en la planta. Un profesor no se repite en la misma carrera.
+- Asignar (E2-15) y traspasar (E2-22) solo aceptan profesores de la planta.
+
+### E2-10 · Quitar profesor de planta docente
+
+Como Admin de Carrera, quiero retirar un profesor de la planta docente de mi carrera, para impedir nuevas asignaciones cuando ya no corresponda.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede retirar a un profesor de la planta docente de su carrera.
+2. El profesor retirado deja de aparecer como opción para nuevas asignaciones de secciones.
+3. La operación no elimina la cuenta institucional del profesor.
+4. Al consultar la planta docente, se muestra la lista actualizada.
+
+**En la aplicación**
+
+- Acción en la planta docente de `/mi-carrera`. API: `DELETE /api/academics/my-program/staff/<id>/`.
+- Borra solo su lugar en la planta: la cuenta, sus roles y las secciones que ya tenía asignadas quedan igual.
+
+### E2-11 · Crear sección
+
+Como Admin de Carrera, quiero crear una sección de un curso en un período académico, para habilitar su gestión académica.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede crear una sección seleccionando un curso de su carrera y un período académico de la universidad.
+2. La sección queda asociada al curso, carrera, facultad y período correspondientes.
+3. No se puede crear una sección de un curso perteneciente a otra carrera.
+4. La sección creada aparece al consultar las secciones de la carrera.
+
+**En la aplicación**
+
+- Las primeras secciones se crean con el curso (E2-05): se elige un período activo de la universidad, la cantidad de secciones y sus cupos, y quedan numeradas desde 1, sin profesor.
+- Después se agregan secciones con "Agregar sección" en el detalle del curso (`/cursos/<id>`). API: `POST /api/academics/sections/` con el curso y los cupos.
+  - El número es el siguiente al mayor, para que las secciones vayan de 1 a n sin huecos.
+  - La sección queda en el período de la sección 1 del curso.
+  - El máximo es de 20 secciones por curso y período.
+- Un curso de otra carrera responde "El curso no existe.".
+- Un curso, período, carrera, facultad o universidad desactivados no admiten secciones nuevas (409).
+- El curso y el período deben ser de la misma universidad, y el número no se repite para un mismo curso y período.
+
+### E2-12 · Consultar secciones de la carrera
+
+Como Admin de Carrera, quiero consultar las secciones de mi carrera, para supervisar su estado y configuración.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede consultar las secciones de su carrera.
+2. La consulta permite identificar el curso, período y profesor asignado de cada sección cuando corresponda.
+3. No se muestran secciones de carreras fuera de su alcance.
+4. La información refleja el estado vigente de cada sección.
+
+**En la aplicación**
+
+- Pantalla `/secciones`, con el curso, el período, el número, los cupos, el profesor y el estado de cada sección, y un filtro por período. API: `GET /api/academics/sections/?academic_period=<id>`.
+- Solo muestra las secciones de los cursos de la carrera del Admin; el SuperAdmin ve las de todas.
+
+### E2-13 · Editar sección
+
+Como Admin de Carrera, quiero editar los datos generales de una sección, para corregir su configuración.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede editar los datos generales de una sección de su carrera.
+2. No se permite modificar una sección perteneciente a otra carrera.
+3. Los cambios no eliminan el material, la asistencia ni las notas ya registradas en la sección.
+4. Al volver a consultar la sección, se muestra la configuración actualizada.
+
+**En la aplicación**
+
+- Edición de cupos (1 a 200) en la tabla "Secciones del curso" de `/cursos/<id>`. API: `PATCH /api/academics/sections/<id>/`.
+- El número, el curso y el período no se editan, y el profesor se cambia con E2-15 y E2-22.
+- Cambiar los cupos no toca las inscripciones, los ayudantes ni la estructura. Material, asistencia y notas todavía no existen (Épicas 4 a 6), así que esa parte del criterio 3 se comprobará cuando se implementen.
+- Una sección de otra carrera responde 404. Una sección desactivada, o de una carrera, facultad o universidad desactivada, no se edita (409).
+
+### E2-14 · Eliminar sección
+
+Como Admin de Carrera, quiero eliminar o desactivar una sección creada por error, para mantener válida la oferta académica.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede eliminar o desactivar una sección creada por error o que ya no corresponda.
+2. Una sección retirada deja de estar disponible para nuevas operaciones académicas.
+3. La operación no modifica otras secciones del mismo curso.
+4. Al consultar las secciones, se muestra el estado actualizado.
+
+**En la aplicación**
+
+- Acciones en la tabla "Secciones del curso" de `/cursos/<id>`. API: `POST .../sections/<id>/deactivate/`, `POST .../sections/<id>/activate/` y `DELETE .../sections/<id>/`.
+- Una sección desactivada no admite profesor, traspaso, inscripciones, ayudantes, cambios de cupos ni propuestas de estructura (409).
+- Eliminar solo funciona con una sección desactivada que sea la última de su curso y período, y sin inscripciones (también de alumnos desinscritos), ayudantes ni estructura; si no, responde 409. Un profesor asignado no impide eliminarla.
+- No toca las otras secciones ni el curso.
+
+**Agregado en la implementación:** reactivar una sección, salvo que su carrera, facultad o universidad estén desactivadas (409).
+
+### E2-15 · Asignar profesor a sección
+
+Como Admin de Carrera, quiero asignar un profesor de la planta docente a una sección, para dejarlo a cargo de ella.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede asignar a una sección un profesor perteneciente a la planta docente de la carrera.
+2. No se permite asignar a un profesor que no pertenezca a la planta docente de esa carrera.
+3. El profesor queda asociado a la sección como responsable.
+4. Al volver a consultar la sección, se muestra el profesor asignado.
+
+**En la aplicación**
+
+- Botón "Asignar" o "Cambiar" en la columna "Profesor" de `/secciones`, con un selector de la planta docente. API: `PUT /api/academics/sections/<id>/professor/`.
+- Solo acepta profesores de la planta docente de la carrera. Una sección desactivada responde 409.
+- El profesor queda como responsable: ve la sección en `/mis-secciones` (E2-20) y su curso en `/mis-cursos` (E3).
+
+### E2-16 · Inscribir alumno en sección
+
+Como Admin de Carrera, quiero inscribir un alumno registrado en la universidad en una sección, para incorporarlo a su lista de estudiantes.
+
+**Criterios de aceptación**
+
+1. No se permite inscribir dos veces al mismo alumno en la misma sección.
+2. El alumno inscrito aparece en la lista de estudiantes de la sección.
+3. La inscripción no constituye un sistema de toma de ramos y solo registra la pertenencia del alumno a la sección dentro de esta plataforma.
+4. El Admin de Carrera puede inscribir en una sección a un alumno registrado en la universidad.
+
+**En la aplicación**
+
+- Pantalla `/secciones/<id>/alumnos`. API: `GET` y `POST /api/academics/sections/<id>/students/`, con los candidatos en `GET .../students/candidates/`.
+- Los candidatos son los alumnos activos de la universidad que no están inscritos en la sección.
+- Inscribir dos veces responde 400 ("Este alumno ya está inscrito en esta sección."). Volver a inscribir a un alumno desinscrito reactiva su inscripción.
+- Solo registra que el alumno pertenece a la sección; no es toma de ramos.
+- Una sección desactivada no admite inscripciones (409).
+
+### E2-17 · Desinscribir alumno de sección
+
+Como Admin de Carrera, quiero quitar un alumno de una sección, para corregir su lista de estudiantes.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede quitar de una sección a un alumno previamente inscrito.
+2. Después de desinscribirlo, el alumno deja de aparecer en la lista activa de la sección.
+3. No se puede desinscribir de una sección a un alumno que no esté inscrito en ella.
+4. La operación solo afecta la inscripción en la sección seleccionada.
+
+**En la aplicación**
+
+- Acción en `/secciones/<id>/alumnos`. API: `DELETE /api/academics/sections/<id>/students/<inscripción>/`.
+- Desactiva la inscripción en vez de borrarla, para conservar el historial.
+- Una inscripción que no es de esa sección, o que ya estaba desinscrita, responde 404. Una sección desactivada responde 409.
+
+### E2-18 · Asignar ayudante o corrector
+
+Como Profesor, quiero asignar ayudantes o correctores a mi sección, para delegar tareas académicas permitidas.
+
+**Criterios de aceptación**
+
+1. El profesor puede asignar a su sección un usuario registrado como ayudante o corrector.
+2. El usuario asignado queda vinculado a la sección con su rol correspondiente.
+3. El ayudante o corrector asignado puede acceder a la sección dentro de los permisos de su rol.
+4. La opción solo está disponible si la universidad tiene activados los roles de apoyo.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/apoyo`. API: `GET` y `POST /api/academics/my-sections/<id>/support/`, con el usuario y el rol.
+- Los candidatos son los usuarios activos de la universidad con ese rol. Un mismo usuario puede ser ayudante y corrector de la sección, pero no repetir el mismo rol.
+- Si la universidad no usa roles de apoyo (E1-09), la pantalla no ofrece la opción y el `POST` responde 409. Una sección desactivada también responde 409.
+- Una sección de otro profesor responde 404.
+
+**Agregado en la implementación:** la pantalla `/secciones-de-apoyo` (`GET /api/academics/my-support-sections/`), donde el ayudante o corrector ve las secciones a las que fue asignado, con su rol y su profesor. Es lo que cubre el criterio 3 mientras no existan las funciones de la Épica 6, como ingresar notas.
+
+### E2-19 · Quitar ayudante o corrector
+
+Como Profesor, quiero quitar un ayudante o corrector de mi sección, para revocar sus permisos sobre ella.
+
+**Criterios de aceptación**
+
+1. El usuario retirado deja de tener los permisos de apoyo asociados a esa sección.
+2. La operación no elimina la cuenta institucional del usuario.
+3. Al consultar las asignaciones de apoyo, se muestra la lista actualizada.
+4. El profesor puede quitar de su sección a un ayudante o corrector previamente asignado.
+
+**En la aplicación**
+
+- Acción en `/mis-secciones/<id>/apoyo`. API: `DELETE /api/academics/my-sections/<id>/support/<asignación>/`.
+- Borra solo la asignación: la cuenta y sus roles quedan igual, y el usuario deja de ver la sección en `/secciones-de-apoyo`.
+- Siempre se puede quitar, aunque la universidad ya no use roles de apoyo o la sección esté desactivada.
+
+### E2-20 · Ver mis secciones
+
+Como Profesor, quiero ver las secciones que tengo asignadas, para acceder rápidamente a las clases que debo gestionar.
+
+**Criterios de aceptación**
+
+1. Al ingresar, el profesor puede ver las secciones que tiene asignadas.
+2. El profesor no ve como propias secciones que no tiene asignadas.
+3. Desde la lista puede acceder a la gestión académica de cada sección.
+4. Cada sección mostrada corresponde a la universidad y carrera en que el profesor tiene esa asignación.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones`, enlazada desde `/inicio`. API: `GET /api/academics/my-sections/`.
+- Muestra solo las secciones donde es el profesor responsable, con su curso, período, carrera, universidad, cantidad de alumnos y estado. Las desactivadas aparecen marcadas.
+- Desde cada sección se entra a su cronograma (E3-04), a sus alumnos (E2-21) y a sus ayudantes y correctores (E2-18).
+
+### E2-21 · Ver alumnos de la sección
+
+Como Profesor, quiero consultar los alumnos inscritos en mi sección, para gestionar sus actividades académicas.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar la lista de alumnos inscritos en una sección que tiene asignada.
+2. La lista refleja las inscripciones vigentes de la sección.
+3. El profesor no puede consultar por esta vista alumnos de una sección que no tiene asignada.
+4. Los alumnos desinscritos dejan de aparecer en la lista activa.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/alumnos`. API: `GET /api/academics/my-sections/<id>/students/`.
+- Solo muestra las inscripciones activas. Una sección que el profesor no tiene asignada responde 404.
+
+### E2-22 · Traspasar sección a otro profesor
+
+Como Admin de Carrera, quiero cambiar el profesor responsable de una sección conservando su información existente, para asegurar continuidad cuando cambia el docente.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede cambiar el profesor responsable de una sección por otro profesor de la planta docente.
+2. El nuevo profesor conserva acceso al syllabus y estructura, material, asistencia y notas existentes de la sección.
+3. El traspaso no borra ni modifica la información académica ya registrada.
+4. El profesor anterior deja de poder modificar la sección una vez realizado el traspaso.
+
+**En la aplicación**
+
+- Acción "Traspasar" en la tabla "Secciones del curso" de `/cursos/<id>`. API: `POST /api/academics/sections/<id>/transfer/` con el nuevo profesor, que debe ser de la planta docente.
+- A diferencia de asignar (E2-15), exige que la sección ya tenga profesor y que el nuevo sea otro.
+- Solo cambia el profesor responsable. El syllabus, la estructura, las inscripciones y los ayudantes son de la sección o del curso, no del profesor, así que el nuevo sigue con ellos. Material, asistencia y notas todavía no existen (Épicas 4 a 6), así que esa parte del criterio 2 se comprobará cuando se implementen.
+- El profesor anterior deja de ver la sección en `/mis-secciones` y ya no puede proponer su estructura.
+
+---
+
+## Épica 3: Syllabus y planificación del curso
+
+Gestiona el syllabus del curso y la estructura (unidades y cronograma) de cada sección. Toda propuesta o cambio pasa antes por la aprobación del Admin de Carrera.
+
+Cómo funciona una propuesta, igual para el syllabus y para la estructura:
+
+```
+Borrador ──enviar──▶ En revisión ──aprobar──▶ Aprobada (vigente) ──nueva aprobación──▶ Reemplazada
+   ▲                      │
+   └──corregir── Rechazada ◀──rechazar con motivo
+```
+
+- **Syllabus:** es del curso y es un PDF estandarizado; el Admin de Carrera revisa su contenido.
+- **Estructura:** es de la sección, con sus unidades y su cronograma.
+- Un curso o una sección tiene a lo más una propuesta abierta (borrador, en revisión o rechazada) y una versión vigente. Las versiones reemplazadas quedan como historial.
+- El alumno solo ve la versión vigente.
+
+### E3-01 · Crear syllabus de curso
+
+Como Profesor, quiero crear el syllabus de un curso, para proponer los contenidos y lineamientos académicos que regirán sus secciones.
+
+**Criterios de aceptación**
+
+1. Un profesor asignado puede crear una propuesta de syllabus para un curso que imparte.
+2. La propuesta queda asociada al curso correspondiente y en estado de borrador hasta ser enviada a revisión.
+3. Mientras no esté autorizada, la propuesta no reemplaza el syllabus vigente ni es visible para los alumnos.
+4. El profesor puede consultar la propuesta creada antes de enviarla.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/syllabus`, desde "Mis cursos". API: `POST /api/syllabus/courses/<id>/syllabi/` abre un borrador, y `PUT /api/syllabus/syllabi/<id>/` guarda el PDF.
+- El PDF puede pesar hasta 10 MB y debe ser realmente un PDF.
+- Solo abre o guarda quien dicta el curso ahora: un profesor con una sección activa del curso en un período activo. Los demás reciben 403.
+- Un curso tiene a lo más una propuesta abierta (409). Un curso desactivado no admite propuestas (409).
+- El borrador no reemplaza la versión vigente, y el alumno nunca lo ve.
+
+### E3-02 · Consultar syllabus vigente
+
+Como Profesor, quiero consultar el syllabus vigente del curso, para planificar mi sección respetando la versión autorizada.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar el syllabus vigente y autorizado del curso.
+2. Solo se muestra como vigente una versión previamente aprobada por el Admin de Carrera.
+3. Una propuesta pendiente o rechazada no reemplaza la versión vigente.
+4. Cuando se autoriza un cambio, la consulta muestra la versión actualizada.
+
+**En la aplicación**
+
+- En `/mis-cursos/<sectionId>/syllabus`. API: `GET /api/syllabus/courses/<id>/current-syllabus/` y el PDF en `GET /api/syllabus/syllabi/<id>/file/`.
+- Solo la propuesta aprobada es la vigente. Al aprobarse otra, la anterior pasa a Reemplazada y la consulta muestra la nueva.
+- La consultan todos los profesores con una sección del curso, también de períodos anteriores.
+
+### E3-03 · Editar syllabus propuesto
+
+Como Profesor, quiero editar un syllabus que todavía no ha sido autorizado, para corregirlo antes de enviarlo a revisión.
+
+**Criterios de aceptación**
+
+1. El profesor puede editar una propuesta de syllabus mientras todavía no esté autorizada.
+2. Los cambios quedan guardados en la misma propuesta.
+3. Una propuesta que se encuentra pendiente de revisión no puede modificarse hasta que sea resuelta.
+4. La edición no modifica el syllabus vigente mientras la propuesta no sea aprobada.
+
+**En la aplicación**
+
+- `PUT /api/syllabus/syllabi/<id>/`, en formato multipart, guarda en la misma propuesta un PDF nuevo y el motivo del cambio (E3-12).
+- Solo se edita en Borrador o Rechazada. En revisión responde 409 ("Solo se puede editar una propuesta en borrador o rechazada.").
+- La versión vigente no cambia.
+
+### E3-04 · Crear propuesta de estructura
+
+Como Profesor, quiero crear una propuesta de unidades y cronograma para mi sección, para planificar su desarrollo durante el período.
+
+**Criterios de aceptación**
+
+1. El profesor puede crear una propuesta de estructura para su sección con unidades y cronograma.
+2. La propuesta queda asociada a la sección correspondiente.
+3. Mientras no sea enviada y aprobada, los alumnos no ven la estructura propuesta.
+4. El profesor puede consultar la propuesta antes de enviarla a revisión.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/cronograma`. API: `POST /api/syllabus/sections/<id>/structures/` abre un borrador, y `PUT /api/syllabus/structures/<id>/` guarda su contenido completo.
+- Unidades: número, título y descripción. Cronograma: fecha, actividad y unidad opcional.
+- Cada fecha debe estar dentro del período de la sección.
+- Solo la abre el profesor de la sección (otra sección responde 404). Una sección tiene a lo más una propuesta abierta, y una sección desactivada no admite propuestas (409).
+- El alumno solo ve la versión aprobada (E3-13).
+
+### E3-05 · Editar propuesta de estructura
+
+Como Profesor, quiero editar una propuesta aún no aprobada, para corregirla antes de enviarla.
+
+**Criterios de aceptación**
+
+1. El profesor puede editar una propuesta de estructura que todavía no haya sido aprobada.
+2. Se pueden modificar sus unidades y fechas antes del envío o después de un rechazo.
+3. Una propuesta pendiente de revisión no puede modificarse hasta que sea resuelta.
+4. Los cambios no son visibles para los alumnos mientras la propuesta no sea aprobada.
+
+**En la aplicación**
+
+- `PUT /api/syllabus/structures/<id>/` reemplaza las unidades y el cronograma de la propuesta. Acepta una propuesta incompleta, porque lo completo se exige al enviarla.
+- Solo se edita en Borrador o Rechazada; en revisión responde 409.
+- El alumno sigue viendo la versión vigente.
+
+### E3-06 · Enviar propuesta a revisión
+
+Como Profesor, quiero enviar mi propuesta de syllabus o estructura al Admin de Carrera, para solicitar su validación y autorización.
+
+**Criterios de aceptación**
+
+1. El profesor puede enviar a revisión una propuesta de syllabus o de estructura.
+2. Al enviarla, la propuesta queda en estado pendiente.
+3. El Admin de Carrera correspondiente puede verla dentro de sus propuestas pendientes.
+4. Mientras está pendiente, la propuesta no se publica para los alumnos.
+
+**En la aplicación**
+
+- Botón "Enviar a revisión" en las pantallas de syllabus y cronograma. API: `POST /api/syllabus/syllabi/<id>/submit/` y `POST /api/syllabus/structures/<id>/submit/`.
+- Se envía una propuesta en Borrador o Rechazada, que pasa a En revisión y guarda quién la envió y cuándo.
+- Requisitos para enviar:
+  - Estructura: al menos una unidad y una fila en el cronograma.
+  - Syllabus: el PDF y, si el curso ya tiene una versión vigente, el motivo del cambio (E3-12).
+- Aparece en la lista del Admin de Carrera de la carrera del curso (E3-07), y el alumno no la ve.
+
+### E3-07 · Consultar propuestas pendientes
+
+Como Admin de Carrera, quiero ver las propuestas de syllabus y estructura pendientes de mi carrera, para saber cuáles debo revisar.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede consultar las propuestas de syllabus y estructura pendientes de su carrera.
+2. Cada propuesta identifica el profesor, curso o sección y el tipo de propuesta.
+3. No se muestran propuestas pertenecientes a otra carrera.
+4. Las propuestas resueltas dejan de aparecer como pendientes.
+
+**En la aplicación**
+
+- Pantalla `/coordinacion/por-aprobar` ("Syllabus por aprobar"), con las propuestas en revisión de syllabus y de cronograma, de la más antigua a la más nueva según su envío, y contadores por estado.
+- API: `GET /api/syllabus/syllabi/?status=in_review` y `GET /api/syllabus/structures/?status=in_review`.
+- Cada propuesta muestra quién la envió, el curso o la sección y el tipo. El detalle de un cronograma está en `/coordinacion/cronogramas/<id>`.
+- Solo incluye los cursos de la carrera del Admin. Los borradores no se ven, y una propuesta de otra carrera responde 404.
+- Al aprobarla o rechazarla, deja de estar En revisión.
+
+**Agregado en la implementación:** la "Revisión automática" del detalle de cada propuesta, con lo que la aplicación puede comprobar sola: si el syllabus tiene el PDF, y si la estructura tiene unidades, tiene actividades y todas sus fechas caen dentro del período. El contenido lo sigue revisando el Admin de Carrera.
+
+### E3-08 · Aprobar propuesta
+
+Como Admin de Carrera, quiero validar y aprobar una propuesta de syllabus o estructura de mi carrera, para autorizar su publicación.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede aprobar una propuesta pendiente de syllabus o estructura de su carrera.
+2. Una propuesta aprobada cambia su estado a aprobada.
+3. Si corresponde a un syllabus, pasa a ser la versión vigente del curso.
+4. Si corresponde a la estructura de una sección, queda publicada y disponible para los alumnos inscritos.
+
+**En la aplicación**
+
+- Botón "Aprobar" en la revisión. API: `POST /api/syllabus/syllabi/<id>/approve/` y `POST /api/syllabus/structures/<id>/approve/`.
+- Solo se aprueba una propuesta En revisión; en otro estado responde 409. Guarda quién la aprobó y cuándo.
+- Pasa a Aprobada y es la versión vigente del curso (syllabus) o de la sección (estructura). La vigente anterior pasa a Reemplazada.
+- La estructura aprobada queda visible para los alumnos inscritos en la sección (E3-13).
+- No se revisa una propuesta de un curso, sección, carrera, facultad o universidad desactivados (409).
+
+### E3-09 · Rechazar propuesta
+
+Como Admin de Carrera, quiero rechazar una propuesta de syllabus o estructura de mi carrera indicando un motivo, para que el profesor pueda corregirla.
+
+**Criterios de aceptación**
+
+1. El Admin de Carrera puede rechazar una propuesta pendiente de su carrera.
+2. No se permite rechazar una propuesta sin indicar el motivo.
+3. La propuesta rechazada no se publica ni reemplaza contenido vigente.
+4. El profesor puede ver el rechazo y su motivo.
+
+**En la aplicación**
+
+- Botón "Rechazar" con el campo del motivo. API: `POST /api/syllabus/syllabi/<id>/reject/` y `POST /api/syllabus/structures/<id>/reject/` con `{"reason": "..."}`.
+- Sin motivo responde 400 ("El motivo de rechazo es obligatorio."), y la base de datos tampoco admite una propuesta rechazada sin motivo.
+- La propuesta pasa a Rechazada, y la versión vigente no cambia.
+- El profesor ve el estado y el motivo en sus pantallas de syllabus y cronograma (E3-10).
+
+### E3-10 · Consultar estado de propuesta
+
+Como Profesor, quiero consultar el estado de mis propuestas de syllabus y estructura, para saber si fueron autorizadas o requieren cambios.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar el estado de cada propuesta enviada: pendiente, aprobada o rechazada.
+2. Si la propuesta fue rechazada, se muestra el motivo registrado por el Admin de Carrera.
+3. La consulta distingue las propuestas de syllabus de las propuestas de estructura.
+4. El estado se actualiza después de que el Admin de Carrera resuelve la propuesta.
+
+**En la aplicación**
+
+- `/mis-cursos` muestra una tarjeta por sección con el estado del syllabus del curso y del cronograma de la sección: el de la propuesta abierta, o Aprobado o Pendiente si no hay. La tarjeta se marca como Nuevo (falta proponer el syllabus), Por completar o Activo (syllabus y cronograma aprobados). Las pantallas `/mis-cursos/<sectionId>/syllabus` y `/mis-cursos/<sectionId>/cronograma` muestran el detalle.
+- API: `GET /api/syllabus/my-courses/`, `GET /api/syllabus/my-sections/` y el detalle de cada propuesta.
+- Estados: Borrador, En revisión, Aprobada, Rechazada y Reemplazada. Una propuesta rechazada muestra su motivo.
+- El estado se lee de la API cada vez, así que refleja la resolución del Admin de Carrera.
+
+### E3-11 · Corregir propuesta rechazada
+
+Como Profesor, quiero corregir y reenviar una propuesta de syllabus o estructura rechazada, para solicitar nuevamente su autorización.
+
+**Criterios de aceptación**
+
+1. El profesor puede corregir una propuesta que haya sido rechazada.
+2. La propuesta corregida conserva el contexto del rechazo anterior y puede volver a enviarse a revisión.
+3. Al reenviarla, vuelve a quedar en estado pendiente.
+4. La corrección no se publica para alumnos hasta recibir una nueva aprobación.
+
+**En la aplicación**
+
+- La propuesta rechazada se edita con el mismo `PUT` de E3-03 o E3-05 y se reenvía con el mismo `submit` de E3-06.
+- Es la misma propuesta, no una copia: el motivo del rechazo se conserva y se muestra mientras se corrige, hasta un nuevo rechazo.
+- Al reenviarla vuelve a En revisión. El alumno sigue viendo la versión vigente hasta la nueva aprobación.
+
+### E3-12 · Solicitar cambio al syllabus autorizado
+
+Como Profesor, quiero proponer un cambio al syllabus ya autorizado indicando su motivo, para que el Admin de Carrera lo revise antes de reemplazar la versión vigente.
+
+**Criterios de aceptación**
+
+1. El profesor puede proponer un cambio al syllabus vigente indicando qué desea modificar y el motivo.
+2. La solicitud de cambio se envía al mismo flujo de revisión del Admin de Carrera.
+3. Mientras la solicitud esté pendiente o sea rechazada, el syllabus vigente continúa visible sin cambios.
+4. Solo una solicitud aprobada reemplaza el syllabus vigente.
+
+**En la aplicación**
+
+- Con un syllabus vigente, abrir una propuesta (`POST /api/syllabus/courses/<id>/syllabi/`) crea un borrador con una copia del PDF vigente.
+- El profesor sube el PDF modificado y escribe el motivo del cambio, que es obligatorio para enviarlo ("Para enviar un cambio al syllabus vigente, falta indicar el motivo del cambio.").
+- Sigue el mismo flujo de E3-06 a E3-09. Mientras tanto, la versión vigente sigue visible sin cambios.
+- Al aprobarse, la nueva pasa a ser la vigente y la anterior queda como Reemplazada.
+- La estructura de la sección funciona igual: abrir una propuesta sobre una versión vigente copia sus unidades y su cronograma.
+
+### E3-13 · Consultar syllabus y cronograma
+
+Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de mi sección, para conocer su planificación.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar el syllabus autorizado del curso y el cronograma aprobado de la sección en la que está inscrito.
+2. No se muestran propuestas pendientes ni rechazadas.
+3. El alumno no puede consultar syllabus o cronogramas de secciones en las que no está inscrito.
+4. Cuando se aprueba una actualización, la consulta muestra el contenido vigente.
+
+**En la aplicación**
+
+- Pantallas `/mis-cursos`, `/mis-cursos/<sectionId>/syllabus` y `/mis-cursos/<sectionId>/cronograma`, las mismas del profesor, que al alumno le muestran solo lo aprobado.
+- API: `GET /api/syllabus/my-courses/`, `GET /api/syllabus/courses/<id>/current-syllabus/`, `GET /api/syllabus/syllabi/<id>/file/` (PDF vigente) y `GET /api/syllabus/sections/<id>/current-structure/`.
+- Solo incluye las secciones con una inscripción activa del alumno. Otra sección o curso responde 404.
+- El alumno ve el contenido vigente y desde cuándo rige, sin datos de la revisión ni propuestas. En `/mis-cursos`, cada parte aparece como Disponible o Pendiente.
+- Al aprobarse una versión nueva, la consulta muestra esa.
+
+---
+
+## Historias pendientes
+
+### E1-29 · Cambiar mi contraseña
+
+En el tablero está en **Por hacer** y no está implementada. Se agregó después del Informe 4, porque ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (ver [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md)).
+
+Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contraseña, para controlar personalmente el acceso a mi cuenta.
+
+**Criterios de aceptación**
+
+1. Todos los usuarios de la plataforma, excepto el SuperAdmin, pueden cambiar su propia contraseña desde una sesión iniciada.
+2. Para realizar el cambio, el usuario debe ingresar su contraseña actual, su nueva contraseña y la confirmación de la nueva contraseña.
+3. Si la contraseña actual es incorrecta o la confirmación no coincide con la nueva contraseña, el cambio se rechaza y se conserva la contraseña anterior.
+4. Cuando el cambio es válido, la contraseña nueva reemplaza a la anterior: permite iniciar sesión y la anterior deja de ser válida.
+5. En cada inicio de sesión institucional se muestra un aviso que invita al usuario a cambiar su contraseña; puede omitirlo y continuar utilizando la plataforma.
+
+### Épicas 4 a 10
+
+Están en **Por refinar** y no tienen código. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
+
+| Épica | Historias |
+|---|---|
+| **E4 · Material del curso** (6) | E4-01 Subir material · E4-02 Consultar material publicado · E4-03 Reemplazar material · E4-04 Eliminar material · E4-05 Ver material del curso · E4-06 Descargar material |
+| **E5 · Asistencia** (6) | E5-01 Registrar asistencia · E5-02 Consultar asistencia por clase · E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
+| **E6 · Registro de notas** (12) | E6-01 Crear evaluación · E6-02 Consultar evaluaciones · E6-03 Editar evaluación · E6-04 Eliminar evaluación · E6-05 Definir ponderaciones · E6-06 Ingresar notas como profesor · E6-07 Consultar libro de notas · E6-08 Ingresar notas como ayudante o corrector · E6-09 Consultar notas pendientes · E6-10 Aprobar notas pendientes · E6-11 Rechazar notas pendientes · E6-12 Consultar mis notas |
+| **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
+| **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
+| **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
+| **E10 · Reportes y métricas** (7) | E10-01 Consultar resumen consolidado · E10-02 Filtrar métricas por universidad · E10-03 Filtrar métricas por período · E10-04 Reporte de notas por curso · E10-05 Reporte de rendimiento por facultad · E10-06 Reporte de rendimiento por carrera · E10-07 Reporte de desempeño docente |

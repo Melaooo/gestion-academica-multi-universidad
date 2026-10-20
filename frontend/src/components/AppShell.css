@@ -281,6 +281,11 @@
   padding: var(--sga-canvas-pad);
 }
 
+/* Aviso del marco sobre la pantalla, como el de un cierre de sesión que no llegó al servidor. */
+.sga-shell__notice {
+  margin-bottom: var(--sga-section-gap);
+}
+
 /* Bloques de una pantalla: 16 px entre tarjetas, 24 px entre secciones. */
 .sga-page {
   display: grid;

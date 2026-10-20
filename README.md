@@ -4,6 +4,8 @@ Proyecto del equipo **Berliné (Grupo 4)** para ICC 4204 – Introducción a la 
 
 Plataforma web que centraliza la gestión académica de dos universidades: cursos, syllabus, materiales, notas, asistencia, anuncios y reportes, con acceso según rol y datos separados por institución.
 
+La primera iteración (Entrega 5) implementa las Épicas 1 a 3: acceso y plataforma multi-universidad, creación y mantenimiento de cursos, y syllabus con su aprobación. La documentación del proyecto, con las historias, los roles, la arquitectura y el proceso, está en [docs/](docs/README.md).
+
 ## Stack
 
 - Frontend: React 19 + Vite 8
@@ -23,15 +25,20 @@ backend/
   academics/         Períodos, cursos y secciones
   syllabus/          Syllabus y planificación
 
-frontend/src/
-  api/               Cliente para llamar a la API
-  features/
-    platform/        Área SuperAdmin: universidades y sus administradores
-    organization/    Facultades y carreras
-    users/           Administradores y usuarios
-    academics/       Períodos, cursos, secciones e inscripciones
-    assignments/     Asignaciones de profesores, ayudantes y correctores
-    syllabus/        Syllabus, propuestas y aprobación
+frontend/
+  DESIGN.md          Sistema de diseño
+  src/
+    api/             Cliente para llamar a la API
+    components/      Marco común (navegación por rol) y componentes base
+    features/
+      platform/      Inicio de sesión, panel, mi universidad y área SuperAdmin
+      organization/  Facultades y carreras
+      users/         Usuarios de la universidad
+      academics/     Períodos, cursos, secciones, inscripciones, ayudantes y correctores
+      assignments/   Reservada; las asignaciones quedaron en academics/
+      syllabus/      Syllabus, cronograma y aprobación
+
+docs/                Documentación del proyecto
 ```
 
 Cada app del backend expone sus endpoints bajo `/api/<app>/` desde su propio `urls.py`, y cada feature del frontend declara sus pantallas en su `routes.jsx`. Así se agregan funcionalidades sin editar archivos compartidos.
@@ -48,11 +55,22 @@ docker compose up --build
 
 La API queda en http://localhost:8000 (`/api/health/` responde `{"status": "ok"}`) y aplica las migraciones al iniciar. Si ya tienes PostgreSQL usando el puerto 5432, usa otro: `POSTGRES_PORT=55432 docker compose up --build`.
 
-Para cargar los datos de prueba (el SuperAdmin `superadmin@example.com` con contraseña `superadmin`, y la Universidad de Prueba con su Admin de Universidad `admin@prueba.cl`, su Admin de Facultad `decano@prueba.cl` y su Admin de Carrera `jefe@prueba.cl`, de la carrera Ingeniería Civil, los tres con contraseña `admin-prueba`, además de dos períodos académicos activos; no se cargan en producción):
+Para cargar los datos de prueba, que no se cargan en producción:
 
 ```
 docker compose exec backend python manage.py loaddata demo
 ```
+
+| Cuenta | Rol | Contraseña |
+|---|---|---|
+| `superadmin@example.com` | SuperAdmin (entra por `/superadmin/login`) | `superadmin` |
+| `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
+| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `admin-prueba` |
+| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `admin-prueba` |
+| `profesor@prueba.cl` | Profesor | `admin-prueba` |
+| `alumno@prueba.cl` | Alumno | `admin-prueba` |
+
+Incluyen además dos períodos académicos activos. Las cuentas de la universidad entran por `/login`.
 
 Para crear el SuperAdmin de la plataforma, con la contraseña en la variable `DJANGO_SUPERADMIN_PASSWORD`:
 
@@ -81,11 +99,16 @@ La aplicación queda en http://localhost:5173. Vite redirige `/api` al backend, 
 ```
 docker compose exec backend python manage.py test   # backend
 cd frontend && npm test                              # frontend
+cd frontend && npm run build                         # compila el frontend
 ```
 
 ## Despliegue
 
 El entorno de prueba en Render, con su arquitectura, servicios y variables, está en [docs/deploy-render.md](docs/deploy-render.md).
+
+## Documentación
+
+[docs/README.md](docs/README.md) es el índice: problema y alcance, roles y permisos, una ficha por historia de usuario contra la aplicación, trazabilidad, arquitectura, proceso y cambios respecto de los informes.
 
 ## Cómo contribuir
 
