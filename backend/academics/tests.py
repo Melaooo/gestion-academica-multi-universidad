@@ -1611,7 +1611,7 @@ class CreateCourseTests(CourseApiTestCase):
         self.assertFalse(Course.objects.exists())
 
     def test_el_superadmin_recibe_404_con_una_carrera_inexistente(self):
-        response = self.create(program=999)
+        response = self.create(program=999999)
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json(), {'detail': 'La carrera no existe.'})
@@ -1704,7 +1704,7 @@ class CourseDetailTests(CourseApiTestCase):
         self.assertEqual(response.json()['university']['id'], self.otra.pk)
 
     def test_responde_404_si_el_curso_no_existe(self):
-        response = self.client.get(f'{COURSES_URL}999/')
+        response = self.client.get(f'{COURSES_URL}999999/')
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json(), {'detail': 'El curso no existe.'})

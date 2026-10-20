@@ -81,6 +81,10 @@ export default function CourseDetailPage() {
     setCourse((current) => ({ ...current, sections: [...current.sections, section] }));
   }
 
+  function handleDeleted(sectionId) {
+    setCourse((current) => ({ ...current, sections: current.sections.filter((s) => s.id !== sectionId) }));
+  }
+
   // Después de traspasar una sección, solo cambia su profesor: lo demás del curso sigue igual.
   function handleTransferred(sectionId, professor) {
     setCourse((current) => ({
@@ -252,6 +256,7 @@ export default function CourseDetailPage() {
                   onTransferred={handleTransferred}
                   canEdit={canEdit}
                   onEdited={handleEdited}
+                  onDeleted={handleDeleted}
                 />
                 {/* Un curso desactivado no admite secciones nuevas: la API respondería 409. */}
                 {canEdit && course.is_active && (
@@ -262,6 +267,12 @@ export default function CourseDetailPage() {
                   />
                 )}
               </>
+            )}
+            {/* Sin sección 1 la API no sabe en qué período agregar una sección (409). */}
+            {course.sections.length === 0 && (
+              <p className="org-empty">
+                El curso no tiene secciones. Ya no se le pueden agregar; si se creó por error, se puede eliminar.
+              </p>
             )}
             {justCreated && (
               <div className="org-actions">

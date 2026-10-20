@@ -209,7 +209,7 @@ class DeactivateUniversityTests(UniversityApiTestCase):
         self.assertEqual(user.university, self.prueba)
 
     def test_responde_404_si_no_existe(self):
-        self.assertEqual(self.client.post(f'{UNIVERSITIES_URL}999/deactivate/').status_code, 404)
+        self.assertEqual(self.client.post(f'{UNIVERSITIES_URL}999999/deactivate/').status_code, 404)
 
 
 class ActivateUniversityTests(UniversityApiTestCase):
@@ -276,7 +276,7 @@ class DeleteUniversityTests(UniversityApiTestCase):
         self.assertTrue(User.objects.filter(university=otra).exists())
 
     def test_responde_404_si_no_existe(self):
-        self.assertEqual(self.client.delete(f'{UNIVERSITIES_URL}999/').status_code, 404)
+        self.assertEqual(self.client.delete(f'{UNIVERSITIES_URL}999999/').status_code, 404)
 
 
 class DeactivatedUniversityAccessTests(UniversityApiTestCase):
@@ -318,7 +318,7 @@ class UniversityDetailTests(UniversityApiTestCase):
         )
 
     def test_responde_404_si_no_existe(self):
-        response = self.client.get(f'{UNIVERSITIES_URL}999/')
+        response = self.client.get(f'{UNIVERSITIES_URL}999999/')
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json(), {'detail': 'La universidad no existe.'})
@@ -562,7 +562,7 @@ class RegisterUniversityAdminTests(UniversityApiTestCase):
         self.assertFalse(User.objects.filter(university=self.prueba).exists())
 
     def test_responde_404_si_la_universidad_no_existe(self):
-        response = self.client.post(f'{UNIVERSITIES_URL}999/admins/', {'email': 'a@b.cl', 'password': PASSWORD})
+        response = self.client.post(f'{UNIVERSITIES_URL}999999/admins/', {'email': 'a@b.cl', 'password': PASSWORD})
 
         self.assertEqual(response.status_code, 404)
 
@@ -594,7 +594,7 @@ class ListUniversityAdminsTests(UniversityApiTestCase):
         self.assertEqual(response.json(), [])
 
     def test_responde_404_si_la_universidad_no_existe(self):
-        self.assertEqual(self.client.get(f'{UNIVERSITIES_URL}999/admins/').status_code, 404)
+        self.assertEqual(self.client.get(f'{UNIVERSITIES_URL}999999/admins/').status_code, 404)
 
 
 class DeactivateUniversityAdminTests(UniversityApiTestCase):

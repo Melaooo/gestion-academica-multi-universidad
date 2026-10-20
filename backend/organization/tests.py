@@ -184,7 +184,7 @@ class CreateFacultyTests(FacultyApiTestCase):
     def test_el_superadmin_recibe_404_con_una_universidad_inexistente(self):
         self.client.force_login(self.add_superadmin())
 
-        response = self.client.post(FACULTIES_URL, {'name': 'Facultad de Ingeniería', 'university': 999}, format='json')
+        response = self.client.post(FACULTIES_URL, {'name': 'Facultad de Ingeniería', 'university': 999999}, format='json')
 
         self.assertEqual(response.status_code, 404)
 
@@ -277,7 +277,7 @@ class FacultyDetailTests(FacultyApiTestCase):
         )
 
     def test_responde_404_si_no_existe(self):
-        self.assertEqual(self.client.get(f'{FACULTIES_URL}999/').status_code, 404)
+        self.assertEqual(self.client.get(f'{FACULTIES_URL}999999/').status_code, 404)
 
     def test_responde_404_con_la_facultad_de_otra_universidad(self):
         admin_otra = self.add_user(self.otra, name='otro-admin')
@@ -667,7 +667,7 @@ class RegisterFacultyAdminTests(FacultyAdminApiTestCase):
         self.assertTrue(User.objects.get(email='decano@otra.cl').has_role(Role.FACULTY_ADMIN))
 
     def test_responde_404_si_la_facultad_no_existe(self):
-        response = self.client.post(f'{FACULTIES_URL}999/admins/', {'email': 'a@prueba.cl', 'password': PASSWORD})
+        response = self.client.post(f'{FACULTIES_URL}999999/admins/', {'email': 'a@prueba.cl', 'password': PASSWORD})
 
         self.assertEqual(response.status_code, 404)
 
@@ -1110,7 +1110,7 @@ class CreateProgramTests(ProgramApiTestCase):
     def test_recibe_404_con_una_facultad_inexistente(self):
         self.client.force_login(self.add_superadmin())
 
-        response = self.client.post(PROGRAMS_URL, {'name': 'Ingeniería Civil', 'faculty': 999}, format='json')
+        response = self.client.post(PROGRAMS_URL, {'name': 'Ingeniería Civil', 'faculty': 999999}, format='json')
 
         self.assertEqual(response.status_code, 404)
 
@@ -1233,7 +1233,7 @@ class ProgramDetailTests(ProgramApiTestCase):
         )
 
     def test_responde_404_si_no_existe(self):
-        self.assertEqual(self.client.get(f'{PROGRAMS_URL}999/').status_code, 404)
+        self.assertEqual(self.client.get(f'{PROGRAMS_URL}999999/').status_code, 404)
 
     def test_responde_404_con_la_carrera_de_otra_facultad(self):
         otro_decano = self.add_faculty_admin(self.other_faculty, name='decano-derecho')

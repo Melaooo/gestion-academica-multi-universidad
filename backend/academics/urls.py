@@ -16,6 +16,8 @@ urlpatterns = [
     path('my-program/staff/<int:pk>/', views.my_program_staff_member),
     path('sections/', views.sections),
     path('sections/<int:pk>/', views.section_detail),
+    path('sections/<int:pk>/deactivate/', views.deactivate_section),
+    path('sections/<int:pk>/activate/', views.activate_section),
     path('my-sections/', views.my_sections),
     path('sections/<int:pk>/professor/', views.section_professor),
     path('sections/<int:pk>/transfer/', views.transfer_section),

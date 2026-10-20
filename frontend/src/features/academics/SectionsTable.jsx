@@ -11,51 +11,152 @@ const MAX_CAPACITY = 200;
 // recibe el nuevo profesor para que quien la usa actualice la sección sin volver a cargar el curso.
 // Sin `canTransfer` no se muestra la columna "Traspasar". Con `canEdit` (Admin de Carrera y
 // SuperAdmin) se editan los cupos de las secciones activas (E2-13) y `onEdited(section)` recibe
-// la sección como la responde la API.
-export default function SectionsTable({ sections, canTransfer, onTransferred, canEdit, onEdited }) {
+// la sección como la responde la API. También se desactivan, se reactivan (también con
+// `onEdited`) y se elimina la última, si está desactivada (E2-14): `onDeleted(sectionId)`.
+export default function SectionsTable({ sections, canTransfer, onTransferred, canEdit, onEdited, onDeleted }) {
+  const [error, setError] = useState(null);
+  const [sending, setSending] = useState(false);
+  // Solo se elimina la última sección de su período, para que sigan de 1 a n sin huecos.
+  // Se calcula por período, igual que la API, aunque hoy un curso tenga secciones en uno solo.
+  const lastNumbers = {};
+  for (const section of sections) {
+    const periodId = section.academic_period.id;
+    lastNumbers[periodId] = Math.max(lastNumbers[periodId] ?? 0, section.number);
+  }
+
+  // Pide confirmación si corresponde y muestra el detail de la API si la acción falla.
+  async function run(action, confirmation) {
+    if (confirmation && !window.confirm(confirmation)) {
+      return;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err.data?.detail ?? "No se pudo completar la acción.");
+    }
+    setSending(false);
+  }
+
+  function deactivate(section) {
+    run(async () => {
+      onEdited(await apiFetch(`${SECTIONS_URL}${section.id}/deactivate/`, { method: "POST" }));
+    }, `¿Desactivar la sección ${section.number}? No admitirá nuevas inscripciones ni asignaciones.`);
+  }
+
+  function activate(section) {
+    run(async () => {
+      onEdited(await apiFetch(`${SECTIONS_URL}${section.id}/activate/`, { method: "POST" }));
+    });
+  }
+
+  function remove(section) {
+    run(async () => {
+      await apiFetch(`${SECTIONS_URL}${section.id}/`, { method: "DELETE" });
+      onDeleted(section.id);
+    }, `¿Eliminar la sección ${section.number}? Esta acción no se puede deshacer.`);
+  }
+
+  function deleteHint(section) {
+    if (section.is_active) {
+      return "Primero desactívala para poder eliminarla.";
+    }
+    const lastNumber = lastNumbers[section.academic_period.id];
+    if (section.number !== lastNumber) {
+      return `Solo se puede eliminar la última sección (la ${lastNumber}).`;
+    }
+    return undefined;
+  }
+
   return (
-    <table className="org-table">
-      <thead>
-        <tr>
-          <th>N.º de sección</th>
-          <th>Cupos</th>
-          <th>Profesor responsable</th>
-          <th>Situación</th>
-          {canTransfer && <th>Traspasar</th>}
-          {canEdit && <th>Editar</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {sections.map((section) => (
-          <tr key={section.id} className={section.is_active ? undefined : "academics-row-inactive"}>
-            <td>{section.number}</td>
-            <td>{section.capacity}</td>
-            <td>{section.professor ? section.professor.full_name : "Sin profesor"}</td>
-            <td>
-              <span className={`org-badge ${section.is_active ? "org-badge-active" : "org-badge-inactive"}`}>
-                {section.is_active ? "Activa" : "Desactivada"}
-              </span>
-            </td>
-            {canTransfer && (
-              <td>
-                {/* Una sección sin profesor se asigna (E2-15) y una desactivada no admite cambios. */}
-                {section.professor && section.is_active ? (
-                  <TransferControl section={section} onTransferred={onTransferred} />
-                ) : (
-                  "—"
-                )}
-              </td>
-            )}
-            {canEdit && (
-              <td>
-                {/* Una sección desactivada no admite cambios: la API respondería 409. */}
-                {section.is_active ? <EditControl section={section} onEdited={onEdited} /> : "—"}
-              </td>
-            )}
+    <>
+      {error && <p className="org-error">{error}</p>}
+      <table className="org-table">
+        <thead>
+          <tr>
+            <th>N.º de sección</th>
+            <th>Cupos</th>
+            <th>Profesor responsable</th>
+            <th>Situación</th>
+            {canTransfer && <th>Traspasar</th>}
+            {canEdit && <th>Editar</th>}
+            {canEdit && <th>Disponibilidad</th>}
+            {canEdit && <th>Eliminar</th>}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {sections.map((section) => (
+            <tr key={section.id} className={section.is_active ? undefined : "academics-row-inactive"}>
+              <td>{section.number}</td>
+              <td>{section.capacity}</td>
+              <td>{section.professor ? section.professor.full_name : "Sin profesor"}</td>
+              <td>
+                <span className={`org-badge ${section.is_active ? "org-badge-active" : "org-badge-inactive"}`}>
+                  {section.is_active ? "Activa" : "Desactivada"}
+                </span>
+              </td>
+              {canTransfer && (
+                <td>
+                  {/* Una sección sin profesor se asigna (E2-15) y una desactivada no admite cambios. */}
+                  {section.professor && section.is_active ? (
+                    <TransferControl section={section} onTransferred={onTransferred} />
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              )}
+              {canEdit && (
+                <td>
+                  {/* Una sección desactivada no admite cambios: la API respondería 409. */}
+                  {section.is_active ? <EditControl section={section} onEdited={onEdited} /> : "—"}
+                </td>
+              )}
+              {/* El aria-label distingue estos botones de los del curso, que se llaman igual (E2-08). */}
+              {canEdit && (
+                <td>
+                  {section.is_active ? (
+                    <button
+                      className="org-btn-small"
+                      type="button"
+                      aria-label={`Desactivar la sección ${section.number}`}
+                      disabled={sending}
+                      onClick={() => deactivate(section)}
+                    >
+                      Desactivar
+                    </button>
+                  ) : (
+                    <button
+                      className="org-btn-small"
+                      type="button"
+                      aria-label={`Reactivar la sección ${section.number}`}
+                      disabled={sending}
+                      onClick={() => activate(section)}
+                    >
+                      Reactivar
+                    </button>
+                  )}
+                </td>
+              )}
+              {canEdit && (
+                <td>
+                  <button
+                    className="org-btn-small-destructive"
+                    type="button"
+                    aria-label={`Eliminar la sección ${section.number}`}
+                    disabled={sending || deleteHint(section) !== undefined}
+                    title={deleteHint(section)}
+                    onClick={() => remove(section)}
+                  >
+                    Eliminar
+                  </button>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 

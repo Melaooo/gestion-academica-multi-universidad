@@ -31,6 +31,7 @@ from .serializers import (
     SectionListSerializer,
     SUPPORT_ALREADY_ASSIGNED,
     SectionProfessorSerializer,
+    SectionSerializer,
     SectionSupportSerializer,
     TeachingStaffMemberSerializer,
     my_section_data,
@@ -60,6 +61,9 @@ SUPPORT_MEMBER_NOT_FOUND = 'El ayudante o corrector no está asignado a la secci
 COURSE_WITHOUT_FIRST_SECTION = 'El curso no tiene sección 1: no se sabe en qué período agregar la sección.'
 SECTION_LIMIT_REACHED = f'El curso ya tiene el máximo de {MAX_SECTIONS_PER_COURSE} secciones en este período.'
 SECTION_ADDED_AT_THE_SAME_TIME = 'Se agregó otra sección al mismo tiempo; vuelve a intentarlo.'
+SECTION_ACTIVE = 'Primero hay que desactivar la sección.'
+SECTION_NOT_LAST = 'Solo se puede eliminar la última sección del curso (la {}).'
+SECTION_HAS_DATA = 'La sección tiene datos asociados; no se puede eliminar.'
 
 
 class CanViewOrCreatePeriods(BasePermission):
@@ -451,18 +455,43 @@ def _add_section(request):
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
-@api_view(['PATCH'])
+@api_view(['PATCH', 'DELETE'])
 @permission_classes([HasRole(Role.PROGRAM_ADMIN)])
 def section_detail(request, pk):
     """
-    Edita los cupos de una sección de la carrera (E2-13); el SuperAdmin, de cualquiera.
+    Edita los cupos de una sección de la carrera (E2-13) o la elimina (E2-14); el
+    SuperAdmin, de cualquiera. Una sección de otra carrera responde 404.
 
-    Una sección de otra carrera responde 404. El número, el curso, el período y el
+    Para eliminarla, primero hay que desactivarla, y debe ser la última de su curso
+    y período: así las secciones siguen de 1 a n sin huecos, y la 1 solo se elimina
+    cuando es la única. Con inscripciones (también de alumnos desinscritos),
+    ayudantes o estructura de syllabus responde 409; un profesor asignado no lo impide.
+    """
+    section = _get_or_404(_visible_sections(request), SECTION_NOT_FOUND, pk=pk)
+    if request.method == 'PATCH':
+        return _edit_section(request, section)
+
+    if section.is_active:
+        return Response({'detail': SECTION_ACTIVE}, status=status.HTTP_409_CONFLICT)
+    last_number = Section.objects.filter(
+        course=section.course, academic_period=section.academic_period
+    ).aggregate(Max('number'))['number__max']
+    if section.number < last_number:
+        return Response({'detail': SECTION_NOT_LAST.format(last_number)}, status=status.HTTP_409_CONFLICT)
+    try:
+        section.delete()
+    except (ProtectedError, RestrictedError):
+        return Response({'detail': SECTION_HAS_DATA}, status=status.HTTP_409_CONFLICT)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _edit_section(request, section):
+    """
+    Edita los cupos de la sección (E2-13). El número, el curso, el período y el
     profesor no se editan aquí (el profesor tiene E2-15 y E2-22): si llegan, se ignoran.
     Cambiar los cupos no toca las inscripciones, los ayudantes ni la estructura de la
     sección. Responde la sección como la trae el detalle del curso.
     """
-    section = _get_or_404(_visible_sections(request), SECTION_NOT_FOUND, pk=pk)
     program = section.course.program
     if not program.faculty.university.is_active:
         return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
@@ -479,6 +508,39 @@ def section_detail(request, pk):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return Response(serializer.data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def deactivate_section(request, pk):
+    """
+    Desactiva una sección (E2-14): deja de admitir profesor, traspasos, inscripciones,
+    ayudantes, cambios de cupos y de syllabus. No toca las otras secciones ni el curso.
+    """
+    section = _get_or_404(_visible_sections(request), SECTION_NOT_FOUND, pk=pk)
+    section.is_active = False
+    section.save(update_fields=['is_active'])
+    return Response(SectionSerializer(section).data)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROGRAM_ADMIN)])
+def activate_section(request, pk):
+    """
+    Reactiva una sección desactivada (E2-14), si no lo están su universidad, su facultad
+    ni su carrera (409). Con el curso o el período desactivados sí se puede, igual que editarla.
+    """
+    section = _get_or_404(_visible_sections(request), SECTION_NOT_FOUND, pk=pk)
+    program = section.course.program
+    if not program.faculty.university.is_active:
+        return Response({'detail': UNIVERSITY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.faculty.is_active:
+        return Response({'detail': FACULTY_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if not program.is_active:
+        return Response({'detail': PROGRAM_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    section.is_active = True
+    section.save(update_fields=['is_active'])
+    return Response(SectionSerializer(section).data)
 
 
 @api_view(['PUT'])

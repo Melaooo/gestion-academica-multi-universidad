@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
@@ -304,5 +304,165 @@ describe("AddSectionControl (E2-13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
 
     expect(await screen.findByText("El período académico está desactivado.")).toBeTruthy();
+  });
+});
+
+function renderManaged(sections, { onEdited = vi.fn(), onDeleted = vi.fn() } = {}) {
+  render(<SectionsTable sections={sections} canEdit onEdited={onEdited} onDeleted={onDeleted} />);
+  return { onEdited, onDeleted };
+}
+
+function deleteButton(number) {
+  return within(row(String(number))).getByRole("button", { name: /^Eliminar la sección/ });
+}
+
+describe("SectionsTable: desactivar, reactivar y eliminar (E2-14)", () => {
+  it("con permiso para editar muestra las columnas y, sin él, no", () => {
+    renderManaged([section(1), section(2, { is_active: false })]);
+
+    expect(screen.getByText("Disponibilidad")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Desactivar la sección 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reactivar la sección 2" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Eliminar la sección/ })).toHaveLength(2);
+
+    cleanup();
+    renderTable([section(1)]);
+    expect(screen.queryByText("Disponibilidad")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Desactivar la sección/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Eliminar la sección/ })).toBeNull();
+  });
+
+  it("desactiva tras confirmar y avisa con la sección que responde la API", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const deactivated = section(2, { is_active: false });
+    apiFetch.mockResolvedValueOnce(deactivated);
+    const { onEdited } = renderManaged([section(1), section(2)]);
+
+    fireEvent.click(within(row("2")).getByRole("button", { name: /^Desactivar la sección/ }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(deactivated));
+    expect(confirm).toHaveBeenCalledWith(
+      "¿Desactivar la sección 2? No admitirá nuevas inscripciones ni asignaciones.",
+    );
+    expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/102/deactivate/", { method: "POST" });
+  });
+
+  it("no desactiva si se cancela la confirmación", () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { onEdited } = renderManaged([section(1)]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Desactivar la sección/ }));
+
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(onEdited).not.toHaveBeenCalled();
+  });
+
+  it("reactiva sin pedir confirmación", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const activated = section(1);
+    apiFetch.mockResolvedValueOnce(activated);
+    const { onEdited } = renderManaged([section(1, { is_active: false })]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Reactivar la sección/ }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(activated));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/101/activate/", { method: "POST" });
+  });
+
+  it("solo habilita eliminar la última sección si está desactivada", () => {
+    renderManaged([section(1), section(2, { is_active: false }), section(3)]);
+
+    expect(deleteButton(1).disabled).toBe(true);
+    expect(deleteButton(1).title).toBe("Primero desactívala para poder eliminarla.");
+    expect(deleteButton(2).disabled).toBe(true);
+    expect(deleteButton(2).title).toBe("Solo se puede eliminar la última sección (la 3).");
+    expect(deleteButton(3).disabled).toBe(true);
+    expect(deleteButton(3).title).toBe("Primero desactívala para poder eliminarla.");
+  });
+
+  it("habilita eliminar la última sección desactivada, también la 1 si es la única", () => {
+    renderManaged([section(1), section(2, { is_active: false })]);
+    expect(deleteButton(2).disabled).toBe(false);
+    expect(deleteButton(2).title).toBe("");
+
+    cleanup();
+    renderManaged([section(1, { is_active: false })]);
+    expect(deleteButton(1).disabled).toBe(false);
+  });
+
+  it("calcula la última sección en cada período, como la API", () => {
+    const otherPeriod = { id: 21, code: "2027-10" };
+    renderManaged([
+      section(1, { is_active: false }),
+      section(2, { is_active: false }),
+      { ...section(1, { is_active: false, academic_period: otherPeriod }), id: 201 },
+    ]);
+    const [first, second, otherFirst] = screen.getAllByRole("button", { name: /^Eliminar la sección/ });
+
+    expect(first.disabled).toBe(true);
+    expect(first.title).toBe("Solo se puede eliminar la última sección (la 2).");
+    expect(second.disabled).toBe(false);
+    expect(otherFirst.disabled).toBe(false);
+  });
+
+  it("elimina tras confirmar y avisa con el id de la sección", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiFetch.mockResolvedValueOnce(null);
+    const { onDeleted } = renderManaged([section(1), section(2, { is_active: false })]);
+
+    fireEvent.click(deleteButton(2));
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(102));
+    expect(confirm).toHaveBeenCalledWith("¿Eliminar la sección 2? Esta acción no se puede deshacer.");
+    expect(apiFetch).toHaveBeenCalledWith("/api/academics/sections/102/", { method: "DELETE" });
+  });
+
+  it("no elimina si se cancela la confirmación", () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { onDeleted } = renderManaged([section(1, { is_active: false })]);
+
+    fireEvent.click(deleteButton(1));
+
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("muestra el mensaje de la API y no quita la fila si no se puede eliminar", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiFetch.mockRejectedValueOnce(apiError(409, { detail: "La sección tiene datos asociados; no se puede eliminar." }));
+    const { onDeleted } = renderManaged([section(1, { is_active: false })]);
+
+    fireEvent.click(deleteButton(1));
+
+    expect(await screen.findByText("La sección tiene datos asociados; no se puede eliminar.")).toBeTruthy();
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("muestra el mensaje de la API si no se puede reactivar", async () => {
+    apiFetch.mockRejectedValueOnce(apiError(409, { detail: "La carrera está desactivada." }));
+    const { onEdited } = renderManaged([section(1, { is_active: false })]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Reactivar la sección/ }));
+
+    expect(await screen.findByText("La carrera está desactivada.")).toBeTruthy();
+    expect(onEdited).not.toHaveBeenCalled();
+  });
+
+  it("no envía dos veces mientras espera la respuesta", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    let resolve;
+    apiFetch.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    renderManaged([section(1), section(2)]);
+
+    fireEvent.click(within(row("2")).getByRole("button", { name: /^Desactivar la sección/ }));
+
+    for (const button of screen.getAllByRole("button", { name: /^Desactivar la sección/ })) {
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    resolve(section(2, { is_active: false }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Desactivar la sección/ })[0].disabled).toBe(false));
   });
 });
