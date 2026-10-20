@@ -91,6 +91,8 @@ DATABASES = {
     'default': dj_database_url.config(
         default='postgres://berline:berline@localhost:5432/berline',
         conn_max_age=600,
+        # Descarta las conexiones persistentes que la base cerró mientras estaban inactivas.
+        conn_health_checks=True,
     ),
 }
 
@@ -127,6 +129,16 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
 }
 
+# Frontend compilado (npm run build). En producción Django lo sirve en el mismo
+# origen que la API, así la cookie de sesión y el token CSRF funcionan igual que con
+# el proxy de Vite: WhiteNoise entrega sus archivos y config.views.frontend el
+# index.html de las rutas de React. En desarrollo no hace falta compilarlo.
+FRONTEND_DIST = Path(os.environ.get('DJANGO_FRONTEND_DIST', BASE_DIR.parent / 'frontend' / 'dist'))
+if FRONTEND_DIST.is_dir():
+    WHITENOISE_ROOT = FRONTEND_DIST
+    # Vite agrega un hash al nombre de todo lo que deja en assets/: se puede cachear siempre.
+    WHITENOISE_IMMUTABLE_FILE_TEST = r'^/assets/'
+
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -147,6 +159,28 @@ CSRF_COOKIE_SAMESITE = SESSION_COOKIE_SAMESITE
 
 # Render termina HTTPS antes de llegar a Django.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+if not DEBUG:
+    # Solo HTTPS. El health check queda fuera de la redirección.
+    SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', '1') == '1'
+    SECURE_REDIRECT_EXEMPT = [r'^api/health/$']
+    SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_SECURE_HSTS_SECONDS', '3600'))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+
+    # Sin DEBUG, Django no escribe los errores en la consola; así quedan en los logs de Render.
+    LOGGING = {
+        'version': 1,
+        'disable_existing_loggers': False,
+        'handlers': {'console': {'class': 'logging.StreamHandler'}},
+        'root': {'handlers': ['console'], 'level': 'WARNING'},
+        'loggers': {
+            'django': {
+                'handlers': ['console'],
+                'level': os.environ.get('DJANGO_LOG_LEVEL', 'INFO'),
+                'propagate': False,
+            },
+        },
+    }
 
 # Solo se usan si el frontend se sirve desde otro dominio que la API.
 CORS_ALLOWED_ORIGINS = env_list('DJANGO_CORS_ALLOWED_ORIGINS')

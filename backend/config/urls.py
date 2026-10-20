@@ -1,7 +1,7 @@
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 
-from .views import health
+from .views import frontend, health
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -12,4 +12,8 @@ urlpatterns = [
     path('api/users/', include('user_management.urls')),
     path('api/academics/', include('academics.urls')),
     path('api/syllabus/', include('syllabus.urls')),
+    # Las demás rutas son del frontend (React Router). Quedan fuera la API, el admin,
+    # los archivos estáticos y cualquier ruta con extensión, para que un archivo que
+    # no existe responda 404 y no el index.html.
+    re_path(r'^(?!(?:api|admin|static|assets)(?:/|$))(?!.*\.\w+/?$).*$', frontend),
 ]

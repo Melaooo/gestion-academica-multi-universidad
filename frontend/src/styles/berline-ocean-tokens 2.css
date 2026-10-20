@@ -1,0 +1,201 @@
+/* Instrument Sans variable, fuente local oficial (Google Fonts). Licencia OFL en fonts/. */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('./fonts/instrument-sans-variable.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+
+/* ==========================================================================
+   Berliné Ocean — Design tokens · v1.2 (versión final para implementación)
+   Paleta aprobada: Paleta 2 · Océano — equilibrada.
+   Uso: importar una vez en main.jsx ANTES de berline-ocean-components.css.
+   Regla: los componentes solo consumen variables --bo-*; ningún HEX suelto.
+   Contrastes indicados según WCAG 2.2 (texto 4.5:1 · componentes 3:1).
+   ========================================================================== */
+
+.bo-app {
+  /* ---------- Marca (valores exactos aprobados) ---------- */
+  --bo-navy-900: #0E2A5A;   /* inicio degradado lateral, letra del isotipo */
+  --bo-navy-800: #123A78;   /* inicio degradado hero */
+  --bo-blue-700: #174C93;   /* tramo medio sidebar */
+  --bo-blue-600: #1A5FBF;   /* texto/enlace de acento · 6.1:1 sobre blanco */
+  --bo-blue-550: #1A63CC;   /* fin del botón primario */
+  --bo-blue-500: #1E6FD9;   /* acento: foco, selección · 4.9:1 sobre blanco */
+  --bo-blue-450: #1C5FB2;   /* tramo medio hero */
+  --bo-blue-400: #2C82EC;   /* inicio del botón primario */
+  --bo-teal-600: #167E96;   /* fin de degradados · 4.7:1 con texto blanco */
+  --bo-teal-500: #14A3A0;   /* acento secundario decorativo (punto, avatar); nunca texto */
+  --bo-blue-100: #D6E7FC;
+  --bo-blue-50:  #EAF3FE;
+
+  /* ---------- Fondos y superficies ---------- */
+  --bo-bg:              #F2F6FA;
+  --bo-surface:         #FFFFFF;
+  --bo-surface-subtle:  #F7FAFD;
+  --bo-surface-hover:   #F2F8FE;
+  --bo-surface-sunken:  #E3EBF5;  /* pista del filtro segmentado */
+  --bo-surface-inset:   #F1F6FC;  /* bloque de contexto en diálogos */
+  --bo-surface-disabled:#F4F6F9;
+  --bo-overlay:         rgba(8, 30, 66, .30);   /* ::backdrop del diálogo, menú móvil */
+  --bo-glass-on-dark:   rgba(6, 24, 58, .28);   /* botón secundario sobre hero */
+  --bo-glass-on-dark-hover: rgba(6, 24, 58, .40);
+  --bo-tint-on-dark:    rgba(255, 255, 255, .06);
+  --bo-tint-on-dark-hover: rgba(255, 255, 255, .08);
+  --bo-line-on-dark:    rgba(255, 255, 255, .30);
+
+  /* ---------- Texto ---------- */
+  --bo-text:             #0E1528;  /* 18:1 */
+  --bo-text-secondary:   #4A5266;  /* 7.8:1 */
+  --bo-text-tertiary:    #5B6577;  /* 5.9:1 blanco · 5.4:1 bg */
+  --bo-text-placeholder: #66707F;  /* 5.0:1 blanco (v1.1: antes #727C8E, 4.2:1) */
+  --bo-text-disabled:    #9AA3B2;  /* exento (control deshabilitado) */
+  --bo-text-on-dark:     #FFFFFF;
+  --bo-text-on-dark-2:   #F4F8FF;
+  --bo-text-on-dark-3:   #F4F8FF;
+  --bo-text-link:        var(--bo-blue-600);
+  --bo-text-segment:     #3E4A5E;  /* opción no seleccionada · 7.5:1 sobre pista */
+
+  /* ---------- Bordes ---------- */
+  --bo-hairline:        rgba(15, 23, 42, .05);  /* separadores decorativos entre filas */
+  --bo-divider:         rgba(15, 23, 42, .08);  /* bajo encabezados de tabla */
+  --bo-surface-ring:    rgba(15, 23, 42, .05);  /* contorno de superficies (no interactivo) */
+  --bo-border-control:  #808B9E;  /* contorno de inputs/switch · 3.4:1 blanco · 3.2:1 bg (WCAG 1.4.11) */
+  --bo-border-control-hover: #66707F;
+  --bo-border-control-disabled: #C3CAD6;
+  --bo-border-accent:   var(--bo-blue-100);
+
+  /* ---------- Primario ---------- */
+  --bo-primary:          var(--bo-blue-500);
+  --bo-primary-gradient: linear-gradient(180deg, #236FCB 0%, #1A63CC 100%);  /* blanco: mínimo 4,99:1 */
+  --bo-primary-hover:    linear-gradient(180deg, #2473D0 0%, #1C68D3 100%);
+  --bo-primary-active:   linear-gradient(180deg, #1F6FD6 0%, #1656B3 100%);
+  --bo-primary-shadow:   rgba(26, 99, 204, .38);
+
+  /* ---------- Estados semánticos ---------- */
+  --bo-success: #12A58C; --bo-success-bg: #E2F5F1; --bo-success-text: #0E6B5C; --bo-success-ink: #0B4F44;
+  --bo-warning: #D99400; --bo-warning-bg: #FFF5E0; --bo-warning-text: #7A5200; --bo-warning-ink: #5C3E00;
+  --bo-danger:  #C2361F; --bo-danger-bg:  #FDEEEB; --bo-danger-text:  #A32D19; --bo-danger-ink:  #7A2213;
+  --bo-danger-bg-strong: #F9D9D2;
+  --bo-danger-gradient:        linear-gradient(180deg, #C9412C 0%, #C2361F 100%);
+  --bo-danger-gradient-hover:  linear-gradient(180deg, #CE452F 0%, #C93B23 100%);
+  --bo-danger-gradient-active: linear-gradient(180deg, #C9412C 0%, #A92E19 100%);
+  --bo-danger-shadow: rgba(194, 54, 31, .45);
+  --bo-info: var(--bo-blue-500); --bo-info-bg: var(--bo-blue-50); --bo-info-text: var(--bo-blue-600); --bo-info-ink: #1D3F73;
+  --bo-neutral: #98A1B3; --bo-neutral-bg: #EDF1F6; --bo-neutral-text: #4A5266;
+  --bo-success-icon-gradient: linear-gradient(180deg, #218650, #187A49);
+
+  /* ---------- Controles ---------- */
+  --bo-switch-off: #7D879A;   /* pista apagada · 3.6:1 (antes #C9D3E1, 1.4:1) */
+  --bo-switch-knob: #FFFFFF;
+  --bo-chip-active: #C4DBFA;
+
+  /* ---------- Navegación ---------- */
+  --bo-nav-gradient:
+    radial-gradient(240px 200px at 20% 0%, rgba(255,255,255,.06), transparent 70%),
+    linear-gradient(172deg, #0E2A5A 0%, #174C93 52%, #115F75 100%);
+  --bo-mobilebar-gradient: linear-gradient(100deg, #0E2A5A, #174C93 60%, #115F75);
+  --bo-nav-item-hover:  rgba(255, 255, 255, .08);
+  --bo-nav-item-active: rgba(255, 255, 255, .10);
+
+  /* ---------- Degradados de superficie ---------- */
+  --bo-hero-gradient:
+    radial-gradient(420px 220px at 92% -20%, rgba(255,255,255,.06), transparent 70%),
+    radial-gradient(380px 240px at 10% 130%, rgba(20,163,160,.10), transparent 70%),
+    linear-gradient(118deg, #123A78 0%, #1C5FB2 55%, #115F75 100%);
+  --bo-canvas-glow:
+    radial-gradient(900px 440px at 88% -160px, rgba(30,111,217,.13), transparent 70%),
+    radial-gradient(700px 380px at 35% -220px, rgba(15,163,163,.10), transparent 70%);
+  --bo-avatar-gradient: linear-gradient(135deg, #1E6FD9, #117A78);
+  --bo-skeleton: linear-gradient(90deg, #E9EFF7 0%, #F6F9FD 50%, #E9EFF7 100%);
+
+  /* ---------- Sombras y elevación ---------- */
+  --bo-elev-0: none;
+  --bo-elev-1: 0 1px 2px rgba(15,23,42,.04);                                                    /* controles */
+  --bo-elev-2: 0 0 0 1px var(--bo-surface-ring), 0 1px 2px rgba(15,23,42,.04), 0 12px 32px -20px rgba(15,23,42,.16); /* superficies */
+  --bo-elev-3: 0 0 0 1px var(--bo-blue-100), 0 18px 36px -20px rgba(26,99,204,.38);            /* hover de tarjetas */
+  --bo-elev-4: 0 0 0 1px rgba(15,23,42,.06), 0 30px 60px -20px rgba(8,30,66,.38);               /* diálogos */
+  --bo-elev-toast: 0 0 0 1px rgba(15,23,42,.06), 0 18px 40px -16px rgba(8,30,66,.32);
+  --bo-elev-nav: inset 0 1px 0 rgba(255,255,255,.10), 0 16px 36px -20px rgba(23,76,147,.70);
+  --bo-elev-hero: inset 0 1px 0 rgba(255,255,255,.14), 0 20px 40px -24px rgba(23,76,147,.75);
+  --bo-elev-primary: inset 0 1px 0 rgba(255,255,255,.20), 0 1px 2px var(--bo-primary-shadow), 0 6px 16px -6px var(--bo-primary-shadow);
+  --bo-elev-primary-hover: inset 0 1px 0 rgba(255,255,255,.22), 0 2px 4px var(--bo-primary-shadow), 0 10px 22px -8px rgba(26,99,204,.42);
+  --bo-elev-pressed: inset 0 1px 2px rgba(8,30,66,.25);
+  --bo-elev-danger: inset 0 1px 0 rgba(255,255,255,.18), 0 6px 16px -6px var(--bo-danger-shadow);
+  --bo-elev-white-on-dark: 0 1px 2px rgba(5,25,60,.2), 0 8px 20px -8px rgba(5,25,60,.45);
+  --bo-elev-mark: 0 2px 6px rgba(5,25,60,.3);
+  --bo-elev-knob: 0 1px 3px rgba(8,30,66,.25);
+  --bo-elev-sheet: 0 -20px 50px -20px rgba(8,30,66,.4);
+  --bo-elev-drawer: 24px 0 48px -24px rgba(8,30,66,.55);
+  --bo-elev-menu: 0 0 0 1px rgba(15,23,42,.07), 0 16px 36px -14px rgba(8,30,66,.30);       /* menú «Más acciones» */
+  --bo-backdrop-blur: 2px;                                                                   /* ::backdrop del diálogo */
+
+  /* ---------- Foco ---------- */
+  --bo-focus-ring:         0 0 0 2px #FFFFFF, 0 0 0 4px var(--bo-blue-500);
+  --bo-focus-ring-on-dark: 0 0 0 2px rgba(255, 255, 255, .95);
+  --bo-focus-ring-input:   0 0 0 1px var(--bo-blue-500), 0 0 0 4px var(--bo-blue-100);
+  --bo-focus-ring-danger:  0 0 0 1px var(--bo-danger), 0 0 0 4px var(--bo-danger-bg-strong);
+
+  /* ---------- Tipografía ---------- */
+  --bo-font: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --bo-fs-display: 30px;  --bo-lh-display: 36px;
+  --bo-fs-h2: 22px;       --bo-lh-h2: 28px;
+  --bo-fs-h3: 18px;       --bo-lh-h3: 24px;
+  --bo-fs-title: 16px;    --bo-lh-title: 22px;
+  --bo-fs-body-lg: 15px;  --bo-lh-body-lg: 23px;
+  --bo-fs-body: 14px;     --bo-lh-body: 21px;
+  --bo-fs-label: 13px;    --bo-lh-label: 18px;
+  --bo-fs-caption: 12px;  --bo-lh-caption: 16px;
+  --bo-fw-regular: 400; --bo-fw-medium: 500; --bo-fw-semi: 550; --bo-fw-bold: 600; --bo-fw-brand: 650;
+  --bo-tracking-tight: -0.025em; --bo-tracking-snug: -0.015em;
+
+  /* ---------- Espaciado (base 4) ---------- */
+  --bo-space-0-5: 2px;  --bo-space-1: 4px;   --bo-space-1-5: 6px; --bo-space-2: 8px;
+  --bo-space-3: 12px;   --bo-space-4: 16px;  --bo-space-5: 20px;  --bo-space-6: 24px;
+  --bo-space-8: 32px;   --bo-space-10: 40px; --bo-space-12: 48px; --bo-space-16: 64px;
+
+  /* ---------- Tamaños ---------- */
+  --bo-control-sm: 32px; --bo-control-md: 38px; --bo-control-lg: 40px;
+  --bo-control-touch: 44px; --bo-control-xl: 48px;
+  --bo-icon-sm: 15px; --bo-icon-md: 16px; --bo-icon-nav: 17px;
+
+  /* ---------- Radios ---------- */
+  --bo-radius-sm: 8px; --bo-radius-chip: 9px; --bo-radius-md: 10px; --bo-radius-lg: 12px;
+  --bo-radius-xl: 16px; --bo-radius-2xl: 18px; --bo-radius-sheet: 22px; --bo-radius-full: 999px;
+
+  /* ---------- Movimiento ---------- */
+  --bo-ease: cubic-bezier(.32, .72, 0, 1);
+  --bo-ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --bo-dur-press: 100ms;
+  --bo-dur-fast: 150ms;
+  --bo-dur-base: 200ms;
+  --bo-dur-medium: 250ms;
+  --bo-dur-slow: 320ms;
+  --bo-dur-dialog: 300ms;
+  --bo-dur-toast: 340ms;
+  --bo-dur-exit: 180ms;
+  --bo-dur-menu: 160ms;
+  --bo-dur-drawer: 420ms;
+  --bo-dur-skeleton: 1400ms;
+  --bo-dur-spinner: 800ms;
+
+  /* ---------- Layout ---------- */
+  --bo-sidebar-w: 236px;
+  --bo-sidebar-inset: 12px;
+  --bo-topbar-h: 68px;
+  --bo-content-max: 1160px;
+  --bo-form-max: 1080px;
+  --bo-page-pad-x: clamp(16px, 3vw, 44px);
+}
+
+/* Movimiento reducido: sin desplazamientos ni bucles; los cambios de color siguen siendo instantáneos.
+   El spinner se mantiene (más lento) porque comunica una espera en curso. */
+@media (prefers-reduced-motion: reduce) {
+  .bo-app {
+    --bo-dur-press: 0ms; --bo-dur-fast: 0ms; --bo-dur-base: 0ms; --bo-dur-medium: 0ms;
+    --bo-dur-slow: 0ms; --bo-dur-dialog: 0ms; --bo-dur-toast: 0ms; --bo-dur-exit: 0ms;
+    --bo-dur-menu: 0ms; --bo-dur-drawer: 0ms; --bo-dur-skeleton: 0ms; --bo-dur-spinner: 1600ms;
+  }
+}

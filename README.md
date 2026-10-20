@@ -83,6 +83,10 @@ docker compose exec backend python manage.py test   # backend
 cd frontend && npm test                              # frontend
 ```
 
+## Despliegue
+
+El entorno de prueba en Render, con su arquitectura, servicios y variables, está en [docs/deploy-render.md](docs/deploy-render.md).
+
 ## Cómo contribuir
 
 Lee [CONTRIBUTING.md](CONTRIBUTING.md) antes de crear tu primera rama.
