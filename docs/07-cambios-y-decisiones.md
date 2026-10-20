@@ -1,0 +1,117 @@
+# Cambios y decisiones
+
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E3 y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+
+## Resumen
+
+| Tema | Antes | Ahora |
+|---|---|---|
+| [Roles](#roles) | Entregas 2 y 3: Super Usuario, Director, Coordinador, Administrativo de Facultad | Informe 4: SuperAdmin y Admins de Universidad, Facultad y Carrera |
+| [Alcance del SuperAdmin](#alcance-del-superadmin) | Solo administra universidades y sus administradores (Informe 4, tabla 4.3) | Ve y opera en todas las universidades |
+| [Eliminar o desactivar](#eliminar-o-desactivar) | Seis historias decían "eliminar o desactivar" sin definir cuál | Siempre se desactiva; solo se elimina lo desactivado y sin nada asociado |
+| [Contraseña inicial](#cuentas-y-contraseña-inicial) | Ninguna historia decía cómo obtiene su contraseña un usuario nuevo | La escribe quien lo registra; cambiarla es la nueva historia E1-29 |
+| [Sesión](#inicio-de-sesión) | Expiración por inactividad (Entrega 3, sección 4.2) | Pendiente |
+| [Syllabus](#syllabus-y-estructura) | Documento estandarizado, sin formato definido | Un PDF por curso, con versiones aprobadas y reemplazadas |
+| [Períodos](#períodos-académicos) | Período con nombre (criterio de E2-01) | Período identificado por año y semestre, por ejemplo `2026-20` |
+| [Cursos y secciones](#cursos-y-secciones) | Crear curso y crear sección como pasos separados | El curso se crea con sus primeras secciones, numeradas desde 1 |
+| [Despliegue](#despliegue) | Frontend estático aparte y archivos en S3 (Entrega 3) | Un solo servicio en el mismo origen; el PDF en la base de datos |
+| [Proceso](06-proceso.md#cambios-respecto-al-informe-4) | Reparto por capa (P1 a P8) | Grupos full-stack por épica |
+
+## Roles
+
+Los roles de las Entregas 2 y 3 se reemplazaron por los del Informe 4: el Director de Carrera y el Coordinador de Carrera pasan a ser el Admin de Carrera, el Administrativo de Facultad pasa a ser el Admin de Facultad, y se agrega el Admin de Universidad. La equivalencia completa está en [02-roles-y-permisos.md](02-roles-y-permisos.md#equivalencia-con-los-roles-de-las-entregas-2-y-3).
+
+La Entrega 3 decía que el ayudante no ingresa notas. El Informe 4 lo cambió: ayudante y corrector ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08 a E6-11).
+
+## Alcance del SuperAdmin
+
+El Informe 4 (tabla 4.3) limitaba al SuperAdmin a administrar las universidades y a sus administradores, y la idea inicial del equipo era separarlo de los datos académicos por privacidad. Se cambió para que alguien tenga acceso total: el SuperAdmin ve y hace todo en todas las universidades. El filtro común por universidad le devuelve todo, y `HasRole` siempre lo deja pasar. Está registrado en la tarjeta E1-03.
+
+No hace lo que depende de tener una carrera, una sección o una inscripción propias, como "Mi carrera", la planta docente, las inscripciones o las pantallas del Profesor y del Alumno ([02-roles-y-permisos.md](02-roles-y-permisos.md#permisos-implementados-e1-a-e3)).
+
+## Eliminar o desactivar
+
+Seis historias decían "eliminar o desactivar": E1-06, E1-15, E1-19, E2-04, E2-08 y E2-14. Se decidió una opción mixta, registrada en la tarjeta E1-06, que vale para todas:
+
+- Siempre se puede desactivar. Lo desactivado no admite operaciones nuevas (la API responde 409), sigue apareciendo en las consultas con su estado y se puede reactivar.
+- Solo se elimina lo que ya está desactivado y no tiene nada asociado, por ejemplo algo creado por error. Si tiene datos asociados, la API responde 409 e indica que solo se puede desactivar.
+- Desactivar algo afecta lo que depende de ello: una universidad desactivada deja sin acceso a sus usuarios, y una facultad o carrera desactivada deja sin acceso a su administrador.
+
+Casos particulares:
+
+- Un Admin de Universidad desactivado se puede eliminar, y se libera su correo (E1-08).
+- Una sección solo se elimina si es la última de su curso y período, para que las secciones sigan numeradas de 1 a n (E2-14).
+- Los usuarios de universidad y los Admins de Carrera solo se desactivan y reactivan, que es lo que piden E1-24 y E1-28.
+
+## Cuentas y contraseña inicial
+
+- Todos inician sesión con el correo. El nombre de usuario se calcula con la parte antes del arroba y es único dentro de cada universidad, porque una persona que está en dos universidades tiene una cuenta en cada una (criterio 5 de E1-25).
+- Cada cuenta pertenece a una universidad y su correo es del dominio de esa universidad. El SuperAdmin no tiene universidad, y SuperAdmin es un rol, no el superusuario de Django.
+- Quien registra una cuenta escribe su contraseña inicial, que debe pasar los validadores de Django. Vale para E1-07, E1-20, E1-21 y E1-25. Para que el usuario la cambie se agregó la historia E1-29, que está en Por hacer.
+- El SuperAdmin de producción se crea con el comando `crear_superadmin` o con las variables `DJANGO_SUPERADMIN_EMAIL` y `DJANGO_SUPERADMIN_PASSWORD` al desplegar.
+- Los datos personales son los que permitió el cliente (Entrega 2, tabla 3.4.1): nombre completo, correo, nacionalidad, RUT y dirección. El RUT se valida con su dígito verificador y no se repite dentro de la universidad.
+
+## Inicio de sesión
+
+- El SuperAdmin tiene su propio inicio de sesión (`/superadmin/login`), separado del institucional (`/login`). Están registrados en las tarjetas E1-01 y E1-10.
+- Los dos exigen CSRF, comparten el límite de 5 intentos fallidos cada 10 minutos por correo e IP y responden siempre el mismo mensaje genérico.
+- `GET /api/accounts/session/` es público y responde siempre 200, para que la consola del navegador no muestre errores 403 (ítem 6 de la Definition of Done).
+- La expiración por inactividad que prometía la Entrega 3 (sección 4.2) quedó pendiente. Si se hace, son 15 minutos.
+
+## Universidades
+
+- El dominio se guarda en minúsculas y nunca se repite, ni con una universidad desactivada, porque los correos de sus usuarios lo siguen usando. Una universidad tiene un solo dominio.
+- El nombre solo no se repite entre universidades activas.
+- Si cambia el dominio, cambia también el correo de todos sus usuarios, y la pantalla lo advierte antes de guardar (E1-05).
+- Una universidad puede tener varios Admins de Universidad (E1-07).
+- Los roles de apoyo son un solo ajuste para ayudantes y correctores, activado por defecto, que llega en la sesión de todos los usuarios (E1-09).
+
+## Períodos académicos
+
+- El criterio de E2-01 pedía un nombre. El período se identifica por año y semestre, como `2026-20` para el segundo semestre de 2026, y no se repite en la universidad.
+- Las fechas deben cumplir: inicio < cierre de notas ≤ término. La fecha de cierre de notas es la que usará el cierre de actas (E7).
+- El estado que se muestra se calcula: Vigente, Por comenzar, Terminado o Desactivado (E2-02).
+
+## Cursos y secciones
+
+- El curso se crea con sus primeras secciones, en el período elegido, en una sola operación (E2-05 y E2-11).
+- Las secciones se numeran de 1 a n sin huecos: una nueva queda al final, y solo se elimina la última. El máximo es de 20 secciones por curso y período, con 1 a 200 cupos cada una.
+- La sigla se guarda en mayúsculas y no se repite dentro de la carrera, ni con un curso desactivado.
+- El syllabus es del curso y la estructura, las inscripciones y los ayudantes son de la sección; nada de eso es del profesor. Por eso el traspaso (E2-22) solo cambia el profesor responsable, y el nuevo sigue con todo.
+- Desinscribir a un alumno desactiva su inscripción en vez de borrarla, para conservar el historial (E2-17).
+
+## Syllabus y estructura
+
+El reparto de la Entrega 5 dejaba pendientes los estados de las propuestas y cómo se reemplaza la versión vigente. Se definió:
+
+- **Estados:** Borrador, En revisión, Aprobada, Rechazada y Reemplazada. Solo se editan en Borrador o Rechazada, y solo se revisan En revisión.
+- **Versiones:** cada versión es una fila. La aprobada es la vigente, y al aprobar otra pasa a Reemplazada y queda como historial. Así el producto conserva las versiones por las que preguntaba la Q4 de la Entrega 2.
+- **Una propuesta abierta a la vez** por curso (syllabus) o por sección (estructura).
+- **Corregir un rechazo** reutiliza la misma propuesta y conserva el motivo hasta el siguiente rechazo (E3-11).
+- **Cambio al syllabus vigente:** la nueva propuesta parte con una copia del PDF vigente y exige el motivo del cambio (E3-12). La estructura funciona igual, copiando sus unidades y su cronograma.
+- **Syllabus en PDF:** el syllabus es el PDF estandarizado del curso. La aplicación no revisa su contenido; lo revisa el Admin de Carrera.
+- **Quién edita el syllabus:** solo quien dicta el curso ahora, con una sección activa en un período activo. Lo consultan todos los profesores con una sección del curso.
+
+## Despliegue
+
+- Un solo servicio en Render sirve la API y el frontend desde el mismo origen, en vez de un frontend estático aparte, porque la sesión y el CSRF no funcionan bien entre subdominios de `onrender.com` ([deploy-render.md](deploy-render.md)).
+- El PDF del syllabus se guarda en PostgreSQL, porque el disco de Render se borra en cada despliegue.
+- Las diferencias con la arquitectura de la Entrega 3 están en [05-arquitectura.md](05-arquitectura.md#diferencias-con-la-entrega-3).
+
+## Pendientes y limitaciones
+
+| Tema | Estado |
+|---|---|
+| Cambiar la contraseña (E1-29) | En Por hacer |
+| Expiración de la sesión por inactividad (Entrega 3, sección 4.2) | Pendiente |
+| Consultar, editar y desactivar Admins de Facultad | Ninguna historia lo pide. Hoy solo se registran (E1-20) |
+| Admins de Facultad y de Carrera en la lista de usuarios | No aparecen en `/usuarios`, porque esa lista muestra las cuentas registradas con datos personales (E1-25); los Admins de Carrera se consultan en E1-22 |
+| Cupos de la sección | Se guardan y se editan, pero no limitan las inscripciones (E2-16) |
+| Secciones de un curso en otro período | Las secciones nuevas quedan en el período de la sección 1, y la sigla no se repite en la carrera, así que un curso no puede tener secciones en otro período |
+| Lo que hace el ayudante o corrector en su sección | Por ahora solo la ve en `/secciones-de-apoyo`; sus permisos llegan con la Épica 6 |
+| Opciones deshabilitadas en la navegación | El marco muestra como "próximamente" opciones de épicas futuras y algunas sin historia, como "Tareas", que está fuera del alcance ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)) |
+| Rol Directorio | Se agrega con la Épica 10 |
+| Bitácora de auditoría | Épica 7 |
+| Copias de seguridad de la base | El plan Free de Render no las tiene |
+| Límite de intentos de inicio de sesión | El contador es de cada proceso de Gunicorn ([05-arquitectura.md](05-arquitectura.md#limitaciones-conocidas)) |
+| Preguntas abiertas al cliente | Ver [01-problema-y-alcance.md](01-problema-y-alcance.md#preguntas-abiertas) |

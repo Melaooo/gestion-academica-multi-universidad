@@ -1,0 +1,32 @@
+/* Feature organización: solo lo que los componentes del sistema (components/ui) no cubren.
+   Todo valor sale de las variables --sga-* de tokens.css. */
+
+/* Tabla «Resumen» campo/valor (SummaryCard): el campo es el encabezado de su fila (<th scope="row">)
+   pero se ve como una celda más, no como el encabezado de columnas de .sga-table th. */
+.sga-table th.sga-organization-summary__field {
+  height: var(--sga-row-h);
+  padding: var(--sga-space-3);
+  background: none;
+  color: var(--sga-text);
+  font-size: var(--sga-fs-body);
+  line-height: var(--sga-lh-body);
+  font-weight: var(--sga-fw-regular);
+  white-space: normal;
+  border-bottom-color: var(--sga-rule);
+}
+
+.sga-table tbody tr:last-child th.sga-organization-summary__field {
+  border-bottom: 0;
+}
+
+/* En teléfono cada fila pasa a dos líneas: el campo arriba, chico y gris, como la etiqueta de .sga-table. */
+@media (max-width: 640px) {
+  .sga-table th.sga-organization-summary__field {
+    height: auto;
+    padding: 0;
+    border: 0;
+    color: var(--sga-muted);
+    font-size: var(--sga-fs-meta);
+    line-height: var(--sga-lh-meta);
+  }
+}

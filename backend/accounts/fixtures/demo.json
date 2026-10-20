@@ -1,0 +1,35 @@
+[
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "superadmin@example.com",
+      "username": "superadmin",
+      "password": "pbkdf2_sha256$1500000$APLd3ALUpfu6gF94ls17AY$pnmssmgsYY8y4YTAVyLl9itAgghf9pkn234wdPKCiqI=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": ["superadmin@example.com"],
+      "role": "superadmin"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "admin@prueba.cl",
+      "username": "admin",
+      "university": ["prueba.cl"],
+      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": ["admin@prueba.cl"],
+      "role": "university_admin"
+    }
+  }
+]

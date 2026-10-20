@@ -1,0 +1,415 @@
+/* Marco de las pantallas (frontend/DESIGN.md §5): rail 72 px navy, panel 208 px blanco, lienzo.
+   Arquitectura del grid: 72 + 208 + lienzo fluido; la topbar (64 px) va dentro del lienzo. */
+
+.sga-shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+/* Enlace «Ir al contenido»: invisible hasta que recibe el foco con el teclado. */
+.sga-skip {
+  position: fixed;
+  top: var(--sga-space-2);
+  left: var(--sga-space-2);
+  z-index: 50;
+  padding: var(--sga-space-2) var(--sga-space-3);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-surface);
+  color: var(--sga-text);
+  font-weight: var(--sga-fw-medium);
+  transform: translateY(-200%);
+}
+
+.sga-skip:focus-visible {
+  transform: none;
+  box-shadow: var(--sga-shadow-float); /* taste-skill-ignore: flota sobre la página solo al recibir el foco */
+}
+
+.sga-canvas:focus {
+  outline: none;
+}
+
+/* La columna de navegación pinta sus fondos a lo alto de toda la página (navy el rail, blanco el
+   panel); dentro, el rail y el panel se quedan pegados al hacer scroll. Así no aparece el lienzo
+   bajo la navegación en páginas largas, capturas completas ni al imprimir. */
+.sga-nav {
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  position: relative;
+  background: var(--sga-surface);
+  border-right: 1px solid var(--sga-border);
+}
+
+.sga-nav::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--sga-rail-w);
+  background: var(--sga-rail-bg);
+}
+
+.sga-rail,
+.sga-panel {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+/* ---------- Rail ---------- */
+.sga-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sga-space-1);
+  width: var(--sga-rail-w);
+  padding: var(--sga-space-4) 0;
+  background: var(--sga-rail-bg);
+  overflow-y: auto;
+}
+
+.sga-rail__logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--sga-space-4);
+  border-radius: 10px;
+  background: var(--sga-rail-logo);
+  color: var(--sga-text-on-dark);
+  font-size: var(--sga-fs-label);
+  font-weight: var(--sga-fw-logo);
+  letter-spacing: 0.02em;
+}
+
+.sga-rail__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sga-space-1);
+  width: 60px;
+  height: var(--sga-rail-item-h);
+  border: 0;
+  border-radius: var(--sga-radius-control);
+  background: none;
+  color: var(--sga-rail-muted);
+  font-size: var(--sga-fs-eyebrow);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--sga-dur) var(--sga-ease), color var(--sga-dur) var(--sga-ease);
+}
+
+.sga-rail__item:hover {
+  background: var(--sga-rail-hover);
+  color: var(--sga-text-on-dark);
+}
+
+.sga-rail__item.is-active {
+  background: var(--sga-rail-active);
+  color: var(--sga-text-on-dark);
+}
+
+.sga-rail__item.is-disabled {
+  color: var(--sga-rail-disabled);
+  cursor: default;
+}
+
+.sga-rail__item.is-disabled:hover {
+  background: none;
+}
+
+.sga-rail__item:focus-visible {
+  outline-color: var(--sga-text-on-dark);
+}
+
+.sga-rail__logout {
+  margin-top: auto;
+}
+
+/* ---------- Panel ---------- */
+.sga-panel {
+  display: flex;
+  flex-direction: column;
+  width: var(--sga-panel-w);
+  padding: var(--sga-space-5) var(--sga-space-3);
+  background: var(--sga-surface);
+  overflow-y: auto;
+}
+
+.sga-panel__header {
+  padding: 0 var(--sga-space-3) var(--sga-space-4);
+  margin-bottom: var(--sga-space-3);
+  border-bottom: 1px solid var(--sga-border);
+}
+
+.sga-panel__eyebrow {
+  margin-bottom: 2px;
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-eyebrow);
+  line-height: var(--sga-lh-eyebrow);
+  font-weight: var(--sga-fw-medium);
+  letter-spacing: var(--sga-tracking-eyebrow);
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sga-panel__title {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-panel__items {
+  display: grid;
+  gap: 2px;
+}
+
+.sga-panel__item {
+  display: flex;
+  align-items: center;
+  height: var(--sga-panel-item-h);
+  padding: 0 var(--sga-space-3);
+  border-left: 3px solid transparent;
+  border-radius: var(--sga-radius-control);
+  color: var(--sga-muted);
+  transition: background-color var(--sga-dur) var(--sga-ease), color var(--sga-dur) var(--sga-ease);
+}
+
+.sga-panel__item:hover {
+  background: var(--sga-raised);
+  color: var(--sga-text);
+}
+
+.sga-panel__item.is-active {
+  background: var(--sga-accent-tint);
+  border-left-color: var(--sga-terracotta);
+  color: var(--sga-text);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-panel__item.is-disabled {
+  color: var(--sga-disabled);
+  cursor: default;
+}
+
+.sga-panel__item.is-disabled:hover {
+  background: none;
+}
+
+/* ---------- Lienzo ---------- */
+.sga-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+  background: var(--sga-ground);
+}
+
+.sga-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sga-space-4);
+  min-height: var(--sga-topbar-h);
+  padding: var(--sga-space-3) var(--sga-canvas-pad);
+  background: var(--sga-surface);
+  border-bottom: 1px solid var(--sga-border);
+}
+
+.sga-topbar__heading {
+  min-width: 0;
+}
+
+.sga-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+.sga-breadcrumb li + li::before {
+  content: "/";
+  margin-right: var(--sga-space-1);
+  color: var(--sga-mist);
+}
+
+.sga-breadcrumb a:hover {
+  color: var(--sga-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sga-topbar__title {
+  font-size: var(--sga-fs-title);
+  line-height: var(--sga-lh-title);
+  font-weight: var(--sga-fw-semibold);
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sga-topbar__user {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--sga-space-3);
+}
+
+.sga-topbar__name {
+  color: var(--sga-text);
+  font-size: 13px;
+  font-weight: var(--sga-fw-medium);
+}
+
+.sga-canvas {
+  flex: 1;
+  width: 100%;
+  max-width: calc(var(--sga-content-max) + 2 * var(--sga-canvas-pad));
+  padding: var(--sga-canvas-pad);
+}
+
+/* Aviso del marco sobre la pantalla, como el de un cierre de sesión que no llegó al servidor. */
+.sga-shell__notice {
+  margin-bottom: var(--sga-section-gap);
+}
+
+/* Bloques de una pantalla: 16 px entre tarjetas, 24 px entre secciones. */
+.sga-page {
+  display: grid;
+  gap: var(--sga-section-gap);
+  align-content: start;
+}
+
+.sga-page__section {
+  display: grid;
+  gap: var(--sga-gap);
+}
+
+.sga-page__section-title {
+  font-size: var(--sga-fs-section);
+  line-height: var(--sga-lh-section);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-page__intro {
+  color: var(--sga-faint);
+  max-width: 64ch;
+}
+
+/* ---------- Barra de teléfono y plegado ---------- */
+.sga-mobilebar {
+  display: none;
+}
+
+.sga-nav__backdrop {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .sga-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html {
+    scroll-padding-top: var(--sga-mobile-bar-h);
+  }
+
+  .sga-mobilebar {
+    display: flex;
+    align-items: center;
+    gap: var(--sga-space-3);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: calc(var(--sga-mobile-bar-h) + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) var(--sga-space-3) 0 var(--sga-space-1);
+    background: var(--sga-rail-bg);
+    color: var(--sga-text-on-dark);
+  }
+
+  .sga-mobilebar__menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: var(--sga-radius-control);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .sga-mobilebar__title {
+    flex: 1;
+    min-width: 0;
+    font-weight: var(--sga-fw-medium);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Cerrado, el cajón queda oculto también para el teclado y el lector (visibility). */
+  .sga-nav {
+    position: fixed;
+    top: var(--sga-mobile-bar-h);
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    height: auto;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform var(--sga-dur-drawer) var(--sga-ease), visibility 0s linear var(--sga-dur-drawer);
+  }
+
+  .is-menu-open .sga-nav {
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  /* En el cajón, el rail y el panel ocupan el alto del cajón, sin quedarse pegados. */
+  .sga-rail,
+  .sga-panel {
+    position: static;
+    height: 100%;
+  }
+
+  .is-menu-open .sga-nav__backdrop {
+    display: block;
+    position: fixed;
+    inset: var(--sga-mobile-bar-h) 0 0;
+    z-index: 20;
+    border: 0;
+    background: var(--sga-overlay);
+  }
+
+  .sga-main {
+    min-height: calc(100vh - var(--sga-mobile-bar-h));
+  }
+
+  .sga-topbar {
+    padding: var(--sga-space-3) var(--sga-space-4);
+  }
+
+  .sga-topbar__user {
+    display: none;
+  }
+
+  .sga-canvas {
+    padding: var(--sga-space-4);
+  }
+}

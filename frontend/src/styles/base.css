@@ -1,0 +1,127 @@
+/* Base global: reset mínimo, tipografía y utilidades. Importar después de tokens.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--sga-ground);
+  color: var(--sga-text);
+  font: var(--sga-fw-regular) var(--sga-fs-body) / var(--sga-lh-body) var(--sga-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+}
+
+ul[class],
+ol[class] {
+  padding: 0;
+  list-style: none;
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sga-focus);
+  outline-offset: 2px;
+  border-radius: var(--sga-radius-control);
+}
+
+table,
+.sga-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Texto solo para lectores de pantalla. */
+.sga-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Enlace en texto corriente: tinta de acento y subrayado siempre (el color solo no basta). */
+.sga-link {
+  color: var(--sga-accent-ink);
+  font-weight: var(--sga-fw-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sga-link:hover {
+  color: var(--sga-primary-hover);
+}
+
+.sga-muted {
+  color: var(--sga-muted);
+}
+
+.sga-meta {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* Estado de sesión a pantalla completa (App). */
+.sga-session-state {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--sga-space-4);
+  min-height: 100vh;
+  padding: var(--sga-space-6);
+  color: var(--sga-faint);
+}

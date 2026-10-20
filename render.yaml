@@ -1,0 +1,39 @@
+# Blueprint de Render para el entorno de prueba de Berliné (ver docs/deploy-render.md).
+# Un solo Web Service sirve la API y el frontend en el mismo origen, con PostgreSQL.
+# Los secretos no van aquí: Render genera DJANGO_SECRET_KEY y pide al crear el
+# Blueprint los valores marcados con sync: false.
+
+services:
+  - type: web
+    name: berline
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: feat/deploy
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: berline-db
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # Workers de Gunicorn.
+      - key: WEB_CONCURRENCY
+        value: "2"
+      # SuperAdmin inicial (opcional): correo y contraseña se ingresan en el panel.
+      - key: DJANGO_SUPERADMIN_EMAIL
+        sync: false
+      - key: DJANGO_SUPERADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: berline-db
+    plan: free
+    region: virginia
+    databaseName: berline
+    user: berline
+    # Sin conexiones externas: solo el servicio, por la red privada de Render.
+    ipAllowList: []

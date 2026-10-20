@@ -1,0 +1,42 @@
+# Documentación del proyecto
+
+**Sistema de Gestión Académica Multi-Universidad**: equipo Berliné (Grupo 4), ICC 4204 Introducción a la Ingeniería de Software, profesor Ignacio Figueroa.
+
+Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre de 2026 para la Entrega 5, la primera iteración del producto. Cada documento contrasta lo definido en los informes con lo que hace la aplicación en la rama `develop`.
+
+## Estado del producto
+
+| Épica | Historias | Implementadas | En el tablero |
+|---|---:|---:|---|
+| E1 · Acceso y plataforma multi-universidad | 29 | 28 | 28 en Terminado; E1-29 en Por hacer |
+| E2 · Creación y mantenimiento de cursos | 22 | 22 | Terminado |
+| E3 · Syllabus y planificación del curso | 13 | 13 | Terminado |
+| E4 a E10 | 51 | 0 | Por refinar |
+| **Total** | **115** | **63** | |
+
+El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó durante la iteración.
+
+## Documentos
+
+| Documento | Contenido | Viene de |
+|---|---|---|
+| [01-problema-y-alcance.md](01-problema-y-alcance.md) | Cliente, problema, restricciones y cómo se respetan, alcance, primera iteración y preguntas abiertas | Entregas 1 y 2 |
+| [02-roles-y-permisos.md](02-roles-y-permisos.md) | Roles, cuentas, matriz de permisos implementada y equivalencia con los roles anteriores | Informe 4, sección 4.3; Entrega 3, sección 4.3 |
+| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E3: historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog de E4 a E10 | Informe 4, Anexo A; tablero |
+| [04-trazabilidad.md](04-trazabilidad.md) | Historia → pantalla → API → PR, pantalla → historia, y funcionalidades sin tarjeta propia | Código y repositorio |
+| [05-arquitectura.md](05-arquitectura.md) | Vista general, tecnologías, código, modelo de datos, API, seguridad, despliegue, pruebas y datos de prueba | Entrega 3, secciones 4, 6 y 7 |
+| [06-proceso.md](06-proceso.md) | Tablero Kanban, Definition of Ready y of Done, organización del equipo y flujo en GitHub | Informe 4, secciones 3, 5 y 6 |
+| [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md) | Qué cambió respecto de los informes, decisiones de implementación, pendientes y limitaciones | Tarjetas de Trello y código |
+| [deploy-render.md](deploy-render.md) | Despliegue en Render: servicios, variables, operación y paso a `main` | — |
+
+Para conocer el producto, leer 01, 02 y 03. Para verificar que la documentación coincide con la aplicación, ver 04. Para el proceso, ver 06.
+
+## Fuentes
+
+- Informes del equipo: Entregas 1 y 2 (7 de septiembre de 2026), Entrega 3 (15 de septiembre) e Informe 4 (29 de septiembre). El Informe 4 es la referencia para los roles y el proceso.
+- Tablero: <https://trello.com/b/GQfuPWYo/proyecto-berline>.
+- Repositorio: <https://github.com/Reth01/berline-grupo04>. Cómo levantarlo y cómo contribuir: [README.md](../README.md) y [CONTRIBUTING.md](../CONTRIBUTING.md) en la raíz.
+
+## Mantenimiento
+
+El ítem 9 de la Definition of Done pide actualizar la documentación cuando el cambio lo requiere. Cuando una historia cambia lo que hace la aplicación, su ficha en 03 y su fila en 04 dejan de coincidir con el código.

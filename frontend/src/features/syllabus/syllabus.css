@@ -1,0 +1,212 @@
+/* Piezas propias de syllabus y cronograma que no cubren los componentes base
+   (frontend/DESIGN.md). Solo variables --sga-*; todo lo demás sale de components/ui. */
+
+/* ---------- Mis cursos: grid de tarjetas de curso (Figma J2 · 01) ---------- */
+.sga-syllabus-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sga-gap);
+}
+
+.sga-syllabus-course {
+  display: grid;
+  gap: var(--sga-space-2);
+  align-content: start;
+  justify-items: start;
+  padding: var(--sga-card-pad);
+  background: var(--sga-surface);
+  border: 1px solid var(--sga-border);
+  border-top: 4px solid var(--sga-mist);
+  border-radius: var(--sga-radius-card);
+  box-shadow: var(--sga-shadow-card); /* taste-skill-ignore: borde + sombra suave, DESIGN.md §9.5 */
+  color: var(--sga-text);
+  text-decoration: none;
+  transition: border-color var(--sga-dur) var(--sga-ease);
+}
+
+.sga-syllabus-course:hover {
+  border-color: var(--sga-control);
+}
+
+.sga-syllabus-course--new {
+  border-top-color: var(--sga-terracotta);
+}
+
+.sga-syllabus-course--active {
+  border-top-color: var(--sga-slate);
+}
+
+.sga-syllabus-course__title {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-course__meta {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+.sga-syllabus-course__states {
+  display: grid;
+  gap: var(--sga-space-1);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+  font-weight: var(--sga-fw-medium);
+}
+
+/* Texto de estado coloreado solo por su estado (Figma: «Syllabus pendiente» en ámbar). */
+.sga-syllabus-tone--success { color: var(--sga-success-ink); }
+.sga-syllabus-tone--warning { color: var(--sga-warning-ink); }
+.sga-syllabus-tone--danger  { color: var(--sga-danger-ink); }
+.sga-syllabus-tone--neutral { color: var(--sga-muted); }
+
+/* ---------- Datos del curso, solo lectura (Figma J2 · 02) ---------- */
+.sga-syllabus-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sga-gap);
+}
+
+/* ---------- Contenido dentro de una tarjeta ---------- */
+.sga-syllabus-stack {
+  display: grid;
+  gap: var(--sga-gap);
+}
+
+.sga-syllabus-subtitle {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-label {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-label);
+  line-height: var(--sga-lh-label);
+  font-weight: var(--sga-fw-medium);
+}
+
+/* Estado de la propuesta y sus fechas, en una línea. */
+.sga-syllabus-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sga-space-2) var(--sga-space-4);
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* ---------- Editor del cronograma ---------- */
+.sga-syllabus-fieldset {
+  display: grid;
+  gap: var(--sga-gap);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sga-syllabus-fieldset .sga-input {
+  width: 100%;
+}
+
+.sga-syllabus-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sga-space-1);
+}
+
+.sga-syllabus-up svg {
+  transform: rotate(180deg);
+}
+
+/* ---------- Fila de archivo PDF (Figma J2 · 02) ---------- */
+.sga-syllabus-file {
+  display: flex;
+  align-items: center;
+  gap: var(--sga-space-3);
+  padding: var(--sga-space-3) var(--sga-space-4);
+  border: 1px solid var(--sga-border);
+  border-radius: var(--sga-radius-card);
+  background: var(--sga-surface);
+}
+
+.sga-syllabus-file--empty {
+  border-style: dashed;
+  color: var(--sga-muted);
+}
+
+.sga-syllabus-file__tag {
+  flex: none;
+  padding: var(--sga-space-1) var(--sga-space-2);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-accent-tint);
+  color: var(--sga-accent-ink);
+  font-size: var(--sga-fs-eyebrow);
+  line-height: var(--sga-lh-eyebrow);
+  font-weight: var(--sga-fw-medium);
+}
+
+.sga-syllabus-file__info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.sga-syllabus-file__name {
+  overflow-wrap: anywhere;
+  font-weight: var(--sga-fw-medium);
+}
+
+.sga-syllabus-file__meta {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* El botón «Subir PDF / Reemplazar» es una etiqueta que abre el selector de archivos. */
+.sga-syllabus-pick {
+  cursor: pointer;
+}
+
+.sga-syllabus-pick:has(:focus-visible) {
+  outline: 2px solid var(--sga-focus);
+  outline-offset: 2px;
+}
+
+/* Ícono «abre en otra pestaña» al final de un enlace de texto (en un botón lo separa el gap). */
+.sga-link.sga-syllabus-external svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+/* ---------- Revisión automática (Figma J2 · 03) ---------- */
+.sga-syllabus-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Chips de verificación en «sentence case», con su ícono, como en el Figma. */
+.sga-syllabus-checks .sga-chip {
+  gap: var(--sga-space-1);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+@media (max-width: 767px) {
+  .sga-syllabus-grid,
+  .sga-syllabus-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sga-syllabus-file {
+    flex-wrap: wrap;
+  }
+}

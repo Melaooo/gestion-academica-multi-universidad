@@ -1,0 +1,74 @@
+[
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "profesor@prueba.cl",
+      "username": "profesor",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "profesor@prueba.cl"
+      ],
+      "role": "professor"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "profesor@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Ana Rojas Pérez",
+      "nationality": "Chilena",
+      "rut": "12345678-5",
+      "address": "Av. Providencia 1234, Santiago"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "alumno@prueba.cl",
+      "username": "alumno",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "alumno@prueba.cl"
+      ],
+      "role": "student"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "alumno@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Luis Soto Díaz",
+      "nationality": "Chilena",
+      "rut": "11111111-1",
+      "address": "Calle Los Olmos 456, Santiago"
+    }
+  }
+]

@@ -1,0 +1,148 @@
+/* Feature académica: solo lo que los componentes del sistema (components/ui) no cubren.
+   Todo valor sale de las variables --sga-* de tokens.css. */
+
+/* Grid de tarjetas de curso (Mis secciones, Secciones de apoyo): 2 columnas, 1 en teléfono. */
+.sga-academics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sga-gap);
+}
+
+@media (max-width: 767px) {
+  .sga-academics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Tarjeta de curso (Figma J2-01): barra superior de 4 px, chip, título, meta y enlaces. */
+.sga-academics-course {
+  display: grid;
+  gap: var(--sga-space-2);
+  align-content: start;
+  border-top: var(--sga-space-1) solid var(--sga-terracotta);
+}
+
+.sga-academics-course--inactive {
+  border-top-color: var(--sga-mist);
+}
+
+.sga-academics-course__chip {
+  justify-self: start;
+}
+
+.sga-academics-course__title {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-academics-course__meta {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+.sga-academics-course__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+  margin-top: var(--sga-space-2);
+}
+
+/* Tabla de registros desactivados: el texto pasa a gris, el estado lo dice el chip. */
+.sga-academics-inactive .sga-table td {
+  color: var(--sga-muted);
+}
+
+/* Formulario dentro de una fila de tabla: selector o campo y sus botones. */
+.sga-academics-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sga-space-2);
+}
+
+.sga-academics-inline .sga-select-wrap {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.sga-academics-inline__number {
+  width: 88px;
+}
+
+.sga-academics-inline__error {
+  flex-basis: 100%;
+}
+
+/* Error general de un formulario, entre la tarjeta y sus acciones; recibe el foco al fallar. */
+.sga-academics-form-error {
+  margin-top: var(--sga-section-gap);
+}
+
+/* «Mostrando 50 de N» bajo una lista de candidatos recortada. */
+.sga-academics-count {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* Tabla campo/valor («Resumen del curso»): el campo es encabezado de fila (th scope="row"),
+   pero se ve como una celda más, con el texto gris de una etiqueta. */
+.sga-academics-summary tbody th {
+  height: var(--sga-row-h);
+  padding: var(--sga-space-3);
+  background: none;
+  color: var(--sga-muted);
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: var(--sga-fw-regular);
+  white-space: normal;
+  /* El ancho del borde es el de la cabecera; solo cambia al color de las filas. */
+  border-bottom-color: var(--sga-rule);
+}
+
+.sga-academics-summary tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .sga-academics-summary tbody th {
+    height: auto;
+    padding: 0;
+    border: 0;
+    font-size: var(--sga-fs-meta);
+  }
+}
+
+/* Tarjeta de persona (Figma J1-04): avatar, nombre, meta y chips; la acción a la derecha. */
+.sga-academics-person {
+  display: flex;
+  align-items: center;
+  gap: var(--sga-space-4);
+}
+
+.sga-academics-person__body {
+  display: grid;
+  flex: 1;
+  gap: var(--sga-space-1);
+  min-width: 0;
+}
+
+.sga-academics-person__name {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-academics-person__meta {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+.sga-academics-person__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+}

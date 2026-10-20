@@ -1,0 +1,26 @@
+[
+  {
+    "model": "academics.academicperiod",
+    "fields": {
+      "university": ["prueba.cl"],
+      "year": 2026,
+      "term": "20",
+      "start_date": "2026-08-03",
+      "end_date": "2026-12-18",
+      "grades_deadline": "2026-12-11",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.academicperiod",
+    "fields": {
+      "university": ["prueba.cl"],
+      "year": 2027,
+      "term": "10",
+      "start_date": "2027-03-01",
+      "end_date": "2027-07-16",
+      "grades_deadline": "2027-07-09",
+      "is_active": true
+    }
+  }
+]

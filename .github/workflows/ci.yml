@@ -1,0 +1,66 @@
+# Pruebas de backend y frontend en cada PR y push hacia develop y main.
+# GitHub no obliga a que pase en este repositorio: por convención, no se integra
+# un PR con el CI en rojo (ver CONTRIBUTING.md).
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_DB: berline
+          POSTGRES_USER: berline
+          POSTGRES_PASSWORD: berline
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U berline -d berline"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_DEBUG: "1"
+      DATABASE_URL: postgres://berline:berline@localhost:5432/berline
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Instalar dependencias
+        run: pip install -r ../requirements.txt
+      - name: Revisar que no falten migraciones
+        run: python manage.py makemigrations --check --dry-run
+      - name: Pruebas
+        run: python manage.py test
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Pruebas
+        run: npm test
+      - name: Build
+        run: npm run build
