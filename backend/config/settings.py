@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'user_management',
     'academics',
     'syllabus',
+    'grades',
 ]
 
 MIDDLEWARE = [

@@ -53,6 +53,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
 | `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
+| `grades` | `/api/grades/` | Evaluaciones y ponderaciones | E6-01 a E6-05 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -65,6 +66,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/users` | Usuarios de la universidad |
 | `features/academics` | Períodos, cursos, secciones, planta docente, inscripciones, mis secciones y apoyo |
 | `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
+| `features/grades` | Evaluaciones y ponderaciones |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 
 ## Modelo de datos
@@ -89,6 +91,7 @@ erDiagram
     User ||--o{ Enrollment : "alumno"
     Section ||--o{ SectionSupportStaffMember : "apoyo"
     User ||--o{ SectionSupportStaffMember : "ayudante o corrector"
+    Section ||--o{ Evaluation : "evaluaciones"
     Course ||--o{ CourseSyllabus : "versiones del syllabus"
     Section ||--o{ SectionStructure : "versiones de la estructura"
     SectionStructure ||--o{ StructureUnit : "unidades"
@@ -147,6 +150,11 @@ erDiagram
     SectionSupportStaffMember {
         string role
     }
+    Evaluation {
+        string name
+        date date
+        decimal weight
+    }
     CourseSyllabus {
         string status
         bytes pdf
@@ -177,6 +185,7 @@ Reglas que garantiza la base de datos, además de las validaciones de la API:
 - Un usuario no repite un rol. Solo el Admin de Facultad lleva facultad y solo el Admin de Carrera lleva carrera.
 - Un período por año y semestre en cada universidad. La sigla del curso no se repite en la carrera. El número de sección no se repite para un mismo curso y período.
 - Un profesor no se repite en la planta docente de una carrera, un alumno no se repite en una sección y un usuario no repite el mismo rol de apoyo en una sección.
+- Una evaluación no repite su nombre dentro de la sección, sin distinguir mayúsculas.
 - Un curso o una sección tiene a lo más una propuesta abierta y una versión vigente, y una propuesta rechazada siempre tiene motivo.
 - Las relaciones usan `PROTECT`: no se borra nada que tenga datos asociados. Por eso eliminar solo funciona con lo que no tiene nada asociado, y lo demás se desactiva ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#eliminar-o-desactivar)).
 

@@ -12,6 +12,7 @@ urlpatterns = [
     path('api/users/', include('user_management.urls')),
     path('api/academics/', include('academics.urls')),
     path('api/syllabus/', include('syllabus.urls')),
+    path('api/grades/', include('grades.urls')),
     # Las demás rutas son del frontend (React Router). Quedan fuera la API, el admin,
     # los archivos estáticos y cualquier ruta con extensión, para que un archivo que
     # no existe responda 404 y no el index.html.

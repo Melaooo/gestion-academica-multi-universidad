@@ -24,6 +24,7 @@ backend/
   user_management/   Administradores y usuarios
   academics/         Períodos, cursos y secciones
   syllabus/          Syllabus y planificación
+  grades/            Evaluaciones, ponderaciones y notas
 
 frontend/
   DESIGN.md          Sistema de diseño
@@ -37,6 +38,7 @@ frontend/
       academics/     Períodos, cursos, secciones, inscripciones, ayudantes y correctores
       assignments/   Reservada; las asignaciones quedaron en academics/
       syllabus/      Syllabus, cronograma y aprobación
+      grades/        Evaluaciones, ponderaciones y notas
 
 docs/                Documentación del proyecto
 ```

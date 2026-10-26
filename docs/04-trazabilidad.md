@@ -89,6 +89,16 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E3-12 Solicitar cambio al syllabus autorizado | `/mis-cursos/<sectionId>/syllabus` | `POST syllabus/courses/<id>/syllabi/`, `PUT syllabus/syllabi/<id>/` (motivo del cambio) | #33, #38, #49 | Terminado |
 | E3-13 Consultar syllabus y cronograma | `/mis-cursos`, `/mis-cursos/<sectionId>/syllabus`, `/mis-cursos/<sectionId>/cronograma` | `GET syllabus/my-courses/`, `GET syllabus/courses/<id>/current-syllabus/`, `GET syllabus/syllabi/<id>/file/`, `GET syllabus/sections/<id>/current-structure/` | #40, #54 | Terminado |
 
+### Épica 6
+
+| Historia | Pantalla | API | PR | Tablero |
+|---|---|---|---|---|
+| E6-01 Crear evaluación | `/mis-secciones/<id>/evaluaciones` | `POST grades/my-sections/<id>/evaluations/` | #65 | Terminado |
+| E6-02 Consultar evaluaciones | `/mis-secciones/<id>/evaluaciones` | `GET grades/my-sections/<id>/evaluations/` | #65 | Terminado |
+| E6-03 Editar evaluación | `/mis-secciones/<id>/evaluaciones` | `PATCH grades/my-sections/<id>/evaluations/<id>/` | #65 | En revisión: el criterio 4 se cumple en #67 |
+| E6-04 Eliminar evaluación | `/mis-secciones/<id>/evaluaciones` | `DELETE grades/my-sections/<id>/evaluations/<id>/` | #65 | Terminado |
+| E6-05 Definir ponderaciones | `/mis-secciones/<id>/evaluaciones` | `PUT grades/my-sections/<id>/weights/` | #65 | En revisión: los criterios 3 y 4 se cumplen en #67 |
+
 PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`) y #59 (rediseño del frontend según el sistema de diseño del Figma).
 
 El #59 cambió todas las pantallas de las tablas anteriores, con el mismo marco y los mismos componentes, sin cambiar la API ni las rutas.
@@ -139,6 +149,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-secciones/<id>/alumnos` | Profesor | E2-21 |
 | `/mis-secciones/<id>/apoyo` | Profesor | E2-18, E2-19, E1-09 |
 | `/secciones-de-apoyo` | Ayudante y Corrector | E2-18 |
+| `/mis-secciones/<id>/evaluaciones` | Profesor | E6-01, E6-02, E6-03, E6-04, E6-05 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |

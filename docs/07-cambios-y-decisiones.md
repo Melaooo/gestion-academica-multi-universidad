@@ -92,6 +92,15 @@ El reparto de la Entrega 5 dejaba pendientes los estados de las propuestas y có
 - **Syllabus en PDF:** el syllabus es el PDF estandarizado del curso. La aplicación no revisa su contenido; lo revisa el Admin de Carrera.
 - **Quién edita el syllabus:** solo quien dicta el curso ahora, con una sección activa en un período activo. Lo consultan todos los profesores con una sección del curso.
 
+## Evaluaciones y notas
+
+La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula el promedio. Se definió:
+
+- **Evaluación:** pertenece a una sección y tiene nombre y una fecha opcional. El nombre no se repite dentro de la sección, sin distinguir mayúsculas.
+- **Ponderaciones:** se definen para toda la sección a la vez y deben sumar exactamente 100 %. Si no suman, no se guarda ninguna y se conserva la anterior. Una evaluación sin ponderación no entra al promedio.
+- **Evaluaciones que cambian:** al eliminar una evaluación ponderada, o al dejar de sumar 100 % por otra causa, las ponderaciones quedan inválidas y el promedio no se calcula hasta que el profesor las vuelva a definir.
+- **Secciones desactivadas:** se consultan, pero no admiten crear, editar ni eliminar evaluaciones ni cambiar sus ponderaciones.
+
 ## Despliegue
 
 - Un solo servicio en Render sirve la API y el frontend desde el mismo origen, en vez de un frontend estático aparte, porque la sesión y el CSRF no funcionan bien entre subdominios de `onrender.com` ([deploy-render.md](deploy-render.md)).

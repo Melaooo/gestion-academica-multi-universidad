@@ -93,6 +93,13 @@ export default function MySectionsPage() {
                 >
                   Ayudantes y correctores
                 </Button>
+                <Button
+                  variant="ghost"
+                  to={`/mis-secciones/${section.id}/evaluaciones`}
+                  aria-label={`Evaluaciones de ${sectionLabel(section)}`}
+                >
+                  Evaluaciones
+                </Button>
               </div>
             </Card>
           ))}

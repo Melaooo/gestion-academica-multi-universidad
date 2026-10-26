@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E3
+# Casos de uso: historias de usuario de E1 a E3 y E6
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -23,6 +23,7 @@ Salvo los inicios de sesión, todas las pantallas van dentro de un marco común:
 - [Épica 1: Acceso y plataforma multi-universidad](#épica-1-acceso-y-plataforma-multi-universidad)
 - [Épica 2: Creación y mantenimiento de cursos](#épica-2-creación-y-mantenimiento-de-cursos)
 - [Épica 3: Syllabus y planificación del curso](#épica-3-syllabus-y-planificación-del-curso)
+- [Épica 6: Registro de notas](#épica-6-registro-de-notas)
 - [Historias pendientes](#historias-pendientes)
 
 ---
@@ -830,7 +831,7 @@ Como Admin de Carrera, quiero eliminar o desactivar una sección creada por erro
 
 - Acciones en la tabla "Secciones del curso" de `/cursos/<id>`. API: `POST .../sections/<id>/deactivate/`, `POST .../sections/<id>/activate/` y `DELETE .../sections/<id>/`.
 - Una sección desactivada no admite profesor, traspaso, inscripciones, ayudantes, cambios de cupos ni propuestas de estructura (409).
-- Eliminar solo funciona con una sección desactivada que sea la última de su curso y período, y sin inscripciones (también de alumnos desinscritos), ayudantes ni estructura; si no, responde 409. Un profesor asignado no impide eliminarla.
+- Eliminar solo funciona con una sección desactivada que sea la última de su curso y período, y sin inscripciones (también de alumnos desinscritos), ayudantes, estructura ni evaluaciones; si no, responde 409. Un profesor asignado no impide eliminarla.
 - No toca las otras secciones ni el curso.
 
 **Agregado en la implementación:** reactivar una sección, salvo que su carrera, facultad o universidad estén desactivadas (409).
@@ -1237,17 +1238,109 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 
 ---
 
+## Épica 6: Registro de notas
+
+La estructura de calificaciones de una sección son sus evaluaciones y sus ponderaciones, que define el profesor. Las notas, su validación y el promedio llegan en los PR siguientes de la épica (#66 y #67). Las decisiones de esta épica están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas).
+
+### E6-01 · Crear evaluación
+
+Como Profesor, quiero crear una evaluación para mi curso, para registrar posteriormente las calificaciones obtenidas.
+
+**Criterios de aceptación**
+
+1. El profesor puede crear una evaluación dentro de una sección que tiene asignada.
+2. La evaluación queda asociada a la sección correspondiente.
+3. Una evaluación creada aparece en la estructura de calificaciones del curso.
+4. Un profesor no puede crear evaluaciones en una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/evaluaciones` (enlace «Evaluaciones» en «Mis secciones»). API: `POST /api/grades/my-sections/<id>/evaluations/`, con el nombre y una fecha opcional.
+- El nombre es obligatorio y no se repite dentro de la sección, sin distinguir mayúsculas. La evaluación nace sin ponderación: se define en E6-05.
+- Una sección de otro profesor, sin profesor o de otra universidad responde 404. Una sección desactivada responde 409.
+
+### E6-02 · Consultar evaluaciones
+
+Como Profesor, quiero consultar las evaluaciones definidas, para revisar la estructura de calificaciones del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar las evaluaciones definidas en su sección.
+2. La consulta muestra la información vigente de cada evaluación.
+3. No se muestran evaluaciones de secciones fuera del alcance del profesor.
+4. Una evaluación creada aparece al volver a consultar la estructura de calificaciones.
+
+**En la aplicación**
+
+- Misma pantalla. API: `GET /api/grades/my-sections/<id>/evaluations/`.
+- Responde los datos de la sección, sus evaluaciones en el orden en que se crearon y el resumen de las ponderaciones (lo que suman y si son válidas).
+- Una sección desactivada se sigue consultando. Una sección de otro profesor responde 404.
+
+### E6-03 · Editar evaluación
+
+Como Profesor, quiero editar una evaluación, para corregir su información mientras corresponda.
+
+**Criterios de aceptación**
+
+1. El profesor puede editar la información de una evaluación de su sección.
+2. Los cambios se reflejan al volver a consultar la evaluación.
+3. La edición no permite modificar evaluaciones de otra sección.
+4. Si una modificación afecta el cálculo de calificaciones, los valores derivados se actualizan según la configuración vigente.
+
+**En la aplicación**
+
+- El formulario de `/mis-secciones/<id>/evaluaciones` pasa a modo edición. API: `PATCH /api/grades/my-sections/<id>/evaluations/<id>/`, con el nombre, la fecha o ambos.
+- La ponderación no se edita aquí sino para toda la sección a la vez (E6-05).
+- Una evaluación de otra sección responde 404. Una sección desactivada responde 409.
+- El criterio 4 queda para el #67: todavía no hay notas ni promedio. Ese PR calcula el promedio al consultar, con las evaluaciones vigentes, así que los valores derivados se actualizan solos.
+
+### E6-04 · Eliminar evaluación
+
+Como Profesor, quiero eliminar una evaluación creada por error, para mantener correcta la estructura del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede eliminar una evaluación creada en su sección cuando corresponda.
+2. La evaluación eliminada deja de aparecer en la estructura vigente del curso.
+3. La operación afecta únicamente a la evaluación seleccionada.
+4. Un profesor no puede eliminar evaluaciones de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Acción «Eliminar» de la misma pantalla, con confirmación. API: `DELETE /api/grades/my-sections/<id>/evaluations/<id>/`.
+- Afecta solo a la evaluación seleccionada. Si tenía ponderación, las demás dejan de sumar 100 % hasta que el profesor las defina de nuevo.
+- Una evaluación de otra sección responde 404. Una sección desactivada responde 409.
+
+### E6-05 · Definir ponderaciones
+
+Como Profesor, quiero definir las ponderaciones de las evaluaciones, para permitir el cálculo automático del promedio.
+
+**Criterios de aceptación**
+
+1. El profesor puede asignar una ponderación a las evaluaciones de su sección.
+2. La suma de las ponderaciones utilizadas para el promedio debe ser 100%.
+3. El promedio del alumno se calcula automáticamente usando las ponderaciones vigentes.
+4. Al cambiar una ponderación, los promedios calculados se actualizan.
+
+**En la aplicación**
+
+- Editor de ponderaciones de la misma pantalla, con el total en vivo. API: `PUT /api/grades/my-sections/<id>/weights/`, con todas las evaluaciones de la sección.
+- Cada evaluación trae su porcentaje (entre 0,01 y 100, hasta dos decimales) o `null` si no entra al promedio. Los porcentajes deben sumar exactamente 100 %: si no, no se guarda ninguna y se conserva la anterior (400).
+- Los criterios 3 y 4 quedan para el #67, que calcula el promedio del libro de notas (E6-07) y de «Mis notas» (E6-12) al consultar, con las ponderaciones vigentes.
+
+---
+
 ## Historias pendientes
 
 ### Épicas 4 a 10
 
-Están en **Por refinar** y no tienen código. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
+No tienen código, salvo E6-01 a E6-05 (arriba). Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
 | **E4 · Material del curso** (6) | E4-01 Subir material · E4-02 Consultar material publicado · E4-03 Reemplazar material · E4-04 Eliminar material · E4-05 Ver material del curso · E4-06 Descargar material |
 | **E5 · Asistencia** (6) | E5-01 Registrar asistencia · E5-02 Consultar asistencia por clase · E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
-| **E6 · Registro de notas** (12) | E6-01 Crear evaluación · E6-02 Consultar evaluaciones · E6-03 Editar evaluación · E6-04 Eliminar evaluación · E6-05 Definir ponderaciones · E6-06 Ingresar notas como profesor · E6-07 Consultar libro de notas · E6-08 Ingresar notas como ayudante o corrector · E6-09 Consultar notas pendientes · E6-10 Aprobar notas pendientes · E6-11 Rechazar notas pendientes · E6-12 Consultar mis notas |
+| **E6 · Registro de notas** (7 de 12) | E6-06 Ingresar notas como profesor · E6-07 Consultar libro de notas · E6-08 Ingresar notas como ayudante o corrector · E6-09 Consultar notas pendientes · E6-10 Aprobar notas pendientes · E6-11 Rechazar notas pendientes · E6-12 Consultar mis notas |
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |

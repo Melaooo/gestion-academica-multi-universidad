@@ -1,0 +1,41 @@
+/* Feature de notas: solo lo que los componentes del sistema (components/ui) no cubren.
+   Todo valor sale de las variables --sga-* de tokens.css. */
+
+/* La tarjeta de la tabla recibe el foco al eliminar una fila: el anillo global de foco, pero
+   con el radio de la tarjeta en vez del de un control. */
+.sga-grades-table:focus-visible {
+  border-radius: var(--sga-radius-card);
+}
+
+/* Error general de un formulario, entre sus campos y sus acciones. */
+.sga-grades-form-error {
+  margin-top: var(--sga-gap);
+}
+
+/* Campo de porcentaje dentro de una fila: angosto, alineado a la derecha y con «%» al lado. */
+.sga-grades-weight {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sga-space-2);
+}
+
+.sga-grades-weight .sga-input {
+  width: 96px;
+  text-align: right;
+}
+
+.sga-grades-weight__unit {
+  color: var(--sga-muted);
+}
+
+/* Total en vivo, error y botón bajo la tabla de ponderaciones (la tarjeta va sin padding). */
+.sga-grades-weights__footer {
+  display: grid;
+  gap: var(--sga-gap);
+  padding: var(--sga-card-pad);
+  border-top: 1px solid var(--sga-rule);
+}
+
+.sga-grades-weights__footer .sga-page-actions {
+  margin-top: 0;
+}
