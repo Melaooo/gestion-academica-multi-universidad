@@ -1,19 +1,35 @@
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from academics.models import Section, SectionSupportStaffMember
+from academics.serializers import user_data
 from academics.views import SECTION_INACTIVE, SECTION_NOT_FOUND, _taught_sections
 from accounts.models import Role
 from accounts.permissions import HasRole
+from accounts.scoping import filter_by_university
 from organization.views import _get_or_404
+from user_management.services import SUPPORT_ROLES_DISABLED
 
-from .models import EVALUATION_NAME_TAKEN
-from .serializers import EvaluationSerializer, WeightsSerializer, evaluation_data
-from .services import weights_summary
+from .models import EVALUATION_NAME_TAKEN, MAX_GRADE, MIN_GRADE, Grade
+from .serializers import (
+    EvaluationSerializer,
+    GradesSerializer,
+    WeightsSerializer,
+    evaluation_data,
+    grade_data,
+)
+from .services import save_grades, weights_summary
 
 EVALUATION_NOT_FOUND = 'La evaluación no existe.'
+EVALUATION_HAS_GRADES = 'La evaluación tiene notas; no se puede eliminar.'
+GRADE_NOT_FOUND = 'La nota no existe.'
+GRADE_NOT_PENDING = 'La nota ya no está pendiente de validación.'
+GRADE_ALREADY_OFFICIAL = 'La nota de {student} ya fue validada por el profesor y no se puede cambiar.'
+GRADE_ENTERED_BY_OTHER = 'La nota de {student} ya la ingresó otra persona y no se puede cambiar.'
 
 
 def _own_section(request, pk):
@@ -22,17 +38,21 @@ def _own_section(request, pk):
     return _get_or_404(sections, SECTION_NOT_FOUND, pk=pk)
 
 
+def _section_data(section):
+    return {
+        'id': section.pk,
+        'number': section.number,
+        'is_active': section.is_active,
+        'course': {'code': section.course.code, 'name': section.course.name},
+        'period': {'code': section.academic_period.code},
+    }
+
+
 def _structure(section):
     """La estructura de calificaciones de la sección: sus datos, sus evaluaciones y sus ponderaciones."""
     evaluations = list(section.evaluations.all())
     return {
-        'section': {
-            'id': section.pk,
-            'number': section.number,
-            'is_active': section.is_active,
-            'course': {'code': section.course.code, 'name': section.course.name},
-            'period': {'code': section.academic_period.code},
-        },
+        'section': _section_data(section),
         'evaluations': [evaluation_data(evaluation) for evaluation in evaluations],
         'weights': weights_summary(evaluations),
     }
@@ -70,7 +90,8 @@ def evaluation_detail(request, pk, evaluation_pk):
     """
     Edita (E6-03) o elimina (E6-04) una evaluación de una sección del profesor. Una evaluación de
     otra sección responde 404. Como el promedio se calcula al consultar, editar o borrar una
-    evaluación actualiza los promedios sin más pasos.
+    evaluación actualiza los promedios sin más pasos. Una evaluación con notas no se elimina: borrarla
+    se llevaría las notas de los alumnos.
     """
     section = _own_section(request, pk)
     evaluation = _get_or_404(section.evaluations.all(), EVALUATION_NOT_FOUND, pk=evaluation_pk)
@@ -78,7 +99,10 @@ def evaluation_detail(request, pk, evaluation_pk):
         return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
 
     if request.method == 'DELETE':
-        evaluation.delete()
+        try:
+            evaluation.delete()
+        except ProtectedError:
+            return Response({'detail': EVALUATION_HAS_GRADES}, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     serializer = EvaluationSerializer(evaluation, data=request.data, partial=True, context={'section': section})
@@ -113,3 +137,207 @@ def weights(request, pk):
             evaluation.weight = new_weights[evaluation.pk]
             evaluation.save(update_fields=['weight'])
     return Response(_structure(section))
+
+
+def _grade_sheet(section, evaluation, grades):
+    """
+    Los alumnos inscritos de la sección con su nota en la evaluación, o `None` si aún no tienen.
+    `grades` son las notas, por inscripción, que quien pide puede ver.
+    """
+    enrollments = section.enrollments.filter(is_active=True).select_related('student__profile')
+    return {
+        'section': _section_data(section),
+        'evaluation': {'id': evaluation.pk, 'name': evaluation.name},
+        'scale': {'min': str(MIN_GRADE), 'max': str(MAX_GRADE)},
+        'students': [
+            {
+                'enrollment': enrollment.pk,
+                'student': user_data(enrollment.student),
+                'grade': grades.get(enrollment.pk),
+            }
+            for enrollment in enrollments
+        ],
+    }
+
+
+@api_view(['GET', 'PUT'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def evaluation_grades(request, pk, evaluation_pk):
+    """
+    Consulta (GET) o ingresa (PUT) las notas de una evaluación de una sección del profesor (E6-06).
+    Las notas del profesor son oficiales desde que las guarda, y reemplazan a las que un ayudante o
+    corrector dejó pendientes o rechazadas. Se guardan todas o ninguna; una nota fuera de la escala
+    de 1,0 a 7,0 o de un alumno que no está inscrito en la sección rechaza todo.
+    """
+    section = _own_section(request, pk)
+    evaluation = _get_or_404(section.evaluations.all(), EVALUATION_NOT_FOUND, pk=evaluation_pk)
+
+    if request.method == 'PUT':
+        if not section.is_active:
+            return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+        serializer = GradesSerializer(data=request.data, context={'section': section})
+        serializer.is_valid(raise_exception=True)
+        save_grades(evaluation, serializer.validated_data['grades'], request.user, Grade.Status.OFFICIAL)
+
+    grades = {
+        grade.enrollment_id: grade_data(grade)
+        for grade in evaluation.grades.select_related('entered_by__profile')
+    }
+    return Response(_grade_sheet(section, evaluation, grades))
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def pending_grades(request, pk):
+    """
+    Las notas pendientes de validación de una sección del profesor (E6-09): de qué evaluación y
+    alumno son, qué nota se ingresó y quién la ingresó. Una nota deja de aparecer cuando se aprueba o
+    se rechaza (E6-10 y E6-11). No cuentan los alumnos que ya no están inscritos.
+    """
+    section = _own_section(request, pk)
+    pending = (
+        Grade.objects.filter(evaluation__section=section, enrollment__is_active=True, status=Grade.Status.PENDING)
+        .select_related('evaluation', 'enrollment__student__profile', 'entered_by__profile')
+        .order_by('evaluation__created_at', 'evaluation_id', 'enrollment__student__email')
+    )
+    return Response(
+        {
+            'section': _section_data(section),
+            'pending': [
+                {
+                    **grade_data(grade),
+                    'evaluation': {'id': grade.evaluation_id, 'name': grade.evaluation.name},
+                    'enrollment': grade.enrollment_id,
+                    'student': user_data(grade.enrollment.student),
+                    'updated_at': grade.updated_at,
+                }
+                for grade in pending
+            ],
+        }
+    )
+
+
+def _review_grade(request, pk, grade_pk, new_status):
+    """Aprueba o rechaza una nota pendiente de una sección del profesor y deja constancia de quién la revisó."""
+    section = _own_section(request, pk)
+    grades = Grade.objects.filter(evaluation__section=section).select_related('entered_by__profile')
+    grade = _get_or_404(grades, GRADE_NOT_FOUND, pk=grade_pk)
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    # Una sola consulta decide si la nota seguía pendiente: dos revisiones a la vez no se pisan.
+    updated = Grade.objects.filter(pk=grade.pk, status=Grade.Status.PENDING).update(
+        status=new_status, reviewed_by=request.user
+    )
+    if not updated:
+        return Response({'detail': GRADE_NOT_PENDING}, status=status.HTTP_409_CONFLICT)
+    grade.refresh_from_db()
+    return Response(grade_data(grade))
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def approve_grade(request, pk, grade_pk):
+    """
+    Aprueba una nota pendiente (E6-10): pasa a ser oficial, la ve el alumno y entra al promedio. Solo
+    se aprueban las pendientes; una nota que ya fue revisada responde 409.
+    """
+    return _review_grade(request, pk, grade_pk, Grade.Status.OFFICIAL)
+
+
+@api_view(['POST'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def reject_grade(request, pk, grade_pk):
+    """
+    Rechaza una nota pendiente (E6-11): no se publica ni entra al promedio, deja de estar pendiente y
+    queda marcada como rechazada para quien la ingresó, que puede ingresarla de nuevo.
+    """
+    return _review_grade(request, pk, grade_pk, Grade.Status.REJECTED)
+
+
+def _support_section(request, pk):
+    """
+    La sección donde el usuario fue asignado como ayudante o corrector, con ese id. Solo cuenta el
+    rol de apoyo que la cuenta todavía tiene; si no, responde 404, igual que una sección ajena.
+    """
+    user_roles = list(request.user.role_assignments.values_list('role', flat=True))
+    assigned = SectionSupportStaffMember.objects.filter(user=request.user, role__in=user_roles).values('section')
+    sections = filter_by_university(Section.objects.filter(pk__in=assigned), request.user).select_related(
+        'course', 'academic_period__university'
+    )
+    return _get_or_404(sections, SECTION_NOT_FOUND, pk=pk)
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.TEACHING_ASSISTANT, Role.GRADER)])
+def support_grades(request, pk):
+    """
+    Lo que un ayudante o corrector necesita para ingresar notas en su sección (E6-08): las
+    evaluaciones, los alumnos inscritos y las notas que él ingresó, con su estado (pendiente,
+    rechazada u oficial), para que sepa si el profesor rechazó alguna. Las notas que ingresó otra
+    persona vienen sin valor, con su estado y marcadas como bloqueadas: no se pueden cambiar.
+    """
+    section = _support_section(request, pk)
+    enrollments = section.enrollments.filter(is_active=True).select_related('student__profile')
+    grades = Grade.objects.filter(evaluation__section=section).select_related('entered_by__profile')
+
+    sheet = []
+    for grade in grades:
+        key = {'evaluation': grade.evaluation_id, 'enrollment': grade.enrollment_id}
+        if grade.entered_by_id == request.user.pk:
+            sheet.append({**key, 'locked': False, **grade_data(grade)})
+        else:
+            sheet.append({**key, 'locked': True, 'status': grade.status})
+    return Response(
+        {
+            'enabled': section.academic_period.university.uses_support_roles,
+            'section': _section_data(section),
+            'scale': {'min': str(MIN_GRADE), 'max': str(MAX_GRADE)},
+            'evaluations': [evaluation_data(evaluation) for evaluation in section.evaluations.all()],
+            'students': [{'enrollment': e.pk, 'student': user_data(e.student)} for e in enrollments],
+            'grades': sheet,
+        }
+    )
+
+
+@api_view(['PUT'])
+@permission_classes([HasRole(Role.TEACHING_ASSISTANT, Role.GRADER)])
+def support_evaluation_grades(request, pk, evaluation_pk):
+    """
+    Un ayudante o corrector ingresa las notas de una evaluación de su sección (E6-08). Quedan
+    pendientes de validación: los alumnos no las ven ni entran al promedio. Solo está disponible si la
+    universidad usa roles de apoyo (E1-09) y en secciones activas. Puede reemplazar sus notas
+    pendientes o rechazadas, pero no una que ya es oficial ni una que ingresó otra persona: en ese
+    caso no se guarda nada.
+    """
+    section = _support_section(request, pk)
+    evaluation = _get_or_404(section.evaluations.all(), EVALUATION_NOT_FOUND, pk=evaluation_pk)
+    if not section.academic_period.university.uses_support_roles:
+        return Response({'detail': SUPPORT_ROLES_DISABLED}, status=status.HTTP_409_CONFLICT)
+    if not section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    serializer = GradesSerializer(data=request.data, context={'section': section})
+    serializer.is_valid(raise_exception=True)
+    entries = serializer.validated_data['grades']
+
+    with transaction.atomic():
+        # Se comprueba con las notas ya bloqueadas, así una que el profesor deja oficial en ese
+        # momento no se reemplaza por una pendiente.
+        existing = (
+            evaluation.grades.select_for_update(of=('self',))
+            .filter(enrollment__in=[enrollment for enrollment, _ in entries])
+            .select_related('enrollment__student__profile')
+            .order_by('enrollment__student__email')
+        )
+        for grade in existing:
+            if grade.status == Grade.Status.OFFICIAL:
+                message = GRADE_ALREADY_OFFICIAL
+            elif grade.entered_by_id != request.user.pk:
+                message = GRADE_ENTERED_BY_OTHER
+            else:
+                continue
+            student = grade.enrollment.student.profile.full_name
+            return Response({'detail': message.format(student=student)}, status=status.HTTP_409_CONFLICT)
+        save_grades(evaluation, entries, request.user, Grade.Status.PENDING)
+    return Response(status=status.HTTP_204_NO_CONTENT)

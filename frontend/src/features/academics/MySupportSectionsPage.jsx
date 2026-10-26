@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
-import { Card, EmptyState, ErrorBlock, LoadingRows, StatusChip } from "../../components/ui";
+import { Button, Card, EmptyState, ErrorBlock, LoadingRows, StatusChip } from "../../components/ui";
 import { ROLE_NAMES } from "../platform/session";
 
 import "./academics.css";
@@ -70,6 +70,15 @@ export default function MySupportSectionsPage() {
               <p className="sga-academics-course__meta">
                 Profesor: {section.professor ? section.professor.full_name : <span className="sga-dash">—</span>}
               </p>
+              <div className="sga-academics-course__links">
+                <Button
+                  variant="ghost"
+                  to={`/secciones-de-apoyo/${section.id}/notas`}
+                  aria-label={`Notas de ${section.course.code} · sección ${section.number}`}
+                >
+                  Notas
+                </Button>
+              </div>
             </Card>
           ))}
         </div>

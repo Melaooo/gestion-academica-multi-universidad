@@ -100,6 +100,12 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 - **Ponderaciones:** se definen para toda la sección a la vez y deben sumar exactamente 100 %. Si no suman, no se guarda ninguna y se conserva la anterior. Una evaluación sin ponderación no entra al promedio.
 - **Evaluaciones que cambian:** al eliminar una evaluación ponderada, o al dejar de sumar 100 % por otra causa, las ponderaciones quedan inválidas y el promedio no se calcula hasta que el profesor las vuelva a definir.
 - **Secciones desactivadas:** se consultan, pero no admiten crear, editar ni eliminar evaluaciones ni cambiar sus ponderaciones.
+- **Escala de notas:** de 1,0 a 7,0 con un decimal, igual para todas las universidades. La tarjeta E6-06 habla de la escala «definida por la universidad», pero ninguna historia permite configurarla.
+- **Estados de una nota:** Pendiente, Oficial y Rechazada. Hay una sola nota por alumno y evaluación. La del profesor es oficial desde que la ingresa y reemplaza a una pendiente o rechazada; la de un ayudante o corrector queda Pendiente hasta que el profesor la aprueba o la rechaza (E6-08 a E6-11).
+- **Nota rechazada:** no se publica ni entra al promedio. Quien la ingresó la ve marcada como rechazada y puede ingresarla de nuevo, con lo que vuelve a Pendiente. Un ayudante o corrector no puede cambiar una nota ya oficial ni una que ingresó otra persona, aunque siga pendiente o rechazada.
+- **Eliminar una evaluación:** solo si no tiene notas, porque borrarla se llevaría las notas de los alumnos. Con notas responde 409.
+- **Ayudantes y correctores:** ingresan notas solo en las secciones donde fueron asignados, si la universidad usa roles de apoyo (E1-09) y mientras la sección esté activa.
+- **Fecha de cierre de notas:** el período la guarda, pero las historias de la Épica 6 no la exigen, así que todavía no bloquea el ingreso de notas. La usará el cierre de actas (E7).
 
 ## Despliegue
 
@@ -116,7 +122,6 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 | Admins de Facultad y de Carrera en la lista de usuarios | No aparecen en `/usuarios`, porque esa lista muestra las cuentas registradas con datos personales (E1-25); los Admins de Carrera se consultan en E1-22 |
 | Cupos de la sección | Se guardan y se editan, pero no limitan las inscripciones (E2-16) |
 | Secciones de un curso en otro período | Las secciones nuevas quedan en el período de la sección 1, y la sigla no se repite en la carrera, así que un curso no puede tener secciones en otro período |
-| Lo que hace el ayudante o corrector en su sección | Por ahora solo la ve en `/secciones-de-apoyo`; sus permisos llegan con la Épica 6 |
 | Opciones deshabilitadas en la navegación | El marco muestra como "próximamente" opciones de épicas futuras y algunas sin historia, como "Tareas", que está fuera del alcance ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)) |
 | Rol Directorio | Se agrega con la Épica 10 |
 | Bitácora de auditoría | Épica 7 |

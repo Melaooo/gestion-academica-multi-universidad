@@ -80,6 +80,21 @@ describe("SectionEvaluationsPage (E6-01 a E6-05)", () => {
     expect(screen.getByRole("link", { name: "Volver a mis secciones" }).getAttribute("href")).toBe("/mis-secciones");
   });
 
+  it("enlaza a las notas de cada evaluación y a las notas pendientes de la sección", async () => {
+    apiFetch.mockResolvedValueOnce(structure());
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Ingresar notas de Control 1" });
+    expect(link.getAttribute("href")).toBe("/mis-secciones/5/evaluaciones/1/notas");
+    expect(screen.getByRole("link", { name: "Ingresar notas de Examen" }).getAttribute("href")).toBe(
+      "/mis-secciones/5/evaluaciones/2/notas",
+    );
+    expect(screen.getByRole("link", { name: "Notas pendientes" }).getAttribute("href")).toBe(
+      "/mis-secciones/5/notas-pendientes",
+    );
+  });
+
   it("avisa si las ponderaciones guardadas no suman 100 % y confirma cuando sí", async () => {
     apiFetch.mockResolvedValueOnce(structure());
 
@@ -398,6 +413,10 @@ describe("SectionEvaluationsPage (E6-01 a E6-05)", () => {
     expect(screen.queryByRole("button", { name: "Crear evaluación" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Guardar ponderaciones" })).toBeNull();
     expect(screen.queryByRole("spinbutton")).toBeNull();
+    // Las notas se pueden consultar igual.
+    expect(screen.getByRole("link", { name: "Ver notas de Control 1" }).getAttribute("href")).toBe(
+      "/mis-secciones/5/evaluaciones/1/notas",
+    );
   });
 
   it("muestra el aviso de la API si la sección se desactivó mientras se creaba", async () => {

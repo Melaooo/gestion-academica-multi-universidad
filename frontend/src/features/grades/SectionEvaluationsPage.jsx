@@ -184,34 +184,44 @@ export default function SectionEvaluationsPage() {
         ),
     },
   ];
-  if (active) {
-    columns.push({
-      key: "actions",
-      label: "",
-      align: "right",
-      render: (evaluation) => (
-        <div className="sga-table__actions">
-          <Button
-            variant="ghost"
-            icon="edit"
-            aria-label={`Editar ${evaluation.name}`}
-            onClick={(event) => handleEdit(evaluation, event)}
-          >
-            Editar
-          </Button>
-          <Button
-            variant="ghost"
-            icon="trash"
-            disabled={removing}
-            aria-label={`Eliminar ${evaluation.name}`}
-            onClick={() => handleRemove(evaluation)}
-          >
-            Eliminar
-          </Button>
-        </div>
-      ),
-    });
-  }
+  // Las notas se consultan también en una sección desactivada; editar y eliminar, no.
+  columns.push({
+    key: "actions",
+    label: "",
+    align: "right",
+    render: (evaluation) => (
+      <div className="sga-table__actions">
+        <Button
+          variant="ghost"
+          to={`/mis-secciones/${sectionId}/evaluaciones/${evaluation.id}/notas`}
+          aria-label={`${active ? "Ingresar notas" : "Ver notas"} de ${evaluation.name}`}
+        >
+          {active ? "Ingresar notas" : "Ver notas"}
+        </Button>
+        {active && (
+          <>
+            <Button
+              variant="ghost"
+              icon="edit"
+              aria-label={`Editar ${evaluation.name}`}
+              onClick={(event) => handleEdit(evaluation, event)}
+            >
+              Editar
+            </Button>
+            <Button
+              variant="ghost"
+              icon="trash"
+              disabled={removing}
+              aria-label={`Eliminar ${evaluation.name}`}
+              onClick={() => handleRemove(evaluation)}
+            >
+              Eliminar
+            </Button>
+          </>
+        )}
+      </div>
+    ),
+  });
 
   return (
     <div className="sga-page">
@@ -238,6 +248,11 @@ export default function SectionEvaluationsPage() {
         flush={count > 0}
         title={`${section.course.code} · sección ${section.number}`}
         meta={`${section.course.name} · período ${section.period.code} · ${count} ${count === 1 ? "evaluación" : "evaluaciones"}`}
+        actions={
+          <Button variant="secondary" to={`/mis-secciones/${sectionId}/notas-pendientes`}>
+            Notas pendientes
+          </Button>
+        }
       >
         {count === 0 ? (
           <EmptyState>Esta sección todavía no tiene evaluaciones.</EmptyState>

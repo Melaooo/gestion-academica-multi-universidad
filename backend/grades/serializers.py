@@ -2,13 +2,19 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from .models import EVALUATION_NAME_TAKEN, Evaluation
+from academics.serializers import user_data
+
+from .models import EVALUATION_NAME_TAKEN, MAX_GRADE, MIN_GRADE, Evaluation
 from .services import FULL_WEIGHT
 
 WEIGHT_NEEDS_ONE = 'Al menos una evaluación debe tener ponderación.'
 WEIGHTS_MUST_SUM_100 = 'Las ponderaciones deben sumar 100 %; ahora suman {total} %.'
 WEIGHTS_UNKNOWN_EVALUATION = 'La evaluación {pk} no es de esta sección.'
 WEIGHTS_REPEATED_EVALUATION = 'La evaluación {pk} viene más de una vez.'
+# Con coma decimal, como la muestra la pantalla.
+GRADE_OUT_OF_SCALE = 'La nota debe estar entre {} y {}.'.format(*(str(g).replace('.', ',') for g in (MIN_GRADE, MAX_GRADE)))
+GRADES_UNKNOWN_STUDENT = 'La inscripción {pk} no es de un alumno inscrito en esta sección.'
+GRADES_REPEATED_STUDENT = 'La inscripción {pk} viene más de una vez.'
 WEIGHTS_MISSING_EVALUATION = 'Falta la ponderación de «{name}»: envíala o déjala en blanco.'
 
 
@@ -82,4 +88,49 @@ def evaluation_data(evaluation):
         'name': evaluation.name,
         'date': evaluation.date,
         'weight': None if evaluation.weight is None else str(evaluation.weight),
+    }
+
+
+class GradeEntrySerializer(serializers.Serializer):
+    enrollment = serializers.IntegerField()
+    value = serializers.DecimalField(max_digits=4, decimal_places=1)
+
+    def validate_value(self, value):
+        if not MIN_GRADE <= value <= MAX_GRADE:
+            raise serializers.ValidationError(GRADE_OUT_OF_SCALE)
+        return value
+
+
+class GradesSerializer(serializers.Serializer):
+    """
+    Notas que se ingresan de una evaluación (E6-06 y E6-08): la inscripción de cada alumno y su nota,
+    dentro de la escala. Las inscripciones deben ser vigentes y de la sección, que viene del contexto
+    (`context={'section': ...}`). Si alguna no es válida, no se guarda ninguna. Devuelve pares
+    (inscripción, nota).
+    """
+
+    grades = GradeEntrySerializer(many=True, allow_empty=False)
+
+    def validate_grades(self, items):
+        enrollments = {e.pk: e for e in self.context['section'].enrollments.filter(is_active=True)}
+        seen = set()
+        entries = []
+        for item in items:
+            pk = item['enrollment']
+            if pk not in enrollments:
+                raise serializers.ValidationError(GRADES_UNKNOWN_STUDENT.format(pk=pk))
+            if pk in seen:
+                raise serializers.ValidationError(GRADES_REPEATED_STUDENT.format(pk=pk))
+            seen.add(pk)
+            entries.append((enrollments[pk], item['value']))
+        return entries
+
+
+def grade_data(grade):
+    """Una nota con su estado y quién la ingresó."""
+    return {
+        'id': grade.pk,
+        'value': str(grade.value),
+        'status': grade.status,
+        'entered_by': user_data(grade.entered_by),
     }

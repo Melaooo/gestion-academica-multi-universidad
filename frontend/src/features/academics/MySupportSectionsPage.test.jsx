@@ -56,6 +56,9 @@ describe("MySupportSectionsPage (E2-18)", () => {
     }
     expect(within(card).getByText("Ayudante")).toBeTruthy();
     expect(within(card).getByText("Activa")).toBeTruthy();
+    expect(within(card).getByRole("link", { name: "Notas de ICC4204 · sección 2" }).getAttribute("href")).toBe(
+      "/secciones-de-apoyo/5/notas",
+    );
   });
 
   it("muestra ambos roles cuando cumple los dos en la misma sección", async () => {

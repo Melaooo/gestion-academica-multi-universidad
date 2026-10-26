@@ -13,9 +13,9 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 | E3 · Syllabus y planificación del curso | 13 | 13 | Terminado |
 | E4 · Material del curso | 6 | 0 | Por hacer |
 | E5 | 6 | 0 | Por refinar |
-| E6 · Registro de notas | 12 | 5 | E6-01, E6-02 y E6-04 en Terminado; E6-03 y E6-05 esperan el promedio (#67) |
+| E6 · Registro de notas | 12 | 10 | E6-01, E6-02, E6-04 y E6-09 en Terminado; las demás esperan la vista del alumno y el promedio (#67) |
 | E7 a E10 | 27 | 0 | Por refinar |
-| **Total** | **115** | **69** | |
+| **Total** | **115** | **74** | |
 
 El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó durante la iteración.
 
