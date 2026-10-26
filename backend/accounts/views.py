@@ -1,8 +1,9 @@
 import math
 import time
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
@@ -12,7 +13,9 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .models import Role
-from .serializers import LoginSerializer
+from .permissions import IsNotSuperAdmin
+from .serializers import ChangePasswordSerializer, LoginSerializer
+from .services import update_password
 
 # Límite de intentos fallidos de inicio de sesión (Entrega 3, sección 4.2).
 MAX_FAILED_LOGINS = 5
@@ -107,6 +110,25 @@ def _belongs_to_active_university(user):
 def institutional_logout(request):
     """Cierra la sesión (E1-11). Responde 204 aunque no hubiera una sesión iniciada."""
     logout(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['POST'])
+@permission_classes([IsNotSuperAdmin])
+def change_password(request):
+    """
+    Cambia la contraseña de quien tiene la sesión iniciada (E1-29). Responde 204.
+
+    Su sesión sigue abierta, pero las demás sesiones de la cuenta se cierran, porque
+    dependen de la contraseña. El SuperAdmin cambia la suya con `crear_superadmin`.
+    """
+    serializer = ChangePasswordSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        update_password(request.user, **serializer.validated_data)
+    except ValidationError as error:
+        return Response(error.message_dict, status=status.HTTP_400_BAD_REQUEST)
+    update_session_auth_hash(request, request.user)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

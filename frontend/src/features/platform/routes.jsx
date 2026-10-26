@@ -1,3 +1,4 @@
+import ChangePasswordPage from "./ChangePasswordPage";
 import EditUniversityPage from "./EditUniversityPage";
 import HomePage from "./HomePage";
 import InstitutionalArea from "./InstitutionalArea";
@@ -12,9 +13,10 @@ import SuperadminPage from "./SuperadminPage";
 import UniversitiesPage from "./UniversitiesPage";
 import UniversityPage from "./UniversityPage";
 
-// Rutas de la plataforma: inicio de sesión institucional, área SuperAdmin, universidades
-// y sus administradores. Se agregan al router en src/router.jsx. Las pantallas de acceso
-// se dibujan sin el marco (standaloneLayout); el resto va dentro de AppShell.
+// Rutas de la plataforma: inicio de sesión institucional, cambio de la contraseña propia,
+// área SuperAdmin, universidades y sus administradores. Se agregan al router en
+// src/router.jsx. Las pantallas de acceso se dibujan sin el marco (standaloneLayout);
+// el resto va dentro de AppShell.
 export const platformRoutes = [
   { index: true, element: <RootRedirect /> },
   { path: "login", element: <LoginPage />, handle: { standaloneLayout: true } },
@@ -24,6 +26,7 @@ export const platformRoutes = [
     children: [
       { path: "inicio", element: <HomePage /> },
       { path: "mi-universidad", element: <MyUniversityPage /> },
+      { path: "mi-cuenta/contrasena", element: <ChangePasswordPage /> },
     ],
   },
   {

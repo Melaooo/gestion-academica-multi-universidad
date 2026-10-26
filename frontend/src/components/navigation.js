@@ -1,4 +1,4 @@
-import { ROLE_NAMES, isSuperadmin } from "../features/platform/session";
+import { ROLE_NAMES, isInstitutional, isSuperadmin } from "../features/platform/session";
 
 // Navegación del marco (rail y panel) a partir de la sesión y la ruta actual. Un solo lugar:
 // las features no arman su propia navegación; si una pantalla necesita un panel propio
@@ -63,10 +63,14 @@ export function railFor(session, pathname) {
     student: "/mis-cursos",
   }[role];
   const coursesActive = startsWithAny(pathname, [...PROGRAM_ADMIN_PATHS.filter((p) => p !== "/mi-carrera"), ...PROFESSOR_PATHS, ...SUPPORT_PATHS, "/periodos"]);
+  // Cuenta: cambiar la contraseña propia (E1-29), para todos menos el SuperAdmin.
+  const accountActive = startsWithAny(pathname, ["/mi-cuenta"]);
 
   return [
-    { label: "Cuenta", icon: "account", disabled: true },
-    { label: "Panel", icon: "panel", to: home, active: pathname === home || (admin && !coursesActive) },
+    session && isInstitutional(session)
+      ? { label: "Cuenta", icon: "account", to: "/mi-cuenta/contrasena", active: accountActive }
+      : { label: "Cuenta", icon: "account", disabled: true },
+    { label: "Panel", icon: "panel", to: home, active: pathname === home || (admin && !coursesActive && !accountActive) },
     courses ? { label: "Cursos", icon: "courses", to: courses, active: coursesActive } : { label: "Cursos", icon: "courses", disabled: true },
     { label: "Calendario", icon: "calendar", disabled: true },
     { label: "Bandeja", icon: "inbox", disabled: true },

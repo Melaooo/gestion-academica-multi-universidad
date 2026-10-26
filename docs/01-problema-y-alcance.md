@@ -93,7 +93,7 @@ Una solicitud amplía o modifica el alcance si cumple alguno de estos criterios,
 
 ## Primera iteración: Entrega 5
 
-Objetivo: las Épicas 1, 2 y 3 integradas y en producción para el 20 de octubre de 2026. Según el diagrama PERT del Informe 4, E1 y E2 habilitan a todas las demás, y E3 completa el flujo de creación de cursos con la aprobación del syllabus. Resultado: las 63 historias del Informe 4 para esas épicas están implementadas y en Terminado; la nueva E1-29 está en Por hacer ([03-casos-de-uso.md](03-casos-de-uso.md)).
+Objetivo: las Épicas 1, 2 y 3 integradas y en producción para el 20 de octubre de 2026. Según el diagrama PERT del Informe 4, E1 y E2 habilitan a todas las demás, y E3 completa el flujo de creación de cursos con la aprobación del syllabus. Resultado: las 63 historias del Informe 4 para esas épicas están implementadas y en Terminado; la nueva E1-29 quedó fuera de la entrega y se integró después, en el #64 ([03-casos-de-uso.md](03-casos-de-uso.md)).
 
 Flujo de punta a punta que permite la aplicación:
 

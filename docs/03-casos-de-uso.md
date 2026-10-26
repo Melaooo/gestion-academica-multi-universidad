@@ -554,6 +554,28 @@ Como Admin de Universidad, quiero desactivar un usuario de mi universidad, para 
 
 **Agregado en la implementación:** reactivar la cuenta (`POST /api/users/<id>/activate/`), salvo que la universidad esté desactivada (409).
 
+### E1-29 · Cambiar mi contraseña
+
+Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contraseña, para controlar personalmente el acceso a mi cuenta.
+
+**Criterios de aceptación**
+
+1. Todos los usuarios de la plataforma, excepto el SuperAdmin, pueden cambiar su propia contraseña desde una sesión iniciada.
+2. Para realizar el cambio, el usuario debe ingresar su contraseña actual, su nueva contraseña y la confirmación de la nueva contraseña.
+3. Si la contraseña actual es incorrecta o la confirmación no coincide con la nueva contraseña, el cambio se rechaza y se conserva la contraseña anterior.
+4. Cuando el cambio es válido, la contraseña nueva reemplaza a la anterior: permite iniciar sesión y la anterior deja de ser válida.
+5. En cada inicio de sesión institucional se muestra un aviso que invita al usuario a cambiar su contraseña; puede omitirlo y continuar utilizando la plataforma.
+
+**En la aplicación**
+
+- Pantalla `/mi-cuenta/contrasena`, que se abre con "Cuenta" en la barra de navegación. API: `POST /api/accounts/password/`, con `current_password`, `new_password` y `new_password_confirmation`; responde 204.
+- La usan todos los usuarios institucionales, con cualquier rol. El SuperAdmin no ve la opción y la API le responde 403: su contraseña se cambia con el comando `crear_superadmin`.
+- Se rechaza con 400, sin cambiar nada, si la contraseña actual es incorrecta, si la confirmación no coincide, si la nueva no pasa los validadores de Django o si es igual a la actual. La respuesta trae todos los errores juntos, uno por campo.
+- La sesión de quien la cambia sigue abierta. Desde ese momento solo se puede iniciar sesión con la nueva (prueba `ChangePasswordTests`).
+- Después de cada inicio de sesión institucional, el panel (`/inicio`) muestra el aviso "Te recomendamos cambiar tu contraseña", con "Cambiar contraseña" y "Omitir". Omitirlo no bloquea nada, y el aviso no vuelve hasta el siguiente inicio de sesión.
+
+**Agregado en la implementación:** al cambiar la contraseña se cierran las demás sesiones abiertas de la cuenta, por ejemplo en otro navegador.
+
 ---
 
 ## Épica 2: Creación y mantenimiento de cursos
@@ -1216,20 +1238,6 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 ---
 
 ## Historias pendientes
-
-### E1-29 · Cambiar mi contraseña
-
-En el tablero está en **Por hacer** y no está implementada. Se agregó después del Informe 4, porque ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (ver [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md)).
-
-Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contraseña, para controlar personalmente el acceso a mi cuenta.
-
-**Criterios de aceptación**
-
-1. Todos los usuarios de la plataforma, excepto el SuperAdmin, pueden cambiar su propia contraseña desde una sesión iniciada.
-2. Para realizar el cambio, el usuario debe ingresar su contraseña actual, su nueva contraseña y la confirmación de la nueva contraseña.
-3. Si la contraseña actual es incorrecta o la confirmación no coincide con la nueva contraseña, el cambio se rechaza y se conserva la contraseña anterior.
-4. Cuando el cambio es válido, la contraseña nueva reemplaza a la anterior: permite iniciar sesión y la anterior deja de ser válida.
-5. En cada inicio de sesión institucional se muestra un aviso que invita al usuario a cambiar su contraseña; puede omitirlo y continuar utilizando la plataforma.
 
 ### Épicas 4 a 10
 

@@ -48,3 +48,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Campos de contraseña en una columna, del ancho de la tarjeta de acceso. */
+.sga-platform-password {
+  max-width: 400px;
+}
+
+/* Botones dentro de un aviso, uno al lado del otro. */
+.sga-platform-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+}

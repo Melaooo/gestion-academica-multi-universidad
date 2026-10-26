@@ -24,7 +24,7 @@ Los ocho primeros están implementados en `accounts.models.Role`. Directorio tod
 - Una persona que está en dos universidades tiene una cuenta en cada una. El nombre de usuario, que es la parte del correo antes del arroba, se repite entre universidades pero no dentro de una.
 - Una cuenta puede tener varios roles, por ejemplo Profesor y Alumno. `/inicio` muestra los enlaces de cada uno.
 - El Admin de Facultad lleva la facultad que administra y el Admin de Carrera su carrera, siempre de su misma universidad. Ningún otro rol lleva facultad ni carrera.
-- Las cuentas se crean con una contraseña inicial que escribe quien las registra y que debe pasar los validadores de Django (E1-07, E1-20, E1-21 y E1-25). Cambiarla es la historia E1-29, pendiente.
+- Las cuentas se crean con una contraseña inicial que escribe quien las registra y que debe pasar los validadores de Django (E1-07, E1-20, E1-21 y E1-25). Cada usuario, salvo el SuperAdmin, la cambia en `/mi-cuenta/contrasena` (E1-29); la del SuperAdmin se cambia con `crear_superadmin`.
 - Desactivar una cuenta le quita el acceso en la siguiente solicitud, aunque tenga la sesión abierta, y conserva todo lo que tiene asociado. Desactivar una universidad hace lo mismo con todas sus cuentas.
 
 ## Permisos implementados (E1 a E3)
@@ -34,6 +34,7 @@ Los ocho primeros están implementados en `accounts.models.Role`. Directorio tod
 | Funcionalidad | SuperAdmin | Admin de Universidad | Admin de Facultad | Admin de Carrera | Profesor | Alumno | Ayudante o Corrector |
 |---|---|---|---|---|---|---|---|
 | Iniciar y cerrar sesión (E1-01, E1-02, E1-10, E1-11) | `/superadmin/login` | `/login` | `/login` | `/login` | `/login` | `/login` | `/login` |
+| Cambiar mi contraseña (E1-29) | — | Sí | Sí | Sí | Sí | Sí | Sí |
 | Registrar, consultar, desactivar y eliminar universidades (E1-03, E1-04, E1-06) | Sí | — | — | — | — | — | — |
 | Editar la universidad y sus roles de apoyo (E1-05, E1-09) | Todas | La suya | — | — | — | — | — |
 | Registrar y desactivar Admins de Universidad (E1-07, E1-08) | Sí | — | — | — | — | — | — |

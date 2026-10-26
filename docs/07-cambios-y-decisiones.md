@@ -47,7 +47,7 @@ Casos particulares:
 
 - Todos inician sesión con el correo. El nombre de usuario se calcula con la parte antes del arroba y es único dentro de cada universidad, porque una persona que está en dos universidades tiene una cuenta en cada una (criterio 5 de E1-25).
 - Cada cuenta pertenece a una universidad y su correo es del dominio de esa universidad. El SuperAdmin no tiene universidad, y SuperAdmin es un rol, no el superusuario de Django.
-- Quien registra una cuenta escribe su contraseña inicial, que debe pasar los validadores de Django. Vale para E1-07, E1-20, E1-21 y E1-25. Para que el usuario la cambie se agregó la historia E1-29, que está en Por hacer.
+- Quien registra una cuenta escribe su contraseña inicial, que debe pasar los validadores de Django. Vale para E1-07, E1-20, E1-21 y E1-25. Para que el usuario la cambie se agregó la historia E1-29: cada usuario, salvo el SuperAdmin, la cambia en `/mi-cuenta/contrasena`, y el panel se lo sugiere en cada inicio de sesión institucional.
 - El SuperAdmin de producción se crea con el comando `crear_superadmin` o con las variables `DJANGO_SUPERADMIN_EMAIL` y `DJANGO_SUPERADMIN_PASSWORD` al desplegar.
 - Los datos personales son los que permitió el cliente (Entrega 2, tabla 3.4.1): nombre completo, correo, nacionalidad, RUT y dirección. El RUT se valida con su dígito verificador y no se repite dentro de la universidad.
 
@@ -102,7 +102,6 @@ El reparto de la Entrega 5 dejaba pendientes los estados de las propuestas y có
 
 | Tema | Estado |
 |---|---|
-| Cambiar la contraseña (E1-29) | En Por hacer |
 | Expiración de la sesión por inactividad (Entrega 3, sección 4.2) | Pendiente |
 | Consultar, editar y desactivar Admins de Facultad | Ninguna historia lo pide. Hoy solo se registran (E1-20) |
 | Admins de Facultad y de Carrera en la lista de usuarios | No aparecen en `/usuarios`, porque esa lista muestra las cuentas registradas con datos personales (E1-25); los Admins de Carrera se consultan en E1-22 |

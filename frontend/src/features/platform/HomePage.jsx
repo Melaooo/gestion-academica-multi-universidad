@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
@@ -105,12 +105,20 @@ function linksFor(roles, faculty, program) {
 }
 
 // Panel de un usuario institucional (E1-10), con la opción de cerrar sesión (E1-11): métricas
-// de su rol y los accesos a sus pantallas.
+// de su rol y los accesos a sus pantallas. Justo después de iniciar sesión invita a cambiar
+// la contraseña (E1-29); el aviso se puede omitir.
 export default function HomePage() {
   const { session, logout } = useOutletContext();
   const { email, university, roles, faculty, program } = session.user;
   const [leaving, setLeaving] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
   usePageTitle("Panel", [{ label: "Inicio" }]);
+
+  // LoginPage marca la navegación con passwordPrompt. Omitir la borra del historial, para
+  // que el aviso no vuelva al recargar ni al regresar a esta pantalla.
+  const passwordPrompt = location.state?.passwordPrompt === true;
+  const dismissPasswordPrompt = () => navigate(location.pathname, { replace: true, state: null });
 
   const metrics = metricsFor(roles, faculty);
   const counts = useCounts(metrics.map((metric) => metric.url));
@@ -128,6 +136,24 @@ export default function HomePage() {
 
   return (
     <div className="sga-page">
+      {passwordPrompt && (
+        <Notice
+          tone="warning"
+          title="Te recomendamos cambiar tu contraseña"
+          action={
+            <div className="sga-platform-actions">
+              <Button variant="secondary" to="/mi-cuenta/contrasena">
+                Cambiar contraseña
+              </Button>
+              <Button variant="ghost" onClick={dismissPasswordPrompt}>
+                Omitir
+              </Button>
+            </div>
+          }
+        >
+          Si todavía usas la contraseña con la que te registraron, cámbiala por una que solo tú conozcas.
+        </Notice>
+      )}
       <Notice tone="info" title={university.name}>
         Sesión iniciada como {email} · {roleNames}
       </Notice>

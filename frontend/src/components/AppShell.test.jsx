@@ -46,7 +46,9 @@ describe("AppShell (marco del Figma)", () => {
 
     expect(within(rail()).getByRole("link", { name: "Cursos" }).className).toContain("is-active");
     expect(within(rail()).getByRole("link", { name: "Panel" }).className).not.toContain("is-active");
-    expect(within(rail()).getAllByTitle("Próximamente")).toHaveLength(4);
+    // Cuenta lleva a cambiar la contraseña (E1-29); Calendario, Bandeja y Ayuda aún no existen.
+    expect(within(rail()).getByRole("link", { name: "Cuenta" }).className).not.toContain("is-active");
+    expect(within(rail()).getAllByTitle("Próximamente")).toHaveLength(3);
     expect(within(rail()).getByText("Calendario").closest(".sga-rail__item").className).toContain("is-disabled");
   });
 

@@ -42,7 +42,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E1-26 Consultar usuarios de universidad | `/usuarios` | `GET users/`, `GET users/<id>/` | #19 | Terminado |
 | E1-27 Editar usuario de universidad | `/usuarios/<id>/editar` | `PATCH users/<id>/` | #19 | Terminado |
 | E1-28 Desactivar usuario de universidad | `/usuarios` | `POST users/<id>/deactivate/`, `.../activate/` | #19 | Terminado |
-| E1-29 Cambiar mi contraseña | — | — | — | Por hacer |
+| E1-29 Cambiar mi contraseña | `/mi-cuenta/contrasena`, `/inicio` | `POST accounts/password/` | #64 | Terminado |
 
 ### Épica 2
 
@@ -101,7 +101,8 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 |---|---|---|
 | `/` | todos | E1-01, E1-10 (lleva a `/superadmin`, `/inicio` o `/login`) |
 | `/login` | usuario institucional | E1-10 |
-| `/inicio` (panel) | usuario institucional | E1-10, E1-11 |
+| `/inicio` (panel) | usuario institucional | E1-10, E1-11, E1-29 |
+| `/mi-cuenta/contrasena` | usuario institucional | E1-29 |
 | `/mi-universidad` | Admin de Universidad | E1-05, E1-09 |
 | `/superadmin/login` | SuperAdmin | E1-01 |
 | `/superadmin` (panel) | SuperAdmin | E1-01, E1-02, E1-04 |
@@ -163,6 +164,7 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Reactivar una carrera | E1-19 | — |
 | Reactivar un Admin de Carrera | E1-24 | — |
 | Reactivar un usuario de universidad | E1-28 | — |
+| Al cambiar la contraseña se cierran las demás sesiones de la cuenta | E1-29 | — |
 | Reactivar un período académico | E2-04 | — |
 | Reactivar un curso | E2-08 | — |
 | Reactivar una sección | E2-14 | — |
@@ -181,7 +183,7 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 
 | Dónde | Opción | Corresponde a |
 |---|---|---|
-| Barra de navegación (todos) | Cuenta | Sin historia; cambiar la contraseña es E1-29 |
+| Barra de navegación (SuperAdmin) | Cuenta | Sin historia; para los demás usuarios lleva a cambiar la contraseña (E1-29) |
 | Barra de navegación (todos) | Calendario, Bandeja, Ayuda | Sin historia |
 | Panel del SuperAdmin | Reportes | E10 |
 | Panel del Admin de Universidad | Reportes | E10 |
