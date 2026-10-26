@@ -11,7 +11,8 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 | E1 · Acceso y plataforma multi-universidad | 29 | 28 | 28 en Terminado; E1-29 en Por hacer |
 | E2 · Creación y mantenimiento de cursos | 22 | 22 | Terminado |
 | E3 · Syllabus y planificación del curso | 13 | 13 | Terminado |
-| E4 a E10 | 51 | 0 | Por refinar |
+| E4 · Material del curso | 6 | 0 | Por hacer |
+| E5 a E10 | 45 | 0 | Por refinar |
 | **Total** | **115** | **63** | |
 
 El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó durante la iteración.
