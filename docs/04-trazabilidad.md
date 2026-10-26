@@ -95,14 +95,16 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 |---|---|---|---|---|
 | E6-01 Crear evaluación | `/mis-secciones/<id>/evaluaciones` | `POST grades/my-sections/<id>/evaluations/` | #65 | Terminado |
 | E6-02 Consultar evaluaciones | `/mis-secciones/<id>/evaluaciones` | `GET grades/my-sections/<id>/evaluations/` | #65 | Terminado |
-| E6-03 Editar evaluación | `/mis-secciones/<id>/evaluaciones` | `PATCH grades/my-sections/<id>/evaluations/<id>/` | #65 | En revisión: el criterio 4 se cumple en #67 |
+| E6-03 Editar evaluación | `/mis-secciones/<id>/evaluaciones` | `PATCH grades/my-sections/<id>/evaluations/<id>/` | #65 | Terminado |
 | E6-04 Eliminar evaluación | `/mis-secciones/<id>/evaluaciones` | `DELETE grades/my-sections/<id>/evaluations/<id>/` | #65 | Terminado |
-| E6-05 Definir ponderaciones | `/mis-secciones/<id>/evaluaciones` | `PUT grades/my-sections/<id>/weights/` | #65 | En revisión: los criterios 3 y 4 se cumplen en #67 |
-| E6-06 Ingresar notas como profesor | `/mis-secciones/<id>/evaluaciones/<id>/notas` | `GET`, `PUT grades/my-sections/<id>/evaluations/<id>/grades/` | #66 | En revisión: el criterio 4 se cumple en #67 |
-| E6-08 Ingresar notas como ayudante o corrector | `/secciones-de-apoyo/<id>/notas` | `GET grades/my-support-sections/<id>/grades/`, `PUT .../evaluations/<id>/grades/` | #66 | En revisión: el criterio 3 se cumple en #67 |
+| E6-05 Definir ponderaciones | `/mis-secciones/<id>/evaluaciones` | `PUT grades/my-sections/<id>/weights/` | #65 | Terminado |
+| E6-06 Ingresar notas como profesor | `/mis-secciones/<id>/evaluaciones/<id>/notas` | `GET`, `PUT grades/my-sections/<id>/evaluations/<id>/grades/` | #66 | Terminado |
+| E6-07 Consultar libro de notas | `/mis-secciones/<id>/libro-de-notas` | `GET grades/my-sections/<id>/gradebook/` | #67 | Terminado |
+| E6-08 Ingresar notas como ayudante o corrector | `/secciones-de-apoyo/<id>/notas` | `GET grades/my-support-sections/<id>/grades/`, `PUT .../evaluations/<id>/grades/` | #66 | Terminado |
 | E6-09 Consultar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `GET grades/my-sections/<id>/pending-grades/` | #66 | Terminado |
-| E6-10 Aprobar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/approve/` | #66 | En revisión: los criterios 2 y 3 se cumplen en #67 |
-| E6-11 Rechazar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/reject/` | #66 | En revisión: el criterio 2 se cumple en #67 |
+| E6-10 Aprobar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/approve/` | #66 | Terminado |
+| E6-11 Rechazar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/reject/` | #66 | Terminado |
+| E6-12 Consultar mis notas | `/mis-notas` | `GET grades/my-grades/` | #67 | Terminado |
 
 PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`) y #59 (rediseño del frontend según el sistema de diseño del Figma).
 
@@ -157,7 +159,9 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/secciones-de-apoyo/<id>/notas` | Ayudante y Corrector | E6-08 |
 | `/mis-secciones/<id>/evaluaciones` | Profesor | E6-01, E6-02, E6-03, E6-04, E6-05 |
 | `/mis-secciones/<id>/evaluaciones/<id>/notas` | Profesor | E6-06 |
+| `/mis-secciones/<id>/libro-de-notas` | Profesor | E6-07 |
 | `/mis-secciones/<id>/notas-pendientes` | Profesor | E6-09, E6-10, E6-11 |
+| `/mis-notas` | Alumno | E6-12 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |
@@ -213,7 +217,6 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 | Panel del Admin de Carrera | Reportes | E10 |
 | Panel del Admin de Carrera | Profesores, Configuración | Sin historia; la planta docente está en "Mi carrera" (E2-09) |
 | Panel del Profesor | Activos, Por iniciar, Cerrados, Favoritos | Sin historia |
-| Panel del Alumno | Notas | E6-12 |
 | Panel del Alumno | Asistencia | E5-05 y E5-06 |
 | Panel del Ayudante o Corrector | Notas | E6-08; se entra desde «Notas» de cada sección en `/secciones-de-apoyo` |
 | Panel del Ayudante o Corrector | Asistencia | Sin historia |

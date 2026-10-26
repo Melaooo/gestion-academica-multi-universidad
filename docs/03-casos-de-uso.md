@@ -1240,7 +1240,7 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 
 ## Épica 6: Registro de notas
 
-Una nota pertenece a un alumno inscrito y a una evaluación de la sección, y tiene un estado: **Pendiente** de validación, **Oficial** o **Rechazada**. La del profesor es oficial desde que la ingresa; la de un ayudante o corrector queda pendiente hasta que el profesor la aprueba o la rechaza. La vista del alumno y el promedio, que solo usan las notas oficiales, llegan en el #67. Las decisiones de esta épica están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas).
+Una nota pertenece a un alumno inscrito y a una evaluación de la sección, y tiene un estado: **Pendiente** de validación, **Oficial** o **Rechazada**. La del profesor es oficial desde que la ingresa; la de un ayudante o corrector queda pendiente hasta que el profesor la aprueba o la rechaza. Solo las oficiales las ve el alumno y entran al promedio. Las decisiones de esta épica están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas).
 
 ### E6-01 · Crear evaluación
 
@@ -1257,7 +1257,7 @@ Como Profesor, quiero crear una evaluación para mi curso, para registrar poster
 
 - Pantalla `/mis-secciones/<id>/evaluaciones` (enlace «Evaluaciones» en «Mis secciones»). API: `POST /api/grades/my-sections/<id>/evaluations/`, con el nombre y una fecha opcional.
 - El nombre es obligatorio y no se repite dentro de la sección, sin distinguir mayúsculas. La evaluación nace sin ponderación: se define en E6-05.
-- Una sección de otro profesor, sin profesor o de otra universidad responde 404. Una sección desactivada responde 409.
+- Una sección de otro profesor, o sin profesor, responde 404. Una sección desactivada responde 409.
 
 ### E6-02 · Consultar evaluaciones
 
@@ -1290,9 +1290,8 @@ Como Profesor, quiero editar una evaluación, para corregir su información mien
 **En la aplicación**
 
 - El formulario de `/mis-secciones/<id>/evaluaciones` pasa a modo edición. API: `PATCH /api/grades/my-sections/<id>/evaluations/<id>/`, con el nombre, la fecha o ambos.
-- La ponderación no se edita aquí sino para toda la sección a la vez (E6-05).
+- La ponderación no se edita aquí sino para toda la sección a la vez (E6-05). Como el promedio se calcula al consultar, los valores derivados se actualizan solos.
 - Una evaluación de otra sección responde 404. Una sección desactivada responde 409.
-- El criterio 4 queda para el #67: todavía no hay notas ni promedio. Ese PR calcula el promedio al consultar, con las evaluaciones vigentes, así que los valores derivados se actualizan solos.
 
 ### E6-04 · Eliminar evaluación
 
@@ -1309,8 +1308,7 @@ Como Profesor, quiero eliminar una evaluación creada por error, para mantener c
 
 - Acción «Eliminar» de la misma pantalla, con confirmación. API: `DELETE /api/grades/my-sections/<id>/evaluations/<id>/`.
 - El criterio «cuando corresponda» se aplica así: una evaluación con notas no se elimina y responde 409, porque borrarla se llevaría las notas de los alumnos. Una sin notas se elimina y afecta solo a esa evaluación.
-- Si tenía ponderación, las demás dejan de sumar 100 % hasta que el profesor las defina de nuevo.
-- Una evaluación de otra sección responde 404. Una sección desactivada responde 409.
+- Si tenía ponderación, las demás dejan de sumar 100 % y el promedio no se calcula hasta que el profesor las defina de nuevo.
 
 ### E6-05 · Definir ponderaciones
 
@@ -1327,7 +1325,7 @@ Como Profesor, quiero definir las ponderaciones de las evaluaciones, para permit
 
 - Editor de ponderaciones de la misma pantalla, con el total en vivo. API: `PUT /api/grades/my-sections/<id>/weights/`, con todas las evaluaciones de la sección.
 - Cada evaluación trae su porcentaje (entre 0,01 y 100, hasta dos decimales) o `null` si no entra al promedio. Los porcentajes deben sumar exactamente 100 %: si no, no se guarda ninguna y se conserva la anterior (400).
-- Los criterios 3 y 4 quedan para el #67, que calcula el promedio del libro de notas (E6-07) y de «Mis notas» (E6-12) al consultar, con las ponderaciones vigentes.
+- El promedio de E6-07 y E6-12 usa las ponderaciones vigentes, así que cambiar una actualiza los promedios al consultar.
 
 ### E6-06 · Ingresar notas como profesor
 
@@ -1344,9 +1342,25 @@ Como Profesor, quiero ingresar las notas de una evaluación, para registrar el r
 
 - Pantalla `/mis-secciones/<id>/evaluaciones/<id>/notas`. API: `GET` y `PUT /api/grades/my-sections/<id>/evaluations/<id>/grades/`.
 - Solo se ingresan notas de alumnos con inscripción vigente en la sección. La escala es de 1,0 a 7,0 con un decimal; una nota fuera de ella rechaza todo el envío (400) y no se guarda nada.
-- Las notas del profesor quedan oficiales y reemplazan a las que un ayudante o corrector dejó pendientes o rechazadas.
+- Las notas del profesor quedan oficiales y reemplazan a las que un ayudante o corrector dejó pendientes o rechazadas. Los promedios se calculan al consultar, por lo que se actualizan al guardar.
 - La tarjeta habla de la escala «definida por la universidad»; ninguna historia permite configurarla, así que la escala es la misma para todas ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas)).
-- El criterio 4 queda para el #67, que calcula los promedios al consultar, así que se actualizan al guardar.
+
+### E6-07 · Consultar libro de notas
+
+Como Profesor, quiero consultar una vista consolidada de las notas del curso, para revisar la situación académica de todos los alumnos.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar una vista consolidada de las notas de su sección.
+2. La vista muestra alumnos, evaluaciones, notas oficiales y promedios calculados.
+3. Las notas pendientes de validación se distinguen y no se consideran oficiales hasta ser aprobadas.
+4. El profesor no puede consultar por esta vista el libro de notas de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/libro-de-notas` (enlace «Libro de notas»). API: `GET /api/grades/my-sections/<id>/gradebook/`.
+- Una fila por alumno con inscripción vigente y una columna por evaluación, con su ponderación. Las notas pendientes y las rechazadas vienen con su estado y se distinguen en la pantalla; no cuentan en el promedio hasta que se aprueban.
+- El promedio es ponderado y se calcula sobre lo ya evaluado; no se calcula si las ponderaciones no suman 100 %. Una sección de otro profesor responde 404.
 
 ### E6-08 · Ingresar notas como ayudante o corrector
 
@@ -1362,10 +1376,9 @@ Como Ayudante o Corrector, quiero ingresar las notas que corregí, para enviarla
 **En la aplicación**
 
 - Pantalla `/secciones-de-apoyo/<id>/notas` (enlace «Notas» en «Secciones de apoyo»). API: `GET /api/grades/my-support-sections/<id>/grades/` y `PUT .../evaluations/<id>/grades/`.
-- Solo en las secciones donde el usuario fue asignado, con un rol de apoyo que todavía tiene. Las notas quedan pendientes.
+- Solo en las secciones donde el usuario fue asignado, con un rol de apoyo que todavía tiene. Las notas quedan pendientes: el alumno no las ve ni entran al promedio.
 - Si la universidad no usa roles de apoyo (E1-09) o la sección está desactivada, el `PUT` responde 409. Tampoco cambia una nota que ya es oficial ni una que ingresó otra persona (409, y no se guarda nada). Una nota rechazada propia se puede volver a ingresar y queda pendiente de nuevo.
 - La hoja le muestra las notas que él ingresó con su estado, y las que ingresaron otros, con su estado, bloqueadas y sin valor.
-- El criterio 3 queda para el #67: todavía no hay vista del alumno ni promedio. Ese PR solo muestra y promedia las notas oficiales.
 
 ### E6-09 · Consultar notas pendientes
 
@@ -1398,9 +1411,8 @@ Como Profesor, quiero aprobar notas pendientes, para incorporarlas al registro o
 **En la aplicación**
 
 - Acción «Aprobar» de la misma pantalla. API: `POST /api/grades/my-sections/<id>/pending-grades/<nota>/approve/`.
-- La nota pasa a oficial. Se deja registrado quién la revisó, y se conserva quién la ingresó.
+- La nota pasa a oficial, queda visible para el alumno y entra al promedio. Se deja registrado quién la revisó, y se conserva quién la ingresó.
 - Solo se aprueban notas pendientes: una ya revisada responde 409. Una nota de otra sección responde 404.
-- Los criterios 2 y 3 quedan para el #67, que agrega «Mis notas» y el promedio, ambos con las notas oficiales.
 
 ### E6-11 · Rechazar notas pendientes
 
@@ -1416,23 +1428,38 @@ Como Profesor, quiero rechazar notas pendientes incorrectas, para evitar que sea
 **En la aplicación**
 
 - Acción «Rechazar» de la misma pantalla, con confirmación. API: `POST /api/grades/my-sections/<id>/pending-grades/<nota>/reject/`.
-- La nota rechazada deja de aparecer entre las pendientes. Quien la ingresó la ve marcada como «Rechazada por el profesor» en `/secciones-de-apoyo/<id>/notas` y puede ingresarla de nuevo.
+- La nota rechazada no se publica ni entra al promedio, y deja de aparecer entre las pendientes. Quien la ingresó la ve marcada como «Rechazada por el profesor» en `/secciones-de-apoyo/<id>/notas` y puede ingresarla de nuevo.
 - Solo se rechazan notas pendientes: una ya revisada responde 409.
-- El criterio 2 queda para el #67: «Mis notas» y el promedio solo usan las notas oficiales.
+
+### E6-12 · Consultar mis notas
+
+Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi rendimiento en el curso.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar sus notas oficiales por evaluación en cada sección en la que está inscrito.
+2. La consulta muestra su promedio calculado usando las ponderaciones vigentes.
+3. No se muestran notas pendientes de validación.
+4. El alumno no puede consultar las notas de otros alumnos.
+
+**En la aplicación**
+
+- Pantalla `/mis-notas` (ítem «Notas» del panel del alumno). API: `GET /api/grades/my-grades/`.
+- Una tarjeta por sección con inscripción vigente: las evaluaciones con su ponderación, la nota oficial o «Sin nota aún», y el promedio calculado con las ponderaciones vigentes.
+- Nunca trae notas pendientes ni rechazadas, ni siquiera que existan, y solo las del propio alumno: no hay forma de pedir las de otro. Otro rol recibe 403.
 
 ---
 
 ## Historias pendientes
 
-### Épicas 4 a 10
+### Épicas 4, 5 y 7 a 10
 
-No tienen código, salvo E6-01 a E6-06 y E6-08 a E6-11 (arriba). Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
+Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
 | **E4 · Material del curso** (6) | E4-01 Subir material · E4-02 Consultar material publicado · E4-03 Reemplazar material · E4-04 Eliminar material · E4-05 Ver material del curso · E4-06 Descargar material |
 | **E5 · Asistencia** (6) | E5-01 Registrar asistencia · E5-02 Consultar asistencia por clase · E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
-| **E6 · Registro de notas** (2 de 12) | E6-07 Consultar libro de notas · E6-12 Consultar mis notas |
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |

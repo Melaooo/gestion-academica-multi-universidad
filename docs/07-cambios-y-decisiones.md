@@ -105,6 +105,9 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 - **Nota rechazada:** no se publica ni entra al promedio. Quien la ingresó la ve marcada como rechazada y puede ingresarla de nuevo, con lo que vuelve a Pendiente. Un ayudante o corrector no puede cambiar una nota ya oficial ni una que ingresó otra persona, aunque siga pendiente o rechazada.
 - **Eliminar una evaluación:** solo si no tiene notas, porque borrarla se llevaría las notas de los alumnos. Con notas responde 409.
 - **Ayudantes y correctores:** ingresan notas solo en las secciones donde fueron asignados, si la universidad usa roles de apoyo (E1-09) y mientras la sección esté activa.
+- **Promedio:** es ponderado y se calcula al consultar, sobre lo ya evaluado: se divide por la suma de las ponderaciones de las evaluaciones que tienen nota oficial. Con todas las notas, esa suma es 100 %. Se muestra con dos decimales y junto al porcentaje evaluado. No se calcula si las ponderaciones no suman 100 % ni mientras el alumno no tenga ninguna nota ponderada.
+- **Libro de notas (E6-07):** muestra las notas pendientes y rechazadas distinguidas por su estado; solo las oficiales cuentan en el promedio.
+- **Mis notas (E6-12):** el alumno ve solo sus notas oficiales. Las pendientes y las rechazadas no aparecen, ni siquiera como notas sin valor.
 - **Fecha de cierre de notas:** el período la guarda, pero las historias de la Épica 6 no la exigen, así que todavía no bloquea el ingreso de notas. La usará el cierre de actas (E7).
 
 ## Despliegue

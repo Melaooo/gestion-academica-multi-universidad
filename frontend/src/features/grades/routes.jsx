@@ -1,5 +1,7 @@
 import OrgGuard from "../organization/OrgGuard";
 import GradeEntryPage from "./GradeEntryPage";
+import GradebookPage from "./GradebookPage";
+import MyGradesPage from "./MyGradesPage";
 import PendingGradesPage from "./PendingGradesPage";
 import SectionEvaluationsPage from "./SectionEvaluationsPage";
 import SupportGradesPage from "./SupportGradesPage";
@@ -14,6 +16,7 @@ export const gradesRoutes = [
     element: <OrgGuard roles={["professor"]} allowSuperadmin={false} />,
     children: [
       { path: "mis-secciones/:sectionId/evaluaciones", element: <SectionEvaluationsPage /> },
+      { path: "mis-secciones/:sectionId/libro-de-notas", element: <GradebookPage /> },
       { path: "mis-secciones/:sectionId/evaluaciones/:evaluationId/notas", element: <GradeEntryPage /> },
       { path: "mis-secciones/:sectionId/notas-pendientes", element: <PendingGradesPage /> },
     ],
@@ -21,5 +24,10 @@ export const gradesRoutes = [
   {
     element: <OrgGuard roles={["teaching_assistant", "grader"]} allowSuperadmin={false} />,
     children: [{ path: "secciones-de-apoyo/:sectionId/notas", element: <SupportGradesPage /> }],
+  },
+  // Las notas propias del Alumno (E6-12), como /mis-cursos: la API responde 403 a otro rol.
+  {
+    element: <OrgGuard roles={["student"]} allowSuperadmin={false} />,
+    children: [{ path: "mis-notas", element: <MyGradesPage /> }],
   },
 ];

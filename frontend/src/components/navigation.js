@@ -21,7 +21,7 @@ export function roleFor(session, pathname) {
   if (isSuperadmin(session) && pathname.startsWith("/superadmin")) return "superadmin";
   if (startsWithAny(pathname, PROGRAM_ADMIN_PATHS) && roles.includes("program_admin")) return "program_admin";
   if (startsWithAny(pathname, PROFESSOR_PATHS) && roles.includes("professor")) return "professor";
-  if (startsWithAny(pathname, ["/mis-cursos"]) && roles.includes("student")) return "student";
+  if (startsWithAny(pathname, ["/mis-cursos", "/mis-notas"]) && roles.includes("student")) return "student";
   if (startsWithAny(pathname, SUPPORT_PATHS)) return roles.includes("teaching_assistant") ? "teaching_assistant" : "grader";
   if (startsWithAny(pathname, FACULTY_PATHS) && roles.includes("faculty_admin")) return "faculty_admin";
   if (startsWithAny(pathname, UNIVERSITY_PATHS) && roles.includes("university_admin")) return "university_admin";
@@ -162,7 +162,7 @@ export function panelFor(session, pathname) {
         items: [
           { label: "Panel", to: "/inicio", end: true },
           { label: "Todos los cursos", to: "/mis-cursos", end: true },
-          { label: "Notas", disabled: true },
+          { label: "Notas", to: "/mis-notas" },
           { label: "Asistencia", disabled: true },
         ],
       };

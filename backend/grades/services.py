@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
@@ -35,3 +35,30 @@ def save_grades(evaluation, entries, user, status):
                 enrollment=enrollment,
                 defaults={'value': value, 'status': status, 'entered_by': user, 'reviewed_by': None},
             )
+
+
+def compute_average(evaluations, official_values):
+    """
+    Promedio de un alumno en una sección (E6-07 y E6-12) y el porcentaje evaluado.
+
+    `official_values` son las notas OFICIALES del alumno por id de evaluación: las pendientes y las
+    rechazadas no se pasan, porque no cuentan. El promedio es ponderado y se calcula sobre lo ya
+    evaluado, es decir, dividido por la suma de las ponderaciones de las evaluaciones que tienen
+    nota. Con todas las notas, esa suma es 100 %. Devuelve `(promedio, evaluado)`:
+
+    - `promedio` es un Decimal con dos decimales, o None si las ponderaciones no son válidas (no
+      suman 100 %) o el alumno aún no tiene ninguna nota ponderada.
+    - `evaluado` es la suma de las ponderaciones de las evaluaciones con nota, entre 0 y 100.
+    """
+    weighted = [
+        (evaluation.weight, official_values[evaluation.pk])
+        for evaluation in evaluations
+        if evaluation.weight is not None and evaluation.pk in official_values
+    ]
+    evaluated = sum((weight for weight, _ in weighted), Decimal(0))
+    # `evaluated` también es 0 si todas las notas son de evaluaciones con ponderación 0, que el
+    # modelo y /admin/ aceptan aunque la API exija al menos 0,01.
+    if not weights_summary(evaluations)['valid'] or not evaluated:
+        return None, evaluated
+    average = sum((weight * value for weight, value in weighted), Decimal(0)) / evaluated
+    return average.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP), evaluated

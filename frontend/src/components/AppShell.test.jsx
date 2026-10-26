@@ -125,6 +125,15 @@ describe("navigation (rol, rail y panel por ruta)", () => {
     expect(railFor(sa, "/superadmin").find((item) => item.label === "Panel").to).toBe("/superadmin");
   });
 
+  it("al alumno le muestra sus notas como parte de sus cursos", () => {
+    const student = session(["student"]);
+    expect(roleFor(student, "/mis-notas")).toBe("student");
+    // Con otro rol además de Alumno, /mis-notas sigue siendo del alumno.
+    expect(roleFor(session(["professor", "student"]), "/mis-notas")).toBe("student");
+    const notas = panelFor(student, "/mis-notas").items.find((item) => item.label === "Notas");
+    expect(notas).toEqual({ label: "Notas", to: "/mis-notas" });
+  });
+
   it("al ayudante y al corrector les muestra sus secciones de apoyo", () => {
     const ta = session(["teaching_assistant"]);
     expect(railFor(ta, "/secciones-de-apoyo").find((item) => item.label === "Cursos")).toMatchObject({ to: "/secciones-de-apoyo", active: true });

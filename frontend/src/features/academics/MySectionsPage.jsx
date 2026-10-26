@@ -100,6 +100,13 @@ export default function MySectionsPage() {
                 >
                   Evaluaciones
                 </Button>
+                <Button
+                  variant="ghost"
+                  to={`/mis-secciones/${section.id}/libro-de-notas`}
+                  aria-label={`Libro de notas de ${sectionLabel(section)}`}
+                >
+                  Libro de notas
+                </Button>
               </div>
             </Card>
           ))}

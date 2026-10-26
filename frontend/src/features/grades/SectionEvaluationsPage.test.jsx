@@ -78,6 +78,7 @@ describe("SectionEvaluationsPage (E6-01 a E6-05)", () => {
     expect(examen.textContent).toContain("sin fecha");
     expect(examen.textContent).toContain("no entra al promedio");
     expect(screen.getByRole("link", { name: "Volver a mis secciones" }).getAttribute("href")).toBe("/mis-secciones");
+    expect(screen.getByRole("link", { name: "Libro de notas" }).getAttribute("href")).toBe("/mis-secciones/5/libro-de-notas");
   });
 
   it("enlaza a las notas de cada evaluación y a las notas pendientes de la sección", async () => {

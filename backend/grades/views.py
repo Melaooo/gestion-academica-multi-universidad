@@ -5,7 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from academics.models import Section, SectionSupportStaffMember
+from academics.models import Enrollment, Section, SectionSupportStaffMember
 from academics.serializers import user_data
 from academics.views import SECTION_INACTIVE, SECTION_NOT_FOUND, _taught_sections
 from accounts.models import Role
@@ -22,7 +22,7 @@ from .serializers import (
     evaluation_data,
     grade_data,
 )
-from .services import save_grades, weights_summary
+from .services import compute_average, save_grades, weights_summary
 
 EVALUATION_NOT_FOUND = 'La evaluación no existe.'
 EVALUATION_HAS_GRADES = 'La evaluación tiene notas; no se puede eliminar.'
@@ -341,3 +341,95 @@ def support_evaluation_grades(request, pk, evaluation_pk):
             return Response({'detail': message.format(student=student)}, status=status.HTTP_409_CONFLICT)
         save_grades(evaluation, entries, request.user, Grade.Status.PENDING)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _average_data(average, evaluated):
+    return {'average': None if average is None else str(average), 'evaluated_weight': str(evaluated)}
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.PROFESSOR)])
+def gradebook(request, pk):
+    """
+    Libro de notas de una sección del profesor (E6-07): una fila por alumno inscrito, con su nota en
+    cada evaluación y su promedio. Las notas pendientes y las rechazadas vienen con su estado para
+    que se distingan, pero no son oficiales: no cuentan en el promedio hasta que se aprueban. El promedio
+    es ponderado y se calcula sobre lo ya evaluado (ver `compute_average`); es null mientras las
+    ponderaciones no sumen 100 % (E6-05). Una sección que el profesor no tiene asignada responde 404.
+    """
+    section = _own_section(request, pk)
+    evaluations = list(section.evaluations.all())
+    enrollments = section.enrollments.filter(is_active=True).select_related('student__profile')
+    grades = Grade.objects.filter(evaluation__section=section).select_related('entered_by__profile')
+
+    by_enrollment = {}
+    for grade in grades:
+        by_enrollment.setdefault(grade.enrollment_id, {})[grade.evaluation_id] = grade
+
+    rows = []
+    for enrollment in enrollments:
+        student_grades = by_enrollment.get(enrollment.pk, {})
+        official = {
+            evaluation_id: grade.value
+            for evaluation_id, grade in student_grades.items()
+            if grade.status == Grade.Status.OFFICIAL
+        }
+        average, evaluated = compute_average(evaluations, official)
+        rows.append(
+            {
+                'enrollment': enrollment.pk,
+                'student': user_data(enrollment.student),
+                'grades': {str(evaluation_id): grade_data(grade) for evaluation_id, grade in student_grades.items()},
+                **_average_data(average, evaluated),
+            }
+        )
+    return Response(
+        {
+            'section': _section_data(section),
+            'scale': {'min': str(MIN_GRADE), 'max': str(MAX_GRADE)},
+            'evaluations': [evaluation_data(evaluation) for evaluation in evaluations],
+            'weights': weights_summary(evaluations),
+            'students': rows,
+        }
+    )
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.STUDENT)])
+def my_grades(request):
+    """
+    Las notas del alumno en cada sección donde está inscrito (E6-12): sus notas oficiales por
+    evaluación y su promedio con las ponderaciones vigentes. Nunca trae notas pendientes ni
+    rechazadas, ni siquiera que existan, y solo las del propio alumno: no hay forma de pedir las de otro.
+    """
+    enrollments = (
+        filter_by_university(Enrollment.objects.filter(student=request.user, is_active=True), request.user)
+        .select_related('section__course', 'section__academic_period')
+        .order_by('-section__academic_period__year', '-section__academic_period__term', 'section__course__code', 'section__number')
+    )
+    official = {}
+    for enrollment_id, evaluation_id, value in Grade.objects.filter(
+        enrollment__in=enrollments, status=Grade.Status.OFFICIAL
+    ).values_list('enrollment_id', 'evaluation_id', 'value'):
+        official.setdefault(enrollment_id, {})[evaluation_id] = value
+
+    sections = []
+    for enrollment in enrollments:
+        evaluations = list(enrollment.section.evaluations.all())
+        values = official.get(enrollment.pk, {})
+        average, evaluated = compute_average(evaluations, values)
+        sections.append(
+            {
+                'section': _section_data(enrollment.section),
+                'evaluations': [
+                    {
+                        **evaluation_data(evaluation),
+                        'grade': None if evaluation.pk not in values else str(values[evaluation.pk]),
+                    }
+                    for evaluation in evaluations
+                ],
+                'weights': weights_summary(evaluations),
+                **_average_data(average, evaluated),
+            }
+        )
+    return Response({'scale': {'min': str(MIN_GRADE), 'max': str(MAX_GRADE)}, 'sections': sections})

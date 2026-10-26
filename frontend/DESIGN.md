@@ -112,7 +112,9 @@ Tres columnas: **rail** 72 px navy → **panel** 208 px blanco con borde derecho
 - Lienzo: fondo `--sga-ground`, padding 28 px.
 - Teléfono (< 768 px): el rail se pliega a una barra superior de 48 px con el logo, el título de la
   pantalla y un botón de menú que abre rail + panel en un drawer a pantalla completa. Las tablas pasan a
-  filas de dos líneas por debajo de 640 px.
+  filas de dos líneas por debajo de 640 px. Excepción: el libro de notas (`GradebookPage`) es una matriz de
+  alumnos × evaluaciones; no se parte en filas de dos líneas sino que se desplaza horizontalmente dentro de su
+  marco, con la columna del alumno fija.
 
 ## 6. Componentes (`src/components/ui/`)
 

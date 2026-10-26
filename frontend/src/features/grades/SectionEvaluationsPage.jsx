@@ -249,9 +249,14 @@ export default function SectionEvaluationsPage() {
         title={`${section.course.code} · sección ${section.number}`}
         meta={`${section.course.name} · período ${section.period.code} · ${count} ${count === 1 ? "evaluación" : "evaluaciones"}`}
         actions={
-          <Button variant="secondary" to={`/mis-secciones/${sectionId}/notas-pendientes`}>
-            Notas pendientes
-          </Button>
+          <>
+            <Button variant="ghost" to={`/mis-secciones/${sectionId}/libro-de-notas`}>
+              Libro de notas
+            </Button>
+            <Button variant="secondary" to={`/mis-secciones/${sectionId}/notas-pendientes`}>
+              Notas pendientes
+            </Button>
+          </>
         }
       >
         {count === 0 ? (
