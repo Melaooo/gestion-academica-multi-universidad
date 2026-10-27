@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build del Web Service de Render con el runtime Python nativo (ver docs/deploy-render.md).
-# Start Command: cd backend && gunicorn config.wsgi:application --threads 4 --access-logfile -
+# Start Command: cd backend && sh start.sh. Los datos de prueba (preparar_demo) se preparan
+# ahí, al arrancar, y no en este build: un reinicio o el despertar del plan Free no pasan
+# por aquí, y el SuperAdmin de prueba debe quedar desactivado en cada arranque.
 set -o errexit
 
 # Frontend compilado: Django lo sirve desde frontend/dist, en el mismo origen que la API.

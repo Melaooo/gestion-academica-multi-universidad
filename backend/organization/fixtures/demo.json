@@ -13,7 +13,7 @@
       "email": "decano@prueba.cl",
       "username": "decano",
       "university": ["prueba.cl"],
-      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "password": "pbkdf2_sha256$1500000$BWDtEtUjsHKkVf9TkvjuzX$7Kr+A/CN/PKDZRpMr0/Z3PsKrIKJdRGm5MUQKCKbrfA=",
       "is_active": true
     }
   },
@@ -39,7 +39,7 @@
       "email": "jefe@prueba.cl",
       "username": "jefe",
       "university": ["prueba.cl"],
-      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "password": "pbkdf2_sha256$1500000$5gOiKa5NgRbxrbpJKU8Geu$eeuyNF+LAfKig/rLmVPWt6PjvWia7JQRbDXJXOEZyUw=",
       "is_active": true
     }
   },
@@ -49,6 +49,22 @@
       "user": ["jefe@prueba.cl"],
       "role": "program_admin",
       "program": ["Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"]
+    }
+  },
+  {
+    "model": "organization.faculty",
+    "fields": {
+      "name": "Facultad de Ciencias",
+      "university": ["ensayo.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "organization.program",
+    "fields": {
+      "name": "Biología",
+      "faculty": ["Facultad de Ciencias", "ensayo.cl"],
+      "is_active": true
     }
   }
 ]

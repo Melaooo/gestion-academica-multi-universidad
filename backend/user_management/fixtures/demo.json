@@ -7,7 +7,7 @@
       "university": [
         "prueba.cl"
       ],
-      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "password": "pbkdf2_sha256$1500000$OUbmryomT1YUVRapOfK9rp$stDsdjs1iDqb3/104OCAckmyZeT9pKD1po9aw0ou15E=",
       "is_active": true
     }
   },
@@ -43,7 +43,7 @@
       "university": [
         "prueba.cl"
       ],
-      "password": "pbkdf2_sha256$1500000$dB3X6TOuWx7YtuvMwhJOEt$0KxtpbclMK36mOQIlrsej2iHdgntVb+cvlF0G+sj008=",
+      "password": "pbkdf2_sha256$1500000$EH9KkavpTI6mgNDTKyubOo$s/0dHnjcBnv/l7JBmpVooZ2z9YRGNGJPBW3RWkAUv+Y=",
       "is_active": true
     }
   },
@@ -69,6 +69,258 @@
       "nationality": "Chilena",
       "rut": "11111111-1",
       "address": "Calle Los Olmos 456, Santiago"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "profesor2@prueba.cl",
+      "username": "profesor2",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$IYprmhPu1rh3JyTr3BUlle$Its0KPKbNXYPiXtkqsUv3PtZgiun1lZjhUzpX3oJAqo=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "profesor2@prueba.cl"
+      ],
+      "role": "professor"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "profesor2@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Jorge Díaz Muñoz",
+      "nationality": "Chilena",
+      "rut": "44444444-4",
+      "address": "Av. Apoquindo 3000, Las Condes"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "alumno2@prueba.cl",
+      "username": "alumno2",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$kc9ZqtCyKNSNtaDqX62TwC$YU1+wJsdeK61kwrvkT18WWex0rBeRT6b19J3Lgax3QE=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "alumno2@prueba.cl"
+      ],
+      "role": "student"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "alumno2@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Camila Torres Reyes",
+      "nationality": "Chilena",
+      "rut": "55555555-5",
+      "address": "Los Leones 450, Providencia"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "alumno3@prueba.cl",
+      "username": "alumno3",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$eVweIV0n3DpLGVYCRW2ET0$vEZLP84frSaRXULfHhx6pq1mYlNEDMoqorN4ONHNSMM=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "alumno3@prueba.cl"
+      ],
+      "role": "student"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "alumno3@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Matías Herrera Silva",
+      "nationality": "Chilena",
+      "rut": "66666666-6",
+      "address": "Gran Avenida 5000, San Miguel"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "ayudante@prueba.cl",
+      "username": "ayudante",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$xOoVWf7Uch5ZB5UDegybIE$wi/voNWwb9NWTTeEKSj+vz8Y7H0GXyVkwsZb1SOO0pU=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "ayudante@prueba.cl"
+      ],
+      "role": "teaching_assistant"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "ayudante@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Carla Muñoz Vega",
+      "nationality": "Chilena",
+      "rut": "22222222-2",
+      "address": "Irarrázaval 2100, Ñuñoa"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "corrector@prueba.cl",
+      "username": "corrector",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$BZvfbMl6Xrudyg6ZVcjUjX$MY59U0aSSsFN+Ev9L2BjHZA89tAO706Yh/bYf+PdJC4=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "corrector@prueba.cl"
+      ],
+      "role": "grader"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "corrector@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Diego Fuentes Lagos",
+      "nationality": "Chilena",
+      "rut": "33333333-3",
+      "address": "Vicuña Mackenna 1500, La Florida"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "profesor@ensayo.cl",
+      "username": "profesor",
+      "university": [
+        "ensayo.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$4JHNzWIT388GUjAyXGiE5z$VvKBtODOMMBQwJCwbIAKWkR90d05YJVadN2k8+Ocru0=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "profesor@ensayo.cl"
+      ],
+      "role": "professor"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "profesor@ensayo.cl"
+      ],
+      "university": [
+        "ensayo.cl"
+      ],
+      "full_name": "Valentina Castro Rojas",
+      "nationality": "Chilena",
+      "rut": "77777777-7",
+      "address": "Av. Alemania 100, Temuco"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "alumno@ensayo.cl",
+      "username": "alumno",
+      "university": [
+        "ensayo.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$ljGYy6RXY5vNGhQPZsbuP3$sXrA6bW/31GX9IApQM20utbOv6Mpr997OkZ0X9iW/w8=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "alumno@ensayo.cl"
+      ],
+      "role": "student"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "alumno@ensayo.cl"
+      ],
+      "university": [
+        "ensayo.cl"
+      ],
+      "full_name": "Benjamín Ortiz León",
+      "nationality": "Chilena",
+      "rut": "88888888-8",
+      "address": "Av. Pedro de Valdivia 800, Concepción"
     }
   }
 ]

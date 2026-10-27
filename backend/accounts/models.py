@@ -244,3 +244,23 @@ class RoleAssignment(models.Model):
         return (self.user.email, self.role)
 
     natural_key.dependencies = ['accounts.user']
+
+
+class DemoReset(models.Model):
+    """
+    Último valor de DJANGO_RESET_DEMO con el que `preparar_demo` vació la base.
+
+    Tiene a lo más una fila. Así un mismo valor limpia la base una sola vez, aunque
+    el servicio arranque muchas veces con él: en Render, en cada despliegue y cada
+    vez que despierta.
+    """
+
+    value = models.CharField('valor aplicado', max_length=100)
+    applied_at = models.DateTimeField('aplicado el', auto_now=True)
+
+    class Meta:
+        verbose_name = 'limpieza de la demo'
+        verbose_name_plural = 'limpiezas de la demo'
+
+    def __str__(self):
+        return self.value

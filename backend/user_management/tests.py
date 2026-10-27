@@ -929,21 +929,41 @@ class DemoFixtureTests(TestCase):
     def load(self):
         call_command('loaddata', *DEMO_FIXTURES, verbosity=0)
 
-    def test_carga_un_profesor_y_un_alumno_de_la_universidad_de_prueba(self):
+    def test_carga_profesores_alumnos_ayudante_y_corrector_de_la_universidad_de_prueba(self):
         self.load()
 
         self.assertEqual(
             set(UserProfile.objects.filter(university__domain='prueba.cl').values_list('user__email', flat=True)),
-            {'profesor@prueba.cl', 'alumno@prueba.cl'},
+            {
+                'profesor@prueba.cl', 'profesor2@prueba.cl',
+                'alumno@prueba.cl', 'alumno2@prueba.cl', 'alumno3@prueba.cl',
+                'ayudante@prueba.cl', 'corrector@prueba.cl',
+            },
         )
         self.assertTrue(User.objects.get(email='profesor@prueba.cl').has_role(Role.PROFESSOR))
         self.assertTrue(User.objects.get(email='alumno@prueba.cl').has_role(Role.STUDENT))
+        self.assertTrue(User.objects.get(email='ayudante@prueba.cl').has_role(Role.TEACHING_ASSISTANT))
+        self.assertTrue(User.objects.get(email='corrector@prueba.cl').has_role(Role.GRADER))
+
+    def test_cada_cuenta_tiene_su_propia_contrasena(self):
+        self.load()
+
+        self.assertTrue(User.objects.get(email='profesor@prueba.cl').check_password('profesor-prueba'))
+        self.assertTrue(User.objects.get(email='alumno@ensayo.cl').check_password('alumno-ensayo'))
+
+    def test_carga_un_profesor_y_un_alumno_de_la_universidad_de_ensayo(self):
+        self.load()
+
+        self.assertEqual(
+            set(UserProfile.objects.filter(university__domain='ensayo.cl').values_list('user__email', flat=True)),
+            {'profesor@ensayo.cl', 'alumno@ensayo.cl'},
+        )
 
     def test_se_puede_cargar_mas_de_una_vez(self):
         self.load()
         self.load()
 
-        self.assertEqual(UserProfile.objects.count(), 2)
+        self.assertEqual(UserProfile.objects.count(), 9)
         self.assertEqual(User.objects.filter(email__in=['profesor@prueba.cl', 'alumno@prueba.cl']).count(), 2)
 
 

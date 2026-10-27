@@ -34,7 +34,7 @@ Al compartir el origen, la sesión de Django y el token CSRF funcionan sin CORS 
 | Base de datos | PostgreSQL | 18 |
 | Servidor | Gunicorn, con WhiteNoise para los archivos estáticos | Gunicorn 26, WhiteNoise 6.12 |
 | Contenedores | Docker y Docker Compose | — |
-| Despliegue | Render: un Web Service con Docker y Render Postgres | Plan Free |
+| Despliegue | Render: un Web Service con el runtime Python 3 nativo y Render Postgres | Plan Free |
 | Pruebas | Pruebas de Django (backend), Vitest con Testing Library y jsdom (frontend) | Vitest 5 |
 | Integración continua | GitHub Actions | — |
 
@@ -252,7 +252,7 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 | Protección CSRF | Implementada, también en el inicio de sesión |
 | Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo, y lo que se hace con el material queda en `MaterialEvent` |
 | Archivos subidos por los usuarios | Implementado: solo se aceptan los tipos de una lista, revisando la extensión y los primeros bytes, de hasta 10 MB. El tipo lo fija el backend, la respuesta lleva `X-Content-Type-Options: nosniff` y solo PDF e imágenes se abren en el navegador; ningún tipo aceptado ejecuta código (no hay HTML ni SVG) |
-| Acceso directo a la base restringido | Implementado: la base solo acepta conexiones del servicio, por la red privada de Render |
+| Acceso directo a la base restringido | **Pendiente en Render:** el servicio se conecta por la red privada, pero el Access Control de `berline-db` admite hoy cualquier IP (`0.0.0.0/0`). Debe quedar sin reglas, como declara `render.yaml` ([deploy-render.md](deploy-render.md#base-de-datos-y-migraciones)) |
 | Copias de seguridad | **Pendiente:** el plan Free de Render no tiene backups |
 | Secretos fuera del repositorio | Implementado: variables de entorno; `.env` está en `.gitignore`, y Render genera `DJANGO_SECRET_KEY` |
 | Registro de errores | Logs de Render: cada solicitud de Gunicorn y los errores de Django con su traza |
@@ -261,10 +261,10 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 
 | Ambiente | Cómo se levanta | Datos |
 |---|---|---|
-| Desarrollo | `docker compose up --build` (backend y PostgreSQL) y `npm run dev` (frontend en `localhost:5173`) | Datos de prueba con `loaddata demo` |
-| Render | Blueprint `render.yaml`: un Web Service con Docker que sirve la API y el frontend compilado, y una base Render Postgres, en la región `virginia` | Sin datos de prueba; el SuperAdmin inicial se crea desde las variables de entorno |
+| Desarrollo | `docker compose up --build` (backend y PostgreSQL) y `npm run dev` (frontend en `localhost:5173`) | Datos de prueba, cargados con `loaddata demo` en cada arranque |
+| Render | Web Service `berline-grupo04` con el runtime Python 3 nativo, que sirve la API y el frontend compilado, y una base Render Postgres, en la región `virginia` | Datos de prueba, cargados con `preparar_demo` si la base está vacía o al cambiar `DJANGO_RESET_DEMO`, sin el SuperAdmin de prueba; el SuperAdmin inicial se crea desde las variables de entorno |
 
-La imagen se construye con `backend/Dockerfile` en tres etapas: compila el frontend, instala el backend y ejecuta `collectstatic`, y junta ambos. Al arrancar, `backend/start.sh` aplica las migraciones, crea el SuperAdmin si corresponde y lanza Gunicorn. Variables, costos, logs, errores frecuentes y cómo revertir: [deploy-render.md](deploy-render.md).
+En cada despliegue, `build.sh` compila el frontend, instala el backend, ejecuta `collectstatic` y las migraciones, y crea el SuperAdmin si corresponde. Al arrancar, con el Start Command `cd backend && sh start.sh`, `backend/start.sh` aplica las migraciones, prepara los datos de prueba, crea el SuperAdmin si corresponde y lanza Gunicorn. `render.yaml` y `backend/Dockerfile` describen la alternativa con Docker, que hoy no se usa y corre el mismo `start.sh`. Variables, costos, logs, errores frecuentes y cómo revertir: [deploy-render.md](deploy-render.md).
 
 ## Pruebas e integración continua
 
@@ -274,18 +274,43 @@ La imagen se construye con `backend/Dockerfile` en tres etapas: compila el front
 
 ## Datos de prueba
 
-`python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Se pueden cargar más de una vez y nunca se cargan en producción, porque sus contraseñas son públicas.
+`python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Usan claves naturales, así que se pueden cargar más de una vez: los datos de prueba se actualizan a sus valores originales y lo creado aparte se mantiene. Se cargan en dos lugares:
+
+- **Desarrollo:** `docker compose up` los carga en cada arranque. Si un registro local choca con uno de prueba, no se carga ninguno, el backend arranca igual y el error queda en los logs; si fallan las migraciones, no arranca.
+- **Render:** `preparar_demo` (app `accounts`), desde `start.sh`. Si la base no tiene ninguna universidad, los carga. Si `DJANGO_RESET_DEMO` tiene un valor distinto al último aplicado, vacía la base, los carga y guarda el valor en `DemoReset`, de modo que cada valor limpia la base una sola vez ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)). En todos los casos deja inactivo y sin contraseña utilizable al SuperAdmin de prueba, porque su contraseña es pública y el servicio también: en Render se entra con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL` ([deploy-render.md](deploy-render.md#credenciales-de-demostración)).
+
+Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`, y solo sirve en desarrollo.
 
 | Cuenta | Rol | Contraseña |
 |---|---|---|
-| `superadmin@example.com` | SuperAdmin | `superadmin` |
+| `superadmin@example.com` | SuperAdmin (solo en desarrollo; en Render queda desactivado) | `super-admin` |
 | `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
-| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `admin-prueba` |
-| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `admin-prueba` |
-| `profesor@prueba.cl` | Profesor | `admin-prueba` |
-| `alumno@prueba.cl` | Alumno | `admin-prueba` |
+| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `decano-prueba` |
+| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |
+| `profesor@prueba.cl` | Profesor | `profesor-prueba` |
+| `profesor2@prueba.cl` | Profesor | `profesor2-prueba` |
+| `alumno@prueba.cl` | Alumno | `alumno-prueba` |
+| `alumno2@prueba.cl` | Alumno | `alumno2-prueba` |
+| `alumno3@prueba.cl` | Alumno | `alumno3-prueba` |
+| `ayudante@prueba.cl` | Ayudante | `ayudante-prueba` |
+| `corrector@prueba.cl` | Corrector | `corrector-prueba` |
+| `admin@ensayo.cl` | Admin de Universidad de la Universidad de Ensayo | `admin-ensayo` |
+| `profesor@ensayo.cl` | Profesor | `profesor-ensayo` |
+| `alumno@ensayo.cl` | Alumno | `alumno-ensayo` |
 
-Incluyen además los períodos 2026-20 y 2027-10. Los cursos, las secciones y el syllabus se crean durante la demo.
+**Universidad de Prueba** (`prueba.cl`, con roles de apoyo): Facultad de Ingeniería, carrera Ingeniería Civil, con `profesor` y `profesor2` en su planta docente. Períodos 2026-10, 2026-20 y 2027-10.
+
+| Sección | Profesor | Alumnos | Apoyo |
+|---|---|---|---|
+| ICC1001 · Programación, 2026-20, sección 1 | `profesor` | `alumno`, `alumno2`, `alumno3` | `ayudante` y `corrector` |
+| ICC2002 · Bases de Datos, 2026-20, sección 1 | `profesor2` | `alumno`, `alumno2` | — |
+| ICC3003 · Ingeniería de Software, 2026-20, sección 1 | `profesor` | `alumno`, `alumno2` | — |
+| ICC3003 · Ingeniería de Software, 2026-20, sección 2 | `profesor2` | `alumno3` | — |
+| ICC1001 · Programación, 2026-10, sección 1 | `profesor` | `alumno` | — |
+
+**Universidad de Ensayo** (`ensayo.cl`, sin roles de apoyo): Facultad de Ciencias, carrera Biología, período 2026-20 y BIO1001 · Biología General, sección 1, con `profesor@ensayo.cl` y `alumno@ensayo.cl`. Sirve para comprobar que una universidad no ve los datos de la otra.
+
+El syllabus se crea durante la demo. El fixture de `accounts` se carga antes que el de `institutions`, así que sus usuarios quedan un momento sin universidad: dos de ellos no pueden repetir la parte del correo antes del arroba. Por eso el admin de Ensayo está en el fixture de `institutions`.
 
 ## Diferencias con la Entrega 3
 

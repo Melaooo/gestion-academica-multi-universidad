@@ -9,7 +9,7 @@ services:
     runtime: docker
     plan: free
     region: virginia
-    branch: feat/deploy
+    branch: main
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     healthCheckPath: /api/health/

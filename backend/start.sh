@@ -1,9 +1,18 @@
 #!/bin/sh
-# Arranque del servicio en Render (CMD de backend/Dockerfile). El plan Free no tiene
+# Arranque del servicio en Render: Start Command del runtime Python nativo
+# (cd backend && sh start.sh) y CMD de backend/Dockerfile. El plan Free no tiene
 # Shell ni pre-deploy command, así que las migraciones se aplican aquí.
 set -e
 
 python manage.py migrate --noinput
+
+# Datos de prueba de la demo (ver preparar_demo): los carga si la base no tiene
+# ninguna universidad, y la vacía y los vuelve a cargar una vez por cada valor nuevo
+# de DJANGO_RESET_DEMO. Siempre desactiva el SuperAdmin de prueba, antes de que Gunicorn
+# acepte solicitudes. Va antes del SuperAdmin, porque vaciar la base lo borra.
+# Si falla, el servicio arranca igual y el motivo queda en los logs.
+python manage.py preparar_demo \
+  || echo "No se pudieron preparar los datos de prueba; revisa el mensaje anterior." >&2
 
 # SuperAdmin inicial, opcional: si DJANGO_SUPERADMIN_EMAIL está definida y la cuenta
 # no existe, la crea con DJANGO_SUPERADMIN_PASSWORD (ver crear_superadmin). No se

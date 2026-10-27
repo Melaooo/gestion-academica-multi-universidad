@@ -16,6 +16,7 @@ Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al
 | [Cursos y secciones](#cursos-y-secciones) | Crear curso y crear sección como pasos separados | El curso se crea con sus primeras secciones, numeradas desde 1 |
 | [Material](#material-del-curso) | Material agrupado por curso, en un almacenamiento de archivos aparte (Entregas 2 y 3) | Material de cada sección, en la base de datos, con una lista de tipos aceptados y un registro de lo que se hace con él |
 | [Despliegue](#despliegue) | Frontend estático aparte y archivos en S3 (Entrega 3) | Un solo servicio en el mismo origen; los archivos en la base de datos |
+| [Datos de prueba](#datos-de-prueba) | Nunca se cargaban en Render, porque sus contraseñas están en el repositorio | Se cargan en Render con `preparar_demo`, y `DJANGO_RESET_DEMO` limpia la base antes de una demo |
 | [Proceso](06-proceso.md#cambios-respecto-al-informe-4) | Reparto por capa (P1 a P8) | Grupos full-stack por épica |
 
 ## Roles
@@ -132,6 +133,14 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 - Un solo servicio en Render sirve la API y el frontend desde el mismo origen, en vez de un frontend estático aparte, porque la sesión y el CSRF no funcionan bien entre subdominios de `onrender.com` ([deploy-render.md](deploy-render.md)).
 - El PDF del syllabus y el material del curso se guardan en PostgreSQL, porque el disco de Render se borra en cada despliegue.
 - Las diferencias con la arquitectura de la Entrega 3 están en [05-arquitectura.md](05-arquitectura.md#diferencias-con-la-entrega-3).
+
+## Datos de prueba
+
+- Antes solo se cargaban en desarrollo, porque sus contraseñas están en el repositorio. Ahora también se cargan en Render, porque el repositorio es privado y los datos son ficticios: así la demo parte con universidades, cuentas de cada rol, cursos y secciones listos.
+- Se descartó vaciar la base en cada arranque, porque el plan Free reinicia el servicio cada vez que despierta y se perdería lo hecho durante la demo. La base se limpia una sola vez por cada valor nuevo de `DJANGO_RESET_DEMO` ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)).
+- Las contraseñas pasan a ser la cuenta y la universidad separadas por un guion, en vez de una sola para todas. Las cuentas están en [05-arquitectura.md](05-arquitectura.md#datos-de-prueba).
+- En Render, el SuperAdmin de prueba queda inactivo y sin contraseña utilizable, porque su contraseña está en el repositorio y el servicio es público. Se entra con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL`. Las demás cuentas de prueba siguen habilitadas para la demo y solo se usan sobre datos descartables.
+- Los datos se preparan al arrancar, desde `start.sh`, que pasa a ser el Start Command del servicio Python nativo (`cd backend && sh start.sh`). No se preparan en `build.sh`, porque un reinicio o el despertar del plan Free no pasan por el build.
 
 ## Pendientes y limitaciones
 

@@ -18,7 +18,15 @@ from organization.models import Faculty, Program
 from syllabus.models import CourseSyllabus
 from user_management.models import UserProfile
 
-from .models import MAX_SECTION_CAPACITY, AcademicPeriod, Course, Enrollment, Section, TeachingStaffMember
+from .models import (
+    MAX_SECTION_CAPACITY,
+    AcademicPeriod,
+    Course,
+    Enrollment,
+    Section,
+    SectionSupportStaffMember,
+    TeachingStaffMember,
+)
 from .serializers import (
     CODE_TAKEN,
     PERIOD_INACTIVE,
@@ -35,8 +43,13 @@ from .views import NOT_AN_INTEGER, SECTION_INACTIVE
 PERIODS_URL = '/api/academics/periods/'
 # Los períodos de prueba son de la universidad de prueba de institutions.
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+# Los cursos y secciones de prueba usan la carrera de organization y los usuarios de
+# accounts y user_management.
 DEMO_FIXTURES = [
     BACKEND_DIR / 'institutions' / 'fixtures' / 'demo.json',
+    BACKEND_DIR / 'organization' / 'fixtures' / 'demo.json',
+    BACKEND_DIR / 'accounts' / 'fixtures' / 'demo.json',
+    BACKEND_DIR / 'user_management' / 'fixtures' / 'demo.json',
     BACKEND_DIR / 'academics' / 'fixtures' / 'demo.json',
 ]
 COURSES_URL = '/api/academics/courses/'
@@ -1379,13 +1392,36 @@ class DemoFixtureTests(TestCase):
         self.load()
 
         codes = [period.code for period in AcademicPeriod.objects.filter(university__domain='prueba.cl')]
-        self.assertEqual(codes, ['2027-10', '2026-20'])
+        self.assertEqual(codes, ['2027-10', '2026-20', '2026-10'])
+
+    def test_carga_un_curso_con_dos_secciones_de_distintos_profesores(self):
+        self.load()
+
+        sections = Section.objects.filter(course__code='ICC3003').order_by('number')
+        self.assertEqual(
+            [(section.number, section.professor.email) for section in sections],
+            [(1, 'profesor@prueba.cl'), (2, 'profesor2@prueba.cl')],
+        )
+
+    def test_carga_el_ayudante_y_el_corrector_en_una_seccion(self):
+        self.load()
+
+        section = Section.objects.get(course__code='ICC1001', academic_period__year=2026, academic_period__term='20')
+        self.assertEqual(
+            set(section.support_staff.values_list('user__email', 'role')),
+            {('ayudante@prueba.cl', 'teaching_assistant'), ('corrector@prueba.cl', 'grader')},
+        )
 
     def test_se_puede_cargar_mas_de_una_vez(self):
         self.load()
         self.load()
 
-        self.assertEqual(AcademicPeriod.objects.count(), 2)
+        self.assertEqual(AcademicPeriod.objects.count(), 4)
+        self.assertEqual(TeachingStaffMember.objects.count(), 3)
+        self.assertEqual(Course.objects.count(), 4)
+        self.assertEqual(Section.objects.count(), 6)
+        self.assertEqual(Enrollment.objects.count(), 10)
+        self.assertEqual(SectionSupportStaffMember.objects.count(), 2)
 
     def test_se_puede_cargar_aunque_un_periodo_este_desactivado(self):
         self.load()
@@ -1393,7 +1429,7 @@ class DemoFixtureTests(TestCase):
 
         self.load()
 
-        self.assertEqual(AcademicPeriod.objects.count(), 2)
+        self.assertEqual(AcademicPeriod.objects.count(), 4)
 
 
 def course_url(course):

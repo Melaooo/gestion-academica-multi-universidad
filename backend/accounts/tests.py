@@ -10,9 +10,9 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import IntegrityError, transaction
+from django.db import DataError, IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
@@ -22,7 +22,8 @@ from institutions.models import University
 from organization.models import Faculty, Program
 
 from .authentication import ActiveUniversitySessionAuthentication
-from .models import Role, RoleAssignment, User
+from .management.commands.preparar_demo import DEMO_SUPERADMIN_EMAIL, Command as PrepararDemo
+from .models import DemoReset, Role, RoleAssignment, User
 from .permissions import HasRole, IsSuperAdmin
 from .scoping import filter_by_university
 from .services import create_account
@@ -425,7 +426,7 @@ class DemoFixtureTests(TestCase):
     def test_carga_un_superadmin_para_desarrollo(self):
         self.load()
 
-        user = authenticate(email='superadmin@example.com', password='superadmin')
+        user = authenticate(email='superadmin@example.com', password='super-admin')
         self.assertIsNotNone(user)
         self.assertTrue(user.has_role(Role.SUPERADMIN))
 
@@ -442,8 +443,203 @@ class DemoFixtureTests(TestCase):
         self.load()
 
         self.assertEqual(User.objects.filter(email__in=['superadmin@example.com', 'admin@prueba.cl']).count(), 2)
-        self.assertEqual(RoleAssignment.objects.count(), 2)
+        self.assertEqual(RoleAssignment.objects.count(), 3)
         self.assertEqual(University.objects.filter(domain='prueba.cl').count(), 1)
+
+    def test_carga_un_admin_de_la_universidad_de_ensayo(self):
+        self.load()
+
+        user = authenticate(email='admin@ensayo.cl', password='admin-ensayo')
+        self.assertIsNotNone(user)
+        self.assertEqual(user.university.domain, 'ensayo.cl')
+        self.assertTrue(user.has_role(Role.UNIVERSITY_ADMIN))
+
+
+
+class PrepararDemoTests(TransactionTestCase):
+    """
+    preparar_demo vacía la base con TRUNCATE, y PostgreSQL no lo permite dentro de la
+    transacción de un TestCase después de insertar filas. Por eso estas pruebas usan
+    TransactionTestCase.
+    """
+
+    def preparar(self, value=None):
+        with mock.patch.dict(os.environ):
+            if value is None:
+                os.environ.pop('DJANGO_RESET_DEMO', None)
+            else:
+                os.environ['DJANGO_RESET_DEMO'] = value
+            output = StringIO()
+            call_command('preparar_demo', stdout=output)
+        return output.getvalue()
+
+    def otra_universidad(self):
+        return University.objects.create(name='Universidad de Otra', domain='otra.cl')
+
+    def crear_superadmin_del_servicio(self):
+        output = StringIO()
+        with mock.patch.dict(os.environ, {'DJANGO_SUPERADMIN_PASSWORD': 'clave-del-panel-123'}):
+            call_command('crear_superadmin', 'panel@example.org', stdout=output)
+        return output.getvalue()
+
+    def assert_superadmin_de_prueba_desactivado(self):
+        user = User.objects.get(email=DEMO_SUPERADMIN_EMAIL)
+        self.assertFalse(user.is_active)
+        self.assertFalse(user.has_usable_password())
+        self.assertIsNone(authenticate(email=DEMO_SUPERADMIN_EMAIL, password='super-admin'))
+
+    def test_carga_los_datos_de_prueba_si_no_hay_universidades(self):
+        self.preparar()
+
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertIsNotNone(authenticate(email='admin@prueba.cl', password='admin-prueba'))
+
+    def test_no_carga_nada_si_ya_hay_una_universidad(self):
+        self.otra_universidad()
+
+        self.preparar()
+
+        self.assertFalse(University.objects.filter(domain='prueba.cl').exists())
+
+    def test_un_valor_vacio_no_limpia_la_base(self):
+        self.otra_universidad()
+
+        self.preparar('  ')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_un_valor_nuevo_vacia_la_base_y_carga_los_datos_de_prueba(self):
+        self.otra_universidad()
+
+        self.preparar('2026-11-16')
+
+        self.assertFalse(University.objects.filter(domain='otra.cl').exists())
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertEqual(DemoReset.objects.get().value, '2026-11-16')
+
+    def test_el_mismo_valor_no_vuelve_a_limpiar(self):
+        self.preparar('2026-11-16')
+        self.otra_universidad()
+
+        self.preparar('2026-11-16')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+
+    def test_otro_valor_vuelve_a_limpiar(self):
+        self.preparar('2026-11-16')
+        self.otra_universidad()
+
+        self.preparar('2026-11-17')
+
+        self.assertFalse(University.objects.filter(domain='otra.cl').exists())
+        self.assertEqual(DemoReset.objects.get().value, '2026-11-17')
+
+    def test_si_la_carga_falla_no_borra_nada(self):
+        self.otra_universidad()
+
+        with mock.patch.object(PrepararDemo, 'load', side_effect=CommandError('fixture inválido')):
+            with self.assertRaises(CommandError):
+                self.preparar('2026-11-16')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_arrancar_varias_veces_sin_la_variable_no_borra_ni_recarga_nada(self):
+        self.preparar()
+        self.otra_universidad()
+        admin = User.objects.get(email='admin@prueba.cl')
+        admin.set_password('clave-cambiada-123')
+        admin.save()
+
+        self.preparar()
+        output = self.preparar()
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertTrue(User.objects.get(email='admin@prueba.cl').check_password('clave-cambiada-123'))
+        self.assertFalse(DemoReset.objects.exists())
+        self.assertNotIn('SuperAdmin de prueba desactivado', output)
+
+    def test_el_superadmin_de_prueba_es_el_del_fixture(self):
+        call_command('loaddata', 'demo', verbosity=0)
+
+        self.assertTrue(User.objects.get(email=DEMO_SUPERADMIN_EMAIL).has_role(Role.SUPERADMIN))
+
+    def test_desactiva_el_superadmin_de_prueba_al_cargar_la_base_vacia(self):
+        self.preparar()
+
+        self.assert_superadmin_de_prueba_desactivado()
+
+    def test_desactiva_el_superadmin_de_prueba_al_limpiar_la_base(self):
+        self.preparar('2026-11-16')
+
+        self.assert_superadmin_de_prueba_desactivado()
+
+    def test_desactiva_el_superadmin_de_prueba_cargado_antes_sin_borrar_nada(self):
+        call_command('loaddata', 'demo', verbosity=0)
+
+        output = self.preparar()
+
+        self.assert_superadmin_de_prueba_desactivado()
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertIn(f'SuperAdmin de prueba desactivado: {DEMO_SUPERADMIN_EMAIL}.', output)
+
+    def test_desactiva_el_superadmin_de_prueba_aunque_la_carga_falle(self):
+        call_command('loaddata', 'demo', verbosity=0)
+
+        with mock.patch.object(PrepararDemo, 'load', side_effect=CommandError('fixture inválido')):
+            with self.assertRaises(CommandError):
+                self.preparar('2026-11-16')
+
+        self.assert_superadmin_de_prueba_desactivado()
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_si_la_limpieza_falla_en_la_base_no_borra_nada_ni_informa_lo_deshecho(self):
+        # Un valor de más de 100 caracteres no cabe en DemoReset: PostgreSQL falla después
+        # de vaciar y cargar, dentro de la misma transacción.
+        self.otra_universidad()
+        output = StringIO()
+
+        with mock.patch.dict(os.environ, {'DJANGO_RESET_DEMO': 'x' * 101}):
+            with self.assertRaises(DataError):
+                call_command('preparar_demo', stdout=output)
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(DemoReset.objects.exists())
+        self.assertNotIn('SuperAdmin de prueba desactivado', output.getvalue())
+
+    def test_si_no_se_puede_desactivar_el_superadmin_de_prueba_no_carga_nada(self):
+        with mock.patch.object(PrepararDemo, 'disable_demo_superadmin', side_effect=RuntimeError('falla')):
+            with self.assertRaises(RuntimeError):
+                self.preparar('2026-11-16')
+
+        self.assertFalse(University.objects.exists())
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_no_desactiva_el_superadmin_del_servicio(self):
+        self.crear_superadmin_del_servicio()
+
+        self.preparar()
+
+        self.assertIsNotNone(authenticate(email='panel@example.org', password='clave-del-panel-123'))
+
+    def test_el_superadmin_del_servicio_se_vuelve_a_crear_despues_de_limpiar(self):
+        # El orden de start.sh: preparar_demo y después crear_superadmin, si la cuenta no existe.
+        self.crear_superadmin_del_servicio()
+
+        output = self.preparar('2026-11-16')
+        self.assertFalse(User.objects.filter(email='panel@example.org').exists())
+        output += self.crear_superadmin_del_servicio()
+
+        user = authenticate(email='panel@example.org', password='clave-del-panel-123')
+        self.assertIsNotNone(user)
+        self.assertTrue(user.has_role(Role.SUPERADMIN))
+        self.assert_superadmin_de_prueba_desactivado()
+        self.assertNotIn('clave-del-panel-123', output)
+        self.assertNotIn('super-admin', output)
 
 
 class UserAdminTests(TestCase):

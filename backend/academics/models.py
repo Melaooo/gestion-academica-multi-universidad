@@ -85,6 +85,16 @@ class AcademicPeriod(models.Model):
     natural_key.dependencies = ['institutions.university']
 
 
+class CourseManager(models.Manager):
+    def get_by_natural_key(self, code, program_name, faculty_name, university_domain):
+        return self.get(
+            code=code,
+            program__name=program_name,
+            program__faculty__name=faculty_name,
+            program__faculty__university__domain=university_domain,
+        )
+
+
 class Course(models.Model):
     """
     Curso de una carrera (E2-05).
@@ -104,6 +114,8 @@ class Course(models.Model):
     code = models.CharField('sigla', max_length=20)
     name = models.CharField('nombre', max_length=200)
     is_active = models.BooleanField('activo', default=True)
+
+    objects = CourseManager()
 
     # Camino hasta la universidad, para el filtro común de accounts.scoping.
     university_field = 'program__faculty__university'
@@ -133,6 +145,34 @@ class Course(models.Model):
 
     def _normalize_code(self):
         return self.code.strip().upper()
+
+    # Permite que los fixtures, como demo.json, se carguen más de una vez.
+    def natural_key(self):
+        return (self.code, *self.program.natural_key())
+
+    natural_key.dependencies = ['organization.program']
+
+
+def section_lookups(prefix, code, program_name, faculty_name, university_domain, year, term, number):
+    """
+    Filtros para encontrar una sección por su clave natural. `prefix` es el camino hasta la
+    sección desde el modelo que se busca, por ejemplo 'section__' para una inscripción.
+    """
+    return {
+        f'{prefix}course__code': code,
+        f'{prefix}course__program__name': program_name,
+        f'{prefix}course__program__faculty__name': faculty_name,
+        f'{prefix}course__program__faculty__university__domain': university_domain,
+        f'{prefix}academic_period__university__domain': university_domain,
+        f'{prefix}academic_period__year': year,
+        f'{prefix}academic_period__term': term,
+        f'{prefix}number': number,
+    }
+
+
+class SectionManager(models.Manager):
+    def get_by_natural_key(self, *key):
+        return self.get(**section_lookups('', *key))
 
 
 class Section(models.Model):
@@ -180,6 +220,8 @@ class Section(models.Model):
     )
     is_active = models.BooleanField('activo', default=True)
 
+    objects = SectionManager()
+
     # Camino hasta la universidad, para el filtro común de accounts.scoping.
     university_field = 'academic_period__university'
 
@@ -225,6 +267,23 @@ class Section(models.Model):
         if errors:
             raise ValidationError(errors)
 
+    # Permite que los fixtures, como demo.json, se carguen más de una vez.
+    # El período es de la misma universidad que el curso, así que basta su año y semestre.
+    def natural_key(self):
+        return (*self.course.natural_key(), self.academic_period.year, self.academic_period.term, self.number)
+
+    natural_key.dependencies = ['academics.course', 'academics.academicperiod']
+
+
+class TeachingStaffMemberManager(models.Manager):
+    def get_by_natural_key(self, program_name, faculty_name, university_domain, professor_email):
+        return self.get(
+            program__name=program_name,
+            program__faculty__name=faculty_name,
+            program__faculty__university__domain=university_domain,
+            professor__email=professor_email,
+        )
+
 
 class TeachingStaffMember(models.Model):
     """
@@ -247,6 +306,8 @@ class TeachingStaffMember(models.Model):
         verbose_name='profesor',
     )
 
+    objects = TeachingStaffMemberManager()
+
     # Camino hasta la universidad, para el filtro común de accounts.scoping.
     university_field = 'program__faculty__university'
 
@@ -264,6 +325,18 @@ class TeachingStaffMember(models.Model):
 
     def __str__(self):
         return f'{self.professor} · {self.program}'
+
+    # Permite que los fixtures, como demo.json, se carguen más de una vez.
+    def natural_key(self):
+        return (*self.program.natural_key(), self.professor.email)
+
+    natural_key.dependencies = ['organization.program', 'accounts.user']
+
+
+class EnrollmentManager(models.Manager):
+    def get_by_natural_key(self, *key):
+        *section_key, student_email = key
+        return self.get(**section_lookups('section__', *section_key), student__email=student_email)
 
 
 class Enrollment(models.Model):
@@ -290,6 +363,8 @@ class Enrollment(models.Model):
     )
     is_active = models.BooleanField('activo', default=True)
 
+    objects = EnrollmentManager()
+
     # Camino hasta la universidad, para el filtro común de accounts.scoping.
     university_field = 'section__academic_period__university'
 
@@ -315,6 +390,18 @@ class Enrollment(models.Model):
         # La universidad de la sección es la de su período académico.
         if self.student.university_id != self.section.academic_period.university_id:
             raise ValidationError({'student': ['El alumno debe ser de la misma universidad que la sección.']})
+
+    # Permite que los fixtures, como demo.json, se carguen más de una vez.
+    def natural_key(self):
+        return (*self.section.natural_key(), self.student.email)
+
+    natural_key.dependencies = ['academics.section', 'accounts.user']
+
+
+class SectionSupportStaffMemberManager(models.Manager):
+    def get_by_natural_key(self, *key):
+        *section_key, user_email, role = key
+        return self.get(**section_lookups('section__', *section_key), user__email=user_email, role=role)
 
 
 class SectionSupportStaffMember(models.Model):
@@ -344,6 +431,8 @@ class SectionSupportStaffMember(models.Model):
     )
     role = models.CharField('rol', max_length=20, choices=SupportRole.choices)
 
+    objects = SectionSupportStaffMemberManager()
+
     # Camino hasta la universidad, para el filtro común de accounts.scoping.
     university_field = 'section__academic_period__university'
 
@@ -369,3 +458,9 @@ class SectionSupportStaffMember(models.Model):
         # La universidad de la sección es la de su período académico.
         if self.user.university_id != self.section.academic_period.university_id:
             raise ValidationError({'user': ['El usuario debe ser de la misma universidad que la sección.']})
+
+    # Permite que los fixtures, como demo.json, se carguen más de una vez.
+    def natural_key(self):
+        return (*self.section.natural_key(), self.user.email, self.role)
+
+    natural_key.dependencies = ['academics.section', 'accounts.user']

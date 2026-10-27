@@ -4,7 +4,7 @@
     "fields": {
       "email": "superadmin@example.com",
       "username": "superadmin",
-      "password": "pbkdf2_sha256$1500000$APLd3ALUpfu6gF94ls17AY$pnmssmgsYY8y4YTAVyLl9itAgghf9pkn234wdPKCiqI=",
+      "password": "pbkdf2_sha256$1500000$Qz7PwWBl65ruwv4jgvByRM$kqPKCr/qgjfU1CvDgJ9mBpL5AM/mVwJyTSXkQLpoKXg=",
       "is_active": true
     }
   },
