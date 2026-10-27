@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E3 y E6
+# Casos de uso: historias de usuario de E1 a E3, E4-01, E4-02 y E6
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -23,6 +23,7 @@ Salvo los inicios de sesión, todas las pantallas van dentro de un marco común:
 - [Épica 1: Acceso y plataforma multi-universidad](#épica-1-acceso-y-plataforma-multi-universidad)
 - [Épica 2: Creación y mantenimiento de cursos](#épica-2-creación-y-mantenimiento-de-cursos)
 - [Épica 3: Syllabus y planificación del curso](#épica-3-syllabus-y-planificación-del-curso)
+- [Épica 4: Material del curso](#épica-4-material-del-curso)
 - [Épica 6: Registro de notas](#épica-6-registro-de-notas)
 - [Historias pendientes](#historias-pendientes)
 
@@ -1238,6 +1239,66 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 
 ---
 
+## Épica 4: Material del curso
+
+El profesor publica material en su sección y el alumno lo consulta y lo descarga, en lugar de recibirlo por correo. Por ahora están E4-01 y E4-02; reemplazar, eliminar y lo que ve el alumno (E4-03 a E4-06) están en [Historias pendientes](#historias-pendientes).
+
+- El material es de la sección, no de quien lo sube: si la sección cambia de profesor (E2-22), el nuevo sigue con él.
+- Se guarda en la base de datos, igual que el PDF del syllabus. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso).
+- Además del profesor, lo sube y lo consulta el ayudante de la sección. El corrector no.
+
+### E4-01 · Subir material
+
+Como Profesor, quiero subir material a mi curso, para ponerlo a disposición de mis alumnos.
+
+**Criterios de aceptación**
+
+1. El profesor puede subir uno o más archivos de material a una sección que tiene asignada.
+2. Cada archivo queda asociado a la sección y muestra su nombre y fecha de publicación.
+3. El material publicado queda disponible para los alumnos inscritos en la sección.
+4. Un profesor no puede publicar material en una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/material`, desde "Material" en el panel del curso. API: `POST /api/materials/sections/<id>/`, en formato multipart, con un archivo por solicitud.
+- La pantalla deja elegir varios archivos y los sube de a uno, en orden. Cada uno muestra si se subió o por qué no, y al terminar la lista se vuelve a pedir a la API. Lo que no se subió se vuelve a elegir.
+- Se aceptan PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV, PNG, JPG, WEBP y ZIP, de hasta 10 MB. El backend revisa la extensión y los primeros bytes del archivo, y que el CSV esté en UTF-8 (400). El tipo lo fija el backend, no el navegador.
+- Si el nombre ya está en la sección, sin distinguir mayúsculas, el archivo queda con el primer número libre: `guia-1.pdf`, `guia-2.pdf`. Una copia descargada y vuelta a subir sigue esa numeración, y un número que ya venía en el nombre se respeta (`clase-3-1.pdf`). La pantalla avisa con qué nombre quedó.
+- Solo se publica en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos (409). En las demás, la pantalla no ofrece subir.
+- Otra sección, o una de otra universidad, responde 404.
+- Criterio 3: el material queda en la sección, y los alumnos inscritos lo verán y descargarán con E4-05 y E4-06.
+
+**Agregado en la implementación**
+
+- El ayudante de la sección también publica, desde `/secciones-de-apoyo/<sectionId>/material`.
+- Cada subida queda en un registro con el archivo, quién y cuándo, sin copiar su contenido. No tiene pantalla.
+
+### E4-02 · Consultar material publicado
+
+Como Profesor, quiero consultar el material publicado en mi curso, para revisar qué recursos están disponibles.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar el material actualmente publicado en su sección.
+2. La consulta muestra los archivos asociados a la sección con su información de publicación.
+3. No se muestra material de secciones fuera del alcance del profesor.
+4. Los archivos eliminados dejan de aparecer como material vigente.
+
+**En la aplicación**
+
+- En `/mis-cursos/<sectionId>/material`. API: `GET /api/materials/sections/<id>/`, con la sección, si recibe material nuevo y su material, del más nuevo al más antiguo: nombre, tipo, tamaño, quién lo subió y fecha y hora de publicación.
+- El profesor ve el material de todas sus secciones, también las de períodos anteriores, donde ya no puede subir.
+- Al traspasar la sección (E2-22), el profesor nuevo ve su material y el anterior deja de verlo.
+- Otra sección, o una de otra universidad, responde 404.
+- Criterio 4: se comprueba cuando exista eliminar material (E4-04).
+
+**Agregado en la implementación**
+
+- Abrir o descargar cada archivo: `GET /api/materials/<id>/file/`. PDF e imágenes se abren en otra pestaña y el resto se descarga. Es el mismo endpoint que usará el alumno en E4-06.
+- El ayudante de la sección también consulta, desde `/secciones-de-apoyo/<sectionId>/material`.
+
+---
+
 ## Épica 6: Registro de notas
 
 Una nota pertenece a un alumno inscrito y a una evaluación de la sección, y tiene un estado: **Pendiente** de validación, **Oficial** o **Rechazada**. La del profesor es oficial desde que la ingresa; la de un ayudante o corrector queda pendiente hasta que el profesor la aprueba o la rechaza. Solo las oficiales las ve el alumno y entran al promedio. Las decisiones de esta épica están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas).
@@ -1454,11 +1515,11 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ### Épicas 4, 5 y 7 a 10
 
-Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
+Salvo E4-01 y E4-02, todavía no tienen código aprobado. E4-03 a E4-06 están en **Por hacer**. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
-| **E4 · Material del curso** (6) | E4-01 Subir material · E4-02 Consultar material publicado · E4-03 Reemplazar material · E4-04 Eliminar material · E4-05 Ver material del curso · E4-06 Descargar material |
+| **E4 · Material del curso** (4 pendientes) | E4-03 Reemplazar material · E4-04 Eliminar material · E4-05 Ver material del curso · E4-06 Descargar material |
 | **E5 · Asistencia** (6) | E5-01 Registrar asistencia · E5-02 Consultar asistencia por clase · E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |

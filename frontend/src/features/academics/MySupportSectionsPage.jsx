@@ -78,6 +78,16 @@ export default function MySupportSectionsPage() {
                 >
                   Notas
                 </Button>
+                {/* El material de la sección es del ayudante (E4-01 y E4-02), no del corrector. */}
+                {section.roles.includes("teaching_assistant") && (
+                  <Button
+                    variant="ghost"
+                    to={`/secciones-de-apoyo/${section.id}/material`}
+                    aria-label={`Material de ${section.course.code} · sección ${section.number}`}
+                  >
+                    Material
+                  </Button>
+                )}
               </div>
             </Card>
           ))}

@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E3 y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E3, E4-01, E4-02 y E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -14,7 +14,8 @@ Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al
 | [Syllabus](#syllabus-y-estructura) | Documento estandarizado, sin formato definido | Un PDF por curso, con versiones aprobadas y reemplazadas |
 | [Períodos](#períodos-académicos) | Período con nombre (criterio de E2-01) | Período identificado por año y semestre, por ejemplo `2026-20` |
 | [Cursos y secciones](#cursos-y-secciones) | Crear curso y crear sección como pasos separados | El curso se crea con sus primeras secciones, numeradas desde 1 |
-| [Despliegue](#despliegue) | Frontend estático aparte y archivos en S3 (Entrega 3) | Un solo servicio en el mismo origen; el PDF en la base de datos |
+| [Material](#material-del-curso) | Material agrupado por curso, en un almacenamiento de archivos aparte (Entregas 2 y 3) | Material de cada sección, en la base de datos, con una lista de tipos aceptados y un registro de lo que se hace con él |
+| [Despliegue](#despliegue) | Frontend estático aparte y archivos en S3 (Entrega 3) | Un solo servicio en el mismo origen; los archivos en la base de datos |
 | [Proceso](06-proceso.md#cambios-respecto-al-informe-4) | Reparto por capa (P1 a P8) | Grupos full-stack por épica |
 
 ## Roles
@@ -27,7 +28,7 @@ La Entrega 3 decía que el ayudante no ingresa notas. El Informe 4 lo cambió: a
 
 El Informe 4 (tabla 4.3) limitaba al SuperAdmin a administrar las universidades y a sus administradores, y la idea inicial del equipo era separarlo de los datos académicos por privacidad. Se cambió para que alguien tenga acceso total: el SuperAdmin ve y hace todo en todas las universidades. El filtro común por universidad le devuelve todo, y `HasRole` siempre lo deja pasar. Está registrado en la tarjeta E1-03.
 
-No hace lo que depende de tener una carrera, una sección o una inscripción propias, como "Mi carrera", la planta docente, las inscripciones o las pantallas del Profesor y del Alumno ([02-roles-y-permisos.md](02-roles-y-permisos.md#permisos-implementados-e1-a-e3)).
+No hace lo que depende de tener una carrera, una sección o una inscripción propias, como "Mi carrera", la planta docente, las inscripciones o las pantallas del Profesor y del Alumno ([02-roles-y-permisos.md](02-roles-y-permisos.md#permisos-implementados)).
 
 ## Eliminar o desactivar
 
@@ -92,6 +93,20 @@ El reparto de la Entrega 5 dejaba pendientes los estados de las propuestas y có
 - **Syllabus en PDF:** el syllabus es el PDF estandarizado del curso. La aplicación no revisa su contenido; lo revisa el Admin de Carrera.
 - **Quién edita el syllabus:** solo quien dicta el curso ahora, con una sección activa en un período activo. Lo consultan todos los profesores con una sección del curso.
 
+## Material del curso
+
+Decisiones de E4-01 y E4-02, que también fijan cómo funcionarán reemplazar y eliminar (E4-03 y E4-04):
+
+- **Por sección:** el material es de la sección, como dicen las tarjetas, y no del curso ni de quien lo sube. Al traspasar la sección (E2-22), sigue con ella.
+- **En la base de datos:** igual que el PDF del syllabus, porque el disco de Render se borra en cada despliegue. Cada archivo pesa a lo más 10 MB, porque la base Free tiene 1 GB para todo.
+- **Tipos aceptados:** PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV en UTF-8, PNG, JPG, WEBP y ZIP. El backend revisa la extensión y los primeros bytes del archivo, y fija el tipo; el que informa el navegador no cuenta. PDF e imágenes se abren en otra pestaña y el resto se descarga, para que un archivo subido no pueda ejecutar código en la página.
+- **Quién:** el profesor de la sección y su ayudante suben y consultan. El corrector y el Admin de Carrera no tienen acceso, y el SuperAdmin no tiene secciones propias, como en el syllabus.
+- **Lo desactivado:** solo se publica en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos. El material de las secciones pasadas queda como estaba y se sigue consultando, también para el historial (E9-04 y E9-05).
+- **Nombres repetidos:** se permiten y se numeran, sin distinguir mayúsculas: `guia.pdf`, `guia-1.pdf`, `guia-2.pdf`. Cada material guarda de qué nombre salió su número, así que una copia descargada y vuelta a subir sigue la numeración (`guia-2.pdf`), y un número que ya venía en el nombre se respeta (`clase-3-1.pdf`).
+- **Varios archivos a la vez:** la pantalla los sube de a uno, en orden, y muestra cuáles quedaron y por qué no los demás; la API recibe uno por solicitud. No hay botón para reintentar: lo que no se subió se vuelve a elegir.
+- **Registro:** cada subida queda en `MaterialEvent`, con el archivo, quién y cuándo, sin copiar el contenido. Ahí quedarán también los reemplazos y las eliminaciones. No tiene pantalla. Una sección o una cuenta con registro no se pueden borrar, solo desactivar.
+- **Reemplazar y eliminar (E4-03 y E4-04):** reemplazar sobrescribe el archivo y eliminar borra la fila, para no ocupar espacio con copias que nadie ve. Lo que pasó queda en el registro.
+
 ## Evaluaciones y notas
 
 La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula el promedio. Se definió:
@@ -113,7 +128,7 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 ## Despliegue
 
 - Un solo servicio en Render sirve la API y el frontend desde el mismo origen, en vez de un frontend estático aparte, porque la sesión y el CSRF no funcionan bien entre subdominios de `onrender.com` ([deploy-render.md](deploy-render.md)).
-- El PDF del syllabus se guarda en PostgreSQL, porque el disco de Render se borra en cada despliegue.
+- El PDF del syllabus y el material del curso se guardan en PostgreSQL, porque el disco de Render se borra en cada despliegue.
 - Las diferencias con la arquitectura de la Entrega 3 están en [05-arquitectura.md](05-arquitectura.md#diferencias-con-la-entrega-3).
 
 ## Pendientes y limitaciones
@@ -129,5 +144,6 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 | Rol Directorio | Se agrega con la Épica 10 |
 | Bitácora de auditoría | Épica 7 |
 | Copias de seguridad de la base | El plan Free de Render no las tiene |
+| Espacio para el material | La base Free de Render tiene 1 GB para todo; con archivos de hasta 10 MB, caben unos 100 grandes |
 | Límite de intentos de inicio de sesión | El contador es de cada proceso de Gunicorn ([05-arquitectura.md](05-arquitectura.md#limitaciones-conocidas)) |
 | Preguntas abiertas al cliente | Ver [01-problema-y-alcance.md](01-problema-y-alcance.md#preguntas-abiertas) |

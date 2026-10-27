@@ -54,6 +54,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación y el promedio | E6-01 a E6-12 |
+| `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01, E4-02 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -67,6 +68,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/academics` | Períodos, cursos, secciones, planta docente, inscripciones, mis secciones y apoyo |
 | `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
+| `features/materials` | Material de una sección, para el profesor y el ayudante |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 
 ## Modelo de datos
@@ -100,6 +102,11 @@ erDiagram
     SectionStructure ||--o{ StructureUnit : "unidades"
     SectionStructure ||--o{ ScheduleEntry : "cronograma"
     StructureUnit |o--o{ ScheduleEntry : "unidad"
+    Section ||--o{ Material : "material"
+    User ||--o{ Material : "subido por"
+    Section ||--o{ MaterialEvent : "registro del material"
+    Material |o--o{ MaterialEvent : "acciones"
+    User ||--o{ MaterialEvent : "quién"
 
     University {
         string name
@@ -181,9 +188,26 @@ erDiagram
         date date
         string activity
     }
+    Material {
+        string name
+        string base_name
+        string content_type
+        int size
+        bytes content
+        datetime created_at
+    }
+    MaterialEvent {
+        string action
+        string name
+        string content_type
+        int size
+        datetime created_at
+    }
 ```
 
 `CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
+
+`Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
 
 Reglas que garantiza la base de datos, además de las validaciones de la API:
 
@@ -194,6 +218,7 @@ Reglas que garantiza la base de datos, además de las validaciones de la API:
 - Un profesor no se repite en la planta docente de una carrera, un alumno no se repite en una sección y un usuario no repite el mismo rol de apoyo en una sección.
 - Una evaluación no repite su nombre dentro de la sección, sin distinguir mayúsculas. Un alumno tiene una sola nota por evaluación, y toda nota está entre 1,0 y 7,0.
 - Un curso o una sección tiene a lo más una propuesta abierta y una versión vigente, y una propuesta rechazada siempre tiene motivo.
+- El nombre de un material no se repite en su sección, sin distinguir mayúsculas.
 - Las relaciones usan `PROTECT`: no se borra nada que tenga datos asociados. Por eso eliminar solo funciona con lo que no tiene nada asociado, y lo demás se desactiva ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#eliminar-o-desactivar)).
 
 ## API
@@ -224,7 +249,8 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 | Validación de los datos recibidos | Implementada con serializers de DRF, validaciones de los modelos y restricciones de la base |
 | Protección frente a inyección SQL | Todo el acceso a datos pasa por el ORM de Django, con consultas parametrizadas |
 | Protección CSRF | Implementada, también en el inicio de sesión |
-| Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo |
+| Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo, y lo que se hace con el material queda en `MaterialEvent` |
+| Archivos subidos por los usuarios | Implementado: solo se aceptan los tipos de una lista, revisando la extensión y los primeros bytes, de hasta 10 MB. El tipo lo fija el backend, la respuesta lleva `X-Content-Type-Options: nosniff` y solo PDF e imágenes se abren en el navegador; ningún tipo aceptado ejecuta código (no hay HTML ni SVG) |
 | Acceso directo a la base restringido | Implementado: la base solo acepta conexiones del servicio, por la red privada de Render |
 | Copias de seguridad | **Pendiente:** el plan Free de Render no tiene backups |
 | Secretos fuera del repositorio | Implementado: variables de entorno; `.env` está en `.gitignore`, y Render genera `DJANGO_SECRET_KEY` |
@@ -265,7 +291,7 @@ Incluyen además los períodos 2026-20 y 2027-10. Los cursos, las secciones y el
 | Entrega 3 | Implementación | Detalle |
 |---|---|---|
 | Frontend como servicio estático aparte del backend (tabla 4.1) | Un solo servicio sirve la API y el frontend en el mismo origen | Con la API en otro dominio, la cookie de sesión y el token CSRF no funcionan bien entre subdominios de `onrender.com` (ver [deploy-render.md](deploy-render.md)). |
-| Archivos en un almacenamiento aparte, Cloud Storage o S3 (tabla 6.1) | El PDF del syllabus se guarda en PostgreSQL, hasta 10 MB | El disco de Render se borra en cada despliegue, así que un archivo guardado en el servidor se perdería. |
+| Archivos en un almacenamiento aparte, Cloud Storage o S3 (tabla 6.1) | El PDF del syllabus y el material del curso se guardan en PostgreSQL, hasta 10 MB por archivo | El disco de Render se borra en cada despliegue, así que un archivo guardado en el servidor se perdería. |
 | El servicio de correo institucional como sistema externo que valida el dominio (figura 1) | El dominio se valida comparando el correo con el dominio registrado de la universidad | No hay integración con un servicio de correo. |
 | Componente de Auditoría (figura 3) | Pendiente para la Épica 7 | Ninguna historia de E1 a E3 registra un historial de cambios. |
 | Roles del Superusuario, Director, Coordinador y Administrativo de Facultad (tabla 4.2) | Roles del Informe 4 | Ver [02-roles-y-permisos.md](02-roles-y-permisos.md#equivalencia-con-los-roles-de-las-entregas-2-y-3). |
@@ -275,4 +301,5 @@ Incluyen además los períodos 2026-20 y 2027-10. Los cursos, las secciones y el
 - **Límite de intentos por proceso:** el contador usa la caché local de Django, que es de cada proceso de Gunicorn. Con los 2 workers configurados en Render, el límite efectivo puede llegar al doble.
 - **Base de datos de Render Free:** expira 30 días después de crearse y no tiene backups. Pasar a un plan pago tiene costo y requiere la aprobación del equipo.
 - **Servicio Free:** se duerme tras 15 minutos sin tráfico y tarda cerca de un minuto en despertar.
+- **Espacio para archivos:** el syllabus y el material se guardan en la base Free, que tiene 1 GB para todo. Con archivos de hasta 10 MB caben unos 100 grandes.
 - **Sin expiración por inactividad:** ver la tabla de [seguridad](#seguridad).

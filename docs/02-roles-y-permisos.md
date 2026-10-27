@@ -10,8 +10,8 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Admin de Universidad | Configura su universidad: datos, roles de apoyo, facultades, usuarios y períodos académicos. | Su universidad | E1, E2, E10 |
 | Admin de Facultad | Administra las carreras de su facultad y a sus Admins de Carrera. Más adelante audita y cierra actas. | Su facultad | E1, E7, E10 |
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
-| Profesor | Gestiona sus secciones: syllabus, estructura, ayudantes y correctores, evaluaciones y notas. Más adelante, material, asistencia y anuncios. | Las secciones donde es responsable | E2 a E8 |
-| Ayudante y Corrector | Apoyan la sección. Ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08). | Las secciones donde fueron asignados | E2, E6 |
+| Profesor | Gestiona sus secciones: syllabus, estructura, material, ayudantes y correctores, evaluaciones y notas. Más adelante, asistencia y anuncios. | Las secciones donde es responsable | E2 a E8 |
+| Ayudante y Corrector | Apoyan la sección. El ayudante sube y consulta el material (E4-01 y E4-02). Ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08). | Las secciones donde fueron asignados | E2, E4, E6 |
 | Alumno | Consulta la planificación y sus notas de las secciones donde está inscrito. Más adelante, material, anuncios, asistencia e historial. | Las secciones donde está inscrito | E3 a E6, E8, E9 |
 | Directorio | Consulta el resumen consolidado y los indicadores de sus universidades. Se agrega con la Épica 10. | Sus universidades | E10 |
 
@@ -27,7 +27,9 @@ Los ocho primeros están implementados en `accounts.models.Role`. Directorio tod
 - Las cuentas se crean con una contraseña inicial que escribe quien las registra y que debe pasar los validadores de Django (E1-07, E1-20, E1-21 y E1-25). Cada usuario, salvo el SuperAdmin, la cambia en `/mi-cuenta/contrasena` (E1-29); la del SuperAdmin se cambia con `crear_superadmin`.
 - Desactivar una cuenta le quita el acceso en la siguiente solicitud, aunque tenga la sesión abierta, y conserva todo lo que tiene asociado. Desactivar una universidad hace lo mismo con todas sus cuentas.
 
-## Permisos implementados (E1 a E3 y E6)
+## Permisos implementados
+
+Cubren E1 a E3, E4-01, E4-02 y E6.
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -54,6 +56,7 @@ Los ocho primeros están implementados en `accounts.models.Role`. Directorio tod
 | Consultar propuestas, aprobar y rechazar (E3-07 a E3-09) | Solo por la API | — | — | Sí | — | — | — |
 | Consultar el estado de mis propuestas (E3-10) | — | — | — | — | Sí | — | — |
 | Consultar el syllabus y el cronograma vigentes (E3-02, E3-13) | — | — | — | — | Sí | Sí | — |
+| Subir, consultar y abrir el material de la sección (E4-01, E4-02) | — | — | — | — | Sí | — | Solo el Ayudante |
 | Evaluaciones y ponderaciones: crear, consultar, editar y eliminar (E6-01 a E6-05) | — | — | — | — | Sí, de sus secciones | — | — |
 | Ingresar notas oficiales (E6-06) | — | — | — | — | Sí, de sus secciones | — | — |
 | Ingresar notas pendientes de validación (E6-08) | — | — | — | — | — | — | Sí, de sus secciones y si la universidad usa roles de apoyo |
@@ -61,7 +64,7 @@ Los ocho primeros están implementados en `accounts.models.Role`. Directorio tod
 | Consultar el libro de notas (E6-07) | — | — | — | — | Sí, de sus secciones | — | — |
 | Consultar mis notas oficiales y mi promedio (E6-12) | — | — | — | — | — | Sí, las propias | — |
 
-Lo que el SuperAdmin no hace es lo que depende de tener una carrera, una sección o una inscripción propias: "Mi carrera", la planta docente, la asignación de profesores, las inscripciones y las pantallas del Profesor y del Alumno.
+Lo que el SuperAdmin no hace es lo que depende de tener una carrera, una sección o una inscripción propias: "Mi carrera", la planta docente, la asignación de profesores, las inscripciones, el material de una sección y las pantallas del Profesor y del Alumno.
 
 ## Cómo se aplican
 

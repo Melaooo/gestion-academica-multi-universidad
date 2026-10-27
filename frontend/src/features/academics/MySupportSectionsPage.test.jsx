@@ -71,6 +71,16 @@ describe("MySupportSectionsPage (E2-18)", () => {
     expect(within(card).getByText("Ayudante")).toBeTruthy();
   });
 
+  it("entra al material de las secciones donde es ayudante, no donde es solo corrector", async () => {
+    apiFetch.mockResolvedValueOnce([section(), section({ id: 6, number: 3, roles: ["grader"] })]);
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Material de ICC4204 · sección 2" });
+    expect(link.getAttribute("href")).toBe("/secciones-de-apoyo/5/material");
+    expect(screen.queryByRole("link", { name: "Material de ICC4204 · sección 3" })).toBeNull();
+  });
+
   it("avisa cuando todavía no lo asignan a ninguna sección", async () => {
     apiFetch.mockResolvedValueOnce([]);
 

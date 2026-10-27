@@ -1,0 +1,297 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import AppShell from "../../components/AppShell";
+import * as api from "./api";
+import { TYPE_NOT_ALLOWED } from "./files";
+import MaterialPage from "./MaterialPage";
+
+vi.mock("./api", () => ({
+  getSectionMaterials: vi.fn(),
+  uploadMaterial: vi.fn(),
+  materialFileUrl: (material) => `http://api${material.url}`,
+}));
+
+const SECTION = {
+  id: 7,
+  number: 2,
+  course: { id: 2, code: "ICC4204", name: "Introducción a la Ingeniería de Software" },
+  period: { id: 3, code: "2026-20" },
+};
+
+const PROFESSOR = { id: 9, email: "profesor@prueba.cl", full_name: "Ana Rojas" };
+
+function material(fields) {
+  return {
+    id: 1,
+    name: "guia.pdf",
+    content_type: "application/pdf",
+    size: 178 * 1024,
+    uploaded_by: PROFESSOR,
+    created_at: "2026-10-26T15:02:11.123456-03:00",
+    url: "/api/materials/1/file/",
+    ...fields,
+  };
+}
+
+function state(fields) {
+  return { section: SECTION, can_upload: true, materials: [], ...fields };
+}
+
+function apiError(status, data) {
+  return Object.assign(new Error(String(status)), { status, data });
+}
+
+function upload(name, size = 1000) {
+  const file = new File(["contenido"], name);
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+}
+
+// Una promesa que se resuelve desde la prueba, para ver la cola mientras un archivo se sube.
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+// La pantalla con el contexto que le da App (la sesión). Con `shell` va dentro del marco real,
+// para probar el breadcrumb.
+function renderPage({ from, shell = false } = {}) {
+  const path = from === "support" ? "/secciones-de-apoyo/7/material" : "/mis-cursos/7/material";
+  const session = { authenticated: true, user: { email: "profesor@prueba.cl", roles: ["professor"] } };
+  const outlet = <Outlet context={{ session }} />;
+  const router = createMemoryRouter(
+    [
+      {
+        element: shell ? <AppShell session={session}>{outlet}</AppShell> : outlet,
+        children: [
+          { path: "/mis-cursos/:sectionId/material", element: <MaterialPage /> },
+          { path: "/secciones-de-apoyo/:sectionId/material", element: <MaterialPage from="support" /> },
+        ],
+      },
+    ],
+    { initialEntries: [path] },
+  );
+  return render(<RouterProvider router={router} />);
+}
+
+function pick(...files) {
+  fireEvent.change(screen.getByLabelText("Subir archivos de material"), { target: { files } });
+}
+
+function queueItem(name) {
+  const list = screen.getByRole("list", { name: "Archivos elegidos" });
+  return within(list).getByText(name).closest("li");
+}
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+describe("MaterialPage: consultar el material publicado (E4-02)", () => {
+  it("muestra los datos de la sección y su material con la información de publicación", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material()] }));
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "guia.pdf (abre en otra pestaña)" });
+    expect(api.getSectionMaterials).toHaveBeenCalledWith("7");
+    expect(link.getAttribute("href")).toBe("http://api/api/materials/1/file/");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(screen.getByLabelText("Sigla").value).toBe("ICC4204");
+    expect(screen.getByLabelText("Curso").value).toBe("Introducción a la Ingeniería de Software");
+    expect(screen.getByLabelText("Período").value).toBe("2026-20");
+    expect(screen.getByLabelText("Sección").value).toBe("2");
+    const row = link.closest("tr");
+    expect(within(row).getByText("PDF")).toBeTruthy();
+    expect(within(row).getByText("178 KB")).toBeTruthy();
+    expect(within(row).getByText("Ana Rojas")).toBeTruthy();
+    expect(within(row).getByText("26-10-2026, 15:02")).toBeTruthy();
+    expect(screen.getByText("1 archivo")).toBeTruthy();
+  });
+
+  it("descarga sin abrir otra pestaña lo que no es PDF ni imagen", async () => {
+    api.getSectionMaterials.mockResolvedValue(
+      state({
+        materials: [
+          material({ id: 2, name: "clase.pptx", content_type: "application/vnd.openxmlformats-officedocument.presentationml.presentation", url: "/api/materials/2/file/" }),
+        ],
+      }),
+    );
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "clase.pptx (descarga el archivo)" });
+    expect(link.getAttribute("target")).toBeNull();
+    expect(within(link.closest("tr")).getByText("PowerPoint")).toBeTruthy();
+  });
+
+  it("avisa cuando la sección no tiene material", async () => {
+    api.getSectionMaterials.mockResolvedValue(state());
+
+    renderPage();
+
+    expect(await screen.findByText("Todavía no hay material publicado en esta sección.")).toBeTruthy();
+    expect(screen.getByText("0 archivos")).toBeTruthy();
+  });
+
+  it("en una sección que ya no recibe material solo deja consultar", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ can_upload: false, materials: [material()] }));
+
+    renderPage();
+
+    expect(await screen.findByText(/Esta sección ya no recibe material nuevo/)).toBeTruthy();
+    expect(screen.queryByLabelText("Subir archivos de material")).toBeNull();
+    expect(screen.getByRole("link", { name: /guia\.pdf/ })).toBeTruthy();
+  });
+
+  it("dice que la sección no existe si la API responde 404", async () => {
+    api.getSectionMaterials.mockRejectedValue(apiError(404, { detail: "La sección no existe." }));
+
+    renderPage();
+
+    expect(await screen.findByText("La sección no existe.")).toBeTruthy();
+  });
+
+  it("muestra el error y reintenta", async () => {
+    api.getSectionMaterials.mockRejectedValueOnce(apiError(500, null)).mockResolvedValueOnce(state());
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("Todavía no hay material publicado en esta sección.")).toBeTruthy();
+    expect(api.getSectionMaterials).toHaveBeenCalledTimes(2);
+  });
+
+  it("el profesor vuelve al curso desde el breadcrumb", async () => {
+    api.getSectionMaterials.mockResolvedValue(state());
+
+    renderPage({ shell: true });
+
+    // El código del curso llega con la sección, después del primer render.
+    const breadcrumb = await screen.findByRole("navigation", { name: "Ubicación" });
+    expect((await within(breadcrumb).findByRole("link", { name: "ICC4204" })).getAttribute("href")).toBe("/mis-cursos/7");
+    expect(screen.getByRole("heading", { level: 1, name: "Material" })).toBeTruthy();
+  });
+
+  it("el ayudante vuelve a sus secciones de apoyo desde el breadcrumb", async () => {
+    api.getSectionMaterials.mockResolvedValue(state());
+
+    renderPage({ from: "support", shell: true });
+
+    const breadcrumb = await screen.findByRole("navigation", { name: "Ubicación" });
+    expect((await within(breadcrumb).findByRole("link", { name: "Secciones de apoyo" })).getAttribute("href")).toBe("/secciones-de-apoyo");
+    expect(within(breadcrumb).queryByRole("link", { name: "Mis cursos" })).toBeNull();
+  });
+});
+
+describe("MaterialPage: subir material (E4-01)", () => {
+  it("sube los archivos de a uno, en orden, y al terminar vuelve a pedir la lista", async () => {
+    const first = deferred();
+    api.getSectionMaterials
+      .mockResolvedValueOnce(state())
+      .mockResolvedValueOnce(
+        state({ materials: [material({ id: 2, name: "datos.csv", content_type: "text/csv" }), material()] }),
+      );
+    api.uploadMaterial.mockReturnValueOnce(first.promise).mockResolvedValueOnce(material({ id: 2, name: "datos.csv" }));
+    renderPage();
+    await screen.findByText("Todavía no hay material publicado en esta sección.");
+
+    const guia = upload("guia.pdf");
+    const datos = upload("datos.csv");
+    pick(guia, datos);
+
+    // Mientras sube el primero, el segundo espera y no se puede elegir otra vez.
+    expect(within(queueItem("guia.pdf")).getByText("Subiendo")).toBeTruthy();
+    expect(within(queueItem("datos.csv")).getByText("En espera")).toBeTruthy();
+    expect(screen.getByLabelText("Subir archivos de material").disabled).toBe(true);
+    expect(api.uploadMaterial).toHaveBeenCalledTimes(1);
+    expect(api.uploadMaterial).toHaveBeenCalledWith("7", guia);
+
+    first.resolve(material());
+
+    expect(await screen.findByText("Se subieron los 2 archivos.")).toBeTruthy();
+    expect(api.uploadMaterial).toHaveBeenLastCalledWith("7", datos);
+    expect(within(queueItem("guia.pdf")).getByText("Subido")).toBeTruthy();
+    expect(within(queueItem("datos.csv")).getByText("Subido")).toBeTruthy();
+    expect(api.getSectionMaterials).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("link", { name: /datos\.csv/ })).toBeTruthy();
+    expect(screen.getByLabelText("Subir archivos de material").disabled).toBe(false);
+  });
+
+  it("avisa con qué nombre quedó un archivo repetido", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material()] }));
+    api.uploadMaterial.mockResolvedValue(material({ id: 2, name: "guia-1.pdf" }));
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    pick(upload("guia.pdf"));
+
+    expect(await screen.findByText("Se subió el archivo.")).toBeTruthy();
+    expect(within(queueItem("guia.pdf")).getByText("quedó como guia-1.pdf")).toBeTruthy();
+  });
+
+  it("no envía lo que tiene otra extensión o pesa más de 10 MB, y sigue con el resto", async () => {
+    api.getSectionMaterials.mockResolvedValue(state());
+    api.uploadMaterial.mockResolvedValue(material());
+    renderPage();
+    await screen.findByText("Todavía no hay material publicado en esta sección.");
+
+    const guia = upload("guia.pdf");
+    pick(upload("notas.txt"), upload("grande.pdf", 10 * 1024 * 1024 + 1), guia);
+
+    expect(await screen.findByText("Se subió 1 de 3 archivos. Los que no se subieron hay que volver a elegirlos.")).toBeTruthy();
+    expect(api.uploadMaterial).toHaveBeenCalledTimes(1);
+    expect(api.uploadMaterial).toHaveBeenCalledWith("7", guia);
+    expect(within(queueItem("notas.txt")).getByText(TYPE_NOT_ALLOWED)).toBeTruthy();
+    expect(within(queueItem("grande.pdf")).getByText("El archivo no puede pesar más de 10 MB.")).toBeTruthy();
+  });
+
+  it("muestra por qué la API no guardó cada archivo", async () => {
+    api.getSectionMaterials.mockResolvedValue(state());
+    api.uploadMaterial
+      .mockRejectedValueOnce(apiError(400, { file: ["El contenido no corresponde a un archivo .pdf."] }))
+      .mockRejectedValueOnce(apiError(409, { detail: "La sección está desactivada." }))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderPage();
+    await screen.findByText("Todavía no hay material publicado en esta sección.");
+
+    pick(upload("falso.pdf"), upload("guia.pdf"), upload("datos.csv"));
+
+    expect(await screen.findByText("Se subieron 0 de 3 archivos. Los que no se subieron hay que volver a elegirlos.")).toBeTruthy();
+    expect(within(queueItem("falso.pdf")).getByText("El contenido no corresponde a un archivo .pdf.")).toBeTruthy();
+    expect(within(queueItem("guia.pdf")).getByText("La sección está desactivada.")).toBeTruthy();
+    expect(within(queueItem("datos.csv")).getByText("No se pudo subir el archivo.")).toBeTruthy();
+    for (const name of ["falso.pdf", "guia.pdf", "datos.csv"]) {
+      expect(within(queueItem(name)).getByText("No subido")).toBeTruthy();
+    }
+  });
+
+  it("si la lista no se puede actualizar, lo avisa sin perder la que había", async () => {
+    api.getSectionMaterials.mockResolvedValueOnce(state({ materials: [material()] })).mockRejectedValueOnce(apiError(500, null));
+    api.uploadMaterial.mockResolvedValue(material({ id: 2, name: "datos.csv" }));
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    pick(upload("datos.csv"));
+
+    expect(await screen.findByText("No se pudo actualizar la lista de material.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /guia\.pdf/ })).toBeTruthy();
+    await waitFor(() => expect(screen.getByLabelText("Subir archivos de material").disabled).toBe(false));
+  });
+
+  it("acepta en el selector solo las extensiones del backend", async () => {
+    api.getSectionMaterials.mockResolvedValue(state());
+
+    renderPage();
+
+    const input = await screen.findByLabelText("Subir archivos de material");
+    expect(input.multiple).toBe(true);
+    expect(input.getAttribute("accept")).toBe(".pdf,.docx,.pptx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.zip");
+  });
+});

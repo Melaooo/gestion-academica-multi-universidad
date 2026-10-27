@@ -128,6 +128,22 @@ describe("E3Layout: panel del curso", () => {
     expect(within(panel).getByText("Módulos").getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("el profesor entra al material desde el panel; para el alumno sigue desactivado hasta E4-05", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos/7/cronograma", session(["professor"]), { shell: true });
+
+    const panel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(panel).getByRole("link", { name: "Material" }).getAttribute("href")).toBe("/mis-cursos/7/material");
+
+    cleanup();
+    renderLayout("/mis-cursos/7/cronograma", session(["student"], "alumno@prueba.cl"), { shell: true });
+
+    const studentPanel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(studentPanel).queryByRole("link", { name: "Material" })).toBeNull();
+    expect(within(studentPanel).getByText("Material").getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("fuera de un curso deja el panel del marco", async () => {
     api.getMySections.mockResolvedValue([section()]);
 

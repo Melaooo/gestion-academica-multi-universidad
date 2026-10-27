@@ -5,7 +5,8 @@ import { usePanel } from "../../components/AppShell";
 import { getMySections } from "./api";
 
 // Secciones del panel dentro de un curso que todavía no existen (Figma J2): se muestran
-// desactivadas para que la navegación se vea completa.
+// desactivadas para que la navegación se vea completa. Material ya existe para el profesor
+// (E4-01 y E4-02); el alumno lo verá con E4-05.
 const COURSE_SOON = ["Módulos", "Material", "Tareas", "Notas", "Asistencia", "Personas", "Configuración"];
 
 // Layout de las pantallas del profesor y del alumno (E3) y del admin de carrera dentro del marco.
@@ -20,6 +21,7 @@ export default function E3Layout() {
   // El profesor y el alumno tienen secciones que cargar: my-sections/ le responde a cada uno
   // las suyas (al alumno, las secciones donde está inscrito).
   const hasSections = Boolean(session?.authenticated) && ["professor", "student"].some((r) => session.user.roles.includes(r));
+  const isProfessor = Boolean(session?.authenticated) && session.user.roles.includes("professor");
   const [sections, setSections] = useState(null);
   const [sectionsError, setSectionsError] = useState(null);
 
@@ -48,7 +50,11 @@ export default function E3Layout() {
             { label: "Inicio", to: "/mis-cursos", end: true },
             { label: "Syllabus", to: `/mis-cursos/${sectionId}/syllabus` },
             { label: "Cronograma", to: `/mis-cursos/${sectionId}/cronograma` },
-            ...COURSE_SOON.map((label) => ({ label, disabled: true })),
+            ...COURSE_SOON.map((label) =>
+              label === "Material" && isProfessor
+                ? { label, to: `/mis-cursos/${sectionId}/material` }
+                : { label, disabled: true },
+            ),
           ],
         }
       : null,
