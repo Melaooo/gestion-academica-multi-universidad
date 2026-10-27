@@ -97,8 +97,8 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E4-02 Consultar material publicado | `/mis-cursos/<sectionId>/material`, `/secciones-de-apoyo/<sectionId>/material` | `GET materials/sections/<id>/`, `GET materials/<id>/file/` | #68 | Terminado |
 | E4-03 Reemplazar material | `/mis-cursos/<sectionId>/material`, `/secciones-de-apoyo/<sectionId>/material` | `PUT materials/<id>/` | #70 | Terminado |
 | E4-04 Eliminar material | `/mis-cursos/<sectionId>/material`, `/secciones-de-apoyo/<sectionId>/material` | `DELETE materials/<id>/` | #70 | Terminado |
-
-E4-05 y E4-06 están en Por hacer.
+| E4-05 Ver material del curso | `/mis-cursos/<sectionId>/material` | `GET materials/sections/<id>/` | #71 | Terminado |
+| E4-06 Descargar material | `/mis-cursos/<sectionId>/material` | `GET materials/<id>/file/` | #71 | Terminado |
 
 ### Épica 6
 
@@ -177,7 +177,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |
-| `/mis-cursos/<sectionId>/material` | Profesor | E4-01, E4-02, E4-03, E4-04 |
+| `/mis-cursos/<sectionId>/material` | Profesor y Alumno | E4-01, E4-02, E4-03, E4-04, E4-05, E4-06 |
 | `/coordinacion/por-aprobar` | Admin de Carrera | E3-07, E3-08, E3-09 |
 | `/coordinacion/cronogramas/<id>` | Admin de Carrera | E3-07, E3-08, E3-09 |
 
@@ -212,7 +212,8 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | "Revisión automática" de una propuesta: PDF adjunto, unidades, actividades y fechas dentro del período | E3-07 | — |
 | El ayudante sube, consulta, reemplaza y elimina el material de su sección (subir, reemplazar y eliminar, solo si la universidad usa roles de apoyo) | E4-01 a E4-04 | — |
 | Registro de lo que se hace con el material, sin pantalla | E4-01, E4-03, E4-04 | — |
-| Abrir o descargar el material como profesor o ayudante (el endpoint es el de E4-06, que agregará al alumno) | E4-02 | — |
+| Abrir o descargar el material como profesor o ayudante (el mismo endpoint del alumno en E4-06) | E4-02 | — |
+| La API dice en `viewer` cómo entra cada cuenta a la sección, para que una cuenta con varios roles vea en cada una lo que le corresponde | E4-05 | — |
 
 Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 
@@ -236,8 +237,7 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 | Panel del Alumno | Asistencia | E5-05 y E5-06 |
 | Panel del Ayudante o Corrector | Notas | E6-08; se entra desde «Notas» de cada sección en `/secciones-de-apoyo` |
 | Panel del Ayudante o Corrector | Asistencia | Sin historia |
-| Panel de un curso (`/mis-cursos/<id>`), solo para el alumno | Material | E4-05; el profesor ya entra (E4-01 a E4-04) |
-| Panel de un curso | Notas | E6 |
+| Panel de un curso (`/mis-cursos/<id>`) | Notas | E6 |
 | Panel de un curso | Asistencia | E5 |
 | Panel de un curso | Tareas | Fuera del alcance: el cliente rechazó las tareas en línea (Entrega 2, tabla 4.2.1) |
 | Panel de un curso | Módulos, Personas, Configuración | Sin historia |

@@ -477,6 +477,7 @@ class SectionMaterialsApiTests(MaterialsApiTestCase):
             },
             'period': {'id': self.section.academic_period_id, 'code': '2026-20'},
         })
+        self.assertEqual(data['viewer'], 'staff')
         self.assertIs(data['can_upload'], True)
         self.assertEqual(data['materials'], [{
             'id': material.pk,
@@ -592,13 +593,6 @@ class SectionMaterialsApiTests(MaterialsApiTestCase):
         self.client.force_login(superadmin)
 
         self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
-
-    def test_rechaza_al_alumno_inscrito(self):
-        # Ver el material como alumno es de E4-05.
-        student = self.login_as(Role.STUDENT, 'alumno')
-        Enrollment.objects.create(section=self.section, student=student)
-
-        self.assertEqual(self.client.get(section_url(self.section)).status_code, 403)
 
     def test_rechaza_al_admin_de_carrera(self):
         admin = User.objects.create_user('admin.carrera@prueba.cl', university=self.prueba)
@@ -1091,13 +1085,142 @@ class MaterialFileApiTests(MaterialsApiTestCase):
     def test_responde_404_si_no_existe(self):
         self.assertEqual(self.client.get('/api/materials/999/file/').status_code, 404)
 
-    def test_rechaza_al_alumno_inscrito(self):
-        # Descargar como alumno es de E4-06.
+    def test_rechaza_al_corrector_de_la_seccion(self):
         material = create_material(self.section, self.professor)
-        student = self.login_as(Role.STUDENT, 'alumno')
-        Enrollment.objects.create(section=self.section, student=student)
+        grader = self.login_as(Role.GRADER, 'corrector')
+        SectionSupportStaffMember.objects.create(section=self.section, user=grader, role=GRADER)
 
         self.assertEqual(self.client.get(file_url(material)).status_code, 403)
+
+
+class StudentMaterialsApiTests(MaterialsApiTestCase):
+    """El alumno inscrito ve el material de su sección (E4-05) y lo descarga (E4-06)."""
+
+    def setUp(self):
+        super().setUp()
+        self.material = upload_material(self.section, upload('guia.pdf'), self.professor)
+        self.student = self.login_as(Role.STUDENT, 'alumno')
+        self.enrollment = Enrollment.objects.create(section=self.section, student=self.student)
+
+    def test_ve_el_material_sin_saber_quien_lo_subio(self):
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['viewer'], 'student')
+        self.assertIs(data['can_upload'], False)
+        self.assertEqual(data['section']['course']['code'], 'ICC4204')
+        self.assertEqual(data['materials'], [{
+            'id': self.material.pk,
+            'name': 'guia.pdf',
+            'content_type': 'application/pdf',
+            'size': len(PDF),
+            'created_at': timezone.localtime(self.material.created_at).isoformat(),
+            'replaced_at': None,
+            'url': f'/api/materials/{self.material.pk}/file/',
+        }])
+
+    def test_ve_el_reemplazo_y_descarga_el_archivo_nuevo(self):
+        # E4-03, criterio 3, y E4-06, criterio 2.
+        replace_material(self.material, upload('datos.csv', CSV, 'text/csv'), self.professor)
+
+        material = self.client.get(section_url(self.section)).json()['materials'][0]
+        response = self.client.get(file_url(self.material))
+
+        self.assertEqual(material['name'], 'datos.csv')
+        self.assertIsNotNone(material['replaced_at'])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.getvalue(), CSV)
+
+    def test_no_ve_ni_descarga_lo_eliminado(self):
+        # E4-04, criterio 2, y E4-05, criterio 3.
+        delete_material(self.material, self.professor)
+
+        self.assertEqual(self.client.get(section_url(self.section)).json()['materials'], [])
+        self.assertEqual(self.client.get(file_url(self.material)).status_code, 404)
+
+    def test_descarga_el_archivo_sin_cambiarlo(self):
+        response = self.client.get(file_url(self.material))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Disposition'], 'inline; filename="guia.pdf"')
+        self.assertEqual(response.getvalue(), PDF)
+        self.assertEqual(MaterialEvent.objects.count(), 1)
+
+    def test_no_ve_ni_descarga_el_material_de_una_seccion_donde_no_esta_inscrito(self):
+        other = create_section(self.prueba, number=2, professor=self.professor)
+        other_material = create_material(other, self.professor)
+
+        self.assertEqual(self.client.get(section_url(other)).status_code, 404)
+        self.assertEqual(self.client.get(file_url(other_material)).status_code, 404)
+
+    def test_al_desinscribirse_deja_de_verlo(self):
+        Enrollment.objects.filter(pk=self.enrollment.pk).update(is_active=False)
+
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
+        self.assertEqual(self.client.get(file_url(self.material)).status_code, 404)
+
+    def test_ve_el_material_de_una_seccion_pasada_o_desactivada(self):
+        Section.objects.filter(pk=self.section.pk).update(is_active=False)
+        AcademicPeriod.objects.filter(pk=self.section.academic_period_id).update(is_active=False)
+
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['materials']), 1)
+
+    def test_responde_404_a_un_alumno_de_otra_universidad_aunque_figure_inscrito(self):
+        # La inscripción se crea directo en la base, saltándose su validación: aun así, el filtro
+        # por universidad no deja ver la sección ni descargar su material.
+        ensayo = University.objects.create(name='Universidad de Ensayo', domain='ensayo.cl')
+        foreign = self.login_as(Role.STUDENT, 'alumno', university=ensayo)
+        Enrollment.objects.create(section=self.section, student=foreign)
+
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
+        self.assertEqual(self.client.get(file_url(self.material)).status_code, 404)
+
+    def test_la_inscripcion_cuenta_solo_mientras_la_cuenta_sea_alumno(self):
+        RoleAssignment.objects.filter(user=self.student).delete()
+        RoleAssignment.objects.create(user=self.student, role=Role.PROFESSOR)
+
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
+
+    def test_no_sube_reemplaza_ni_elimina(self):
+        self.assertEqual(self.post(upload('clase.pdf')).status_code, 403)
+        put = self.client.put(material_url(self.material), {'file': upload('guia-v2.pdf')}, format='multipart')
+        self.assertEqual(put.status_code, 403)
+        self.assertEqual(self.client.delete(material_url(self.material)).status_code, 403)
+
+    def test_una_cuenta_que_paso_de_profesor_a_alumno_no_entra_a_sus_secciones_como_profesor(self):
+        # Sigue asignada a la sección, pero ya no tiene el rol Profesor ni está inscrita en ella.
+        RoleAssignment.objects.filter(user=self.professor).delete()
+        RoleAssignment.objects.create(user=self.professor, role=Role.STUDENT)
+        self.client.force_login(self.professor)
+
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
+        self.assertEqual(self.client.get(file_url(self.material)).status_code, 404)
+        self.assertEqual(self.post(upload('clase.pdf')).status_code, 403)
+
+    def test_si_ademas_esta_inscrita_la_ve_como_alumna(self):
+        RoleAssignment.objects.filter(user=self.professor).delete()
+        RoleAssignment.objects.create(user=self.professor, role=Role.STUDENT)
+        Enrollment.objects.create(section=self.section, student=self.professor)
+        self.client.force_login(self.professor)
+
+        data = self.client.get(section_url(self.section)).json()
+
+        self.assertEqual(data['viewer'], 'student')
+        self.assertIs(data['can_upload'], False)
+        self.assertNotIn('uploaded_by', data['materials'][0])
+
+    def test_una_cuenta_con_varios_roles_entra_a_cada_seccion_segun_lo_que_es_en_ella(self):
+        RoleAssignment.objects.create(user=self.student, role=Role.PROFESSOR)
+        own = create_section(self.prueba, number=2, professor=self.student)
+
+        self.assertEqual(self.client.get(section_url(own)).json()['viewer'], 'staff')
+        self.assertEqual(self.client.get(section_url(self.section)).json()['viewer'], 'student')
+        # Donde es alumna no publica, aunque tenga el rol Profesor.
+        self.assertEqual(self.post(upload('clase.pdf')).status_code, 404)
 
 
 class MaterialAdminTests(MaterialsTestCase):

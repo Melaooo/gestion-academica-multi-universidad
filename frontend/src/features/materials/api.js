@@ -4,10 +4,12 @@ import { apiFetch } from "../../api/client";
 // así que si la API cambia una ruta, se corrige solo aquí.
 const BASE = "/api/materials";
 
-// La sección, si quien pide puede subir y cambiar material en ella, y su material, del más nuevo
-// al más antiguo: { section: { id, number, course, period }, can_upload, materials: [{ id, name,
-// content_type, size, uploaded_by, created_at, replaced_by, replaced_at, url }] }. `replaced_by`
-// y `replaced_at` son null si el archivo nunca se reemplazó (E4-03).
+// La sección, cómo entra quien pide, si puede subir y cambiar material en ella, y su material, del
+// más nuevo al más antiguo: { section: { id, number, course, period }, viewer, can_upload,
+// materials: [{ id, name, content_type, size, uploaded_by, created_at, replaced_by, replaced_at,
+// url }] }. `viewer` es "staff" (profesor o ayudante) o "student" (alumno inscrito, E4-05), y al
+// alumno no le llegan `uploaded_by` ni `replaced_by`. `replaced_by` y `replaced_at` son null si el
+// archivo nunca se reemplazó (E4-03).
 export function getSectionMaterials(sectionId) {
   return apiFetch(`${BASE}/sections/${sectionId}/`);
 }

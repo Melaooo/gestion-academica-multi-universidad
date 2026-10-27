@@ -54,6 +54,19 @@ class MaterialSerializer(serializers.ModelSerializer):
         return reverse('material-file', args=[material.pk])
 
 
+class StudentMaterialSerializer(MaterialSerializer):
+    """
+    Un material como lo ve el alumno inscrito (E4-05): el archivo vigente y cuándo se publicó y se
+    reemplazó, sin quién lo hizo, como el syllabus vigente del alumno (E3-13).
+    """
+
+    uploaded_by = None
+    replaced_by = None
+
+    class Meta(MaterialSerializer.Meta):
+        fields = ['id', 'name', 'content_type', 'size', 'created_at', 'replaced_at', 'url']
+
+
 class MaterialUploadSerializer(serializers.Serializer):
     """
     Lo que sube el profesor o el ayudante (POST al publicar y PUT al reemplazar, en

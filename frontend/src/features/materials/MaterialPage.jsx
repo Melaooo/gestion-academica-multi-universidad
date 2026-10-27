@@ -69,32 +69,43 @@ function MaterialLink({ material }) {
   );
 }
 
-// Fecha de publicación y, si el archivo se reemplazó (E4-03), quién lo hizo y cuándo.
+// Fecha de publicación y, si el archivo se reemplazó (E4-03), cuándo y, para el profesor y el
+// ayudante, quién lo hizo. Al alumno la API no le manda quién (E4-05).
 function Published({ material }) {
   return (
     <>
       {formatDateTime(material.created_at)}
-      {material.replaced_at && (
-        <span className="sga-materials-replaced">
-          Reemplazado el {formatDateTime(material.replaced_at)} por {personName(material.replaced_by)}
-        </span>
-      )}
+      {material.replaced_at &&
+        (material.replaced_by ? (
+          <span className="sga-materials-replaced">
+            Reemplazado el {formatDateTime(material.replaced_at)} por {personName(material.replaced_by)}
+          </span>
+        ) : (
+          <span className="sga-materials-replaced">Actualizado el {formatDateTime(material.replaced_at)}</span>
+        ))}
     </>
   );
 }
 
-const COLUMNS = [
-  { key: "name", label: "Nombre", render: (material) => <MaterialLink material={material} /> },
-  { key: "type", label: "Tipo", render: (material) => typeLabel(material.content_type) },
-  {
-    key: "size",
-    label: "Tamaño",
-    align: "right",
-    render: (material) => <span className="sga-num">{formatSize(material.size)}</span>,
-  },
+const NAME = { key: "name", label: "Nombre", render: (material) => <MaterialLink material={material} /> };
+const TYPE = { key: "type", label: "Tipo", render: (material) => typeLabel(material.content_type) };
+const SIZE = {
+  key: "size",
+  label: "Tamaño",
+  align: "right",
+  render: (material) => <span className="sga-num">{formatSize(material.size)}</span>,
+};
+const PUBLISHED = { key: "created_at", label: "Publicado", render: (material) => <Published material={material} /> };
+
+// El profesor y el ayudante ven quién subió cada archivo; el alumno no (E4-05).
+const STAFF_COLUMNS = [
+  NAME,
+  TYPE,
+  SIZE,
   { key: "uploaded_by", label: "Subido por", render: (material) => personName(material.uploaded_by) },
-  { key: "created_at", label: "Publicado", render: (material) => <Published material={material} /> },
+  PUBLISHED,
 ];
+const STUDENT_COLUMNS = [NAME, TYPE, SIZE, PUBLISHED];
 
 // Lo que pasó con cada archivo elegido. Se anuncia a los lectores de pantalla a medida que avanza.
 function UploadQueue({ items }) {
@@ -117,8 +128,10 @@ function UploadQueue({ items }) {
   );
 }
 
-// Material de una sección (E4-01 a E4-04): el profesor de la sección o su ayudante consultan lo
-// publicado, suben archivos y reemplazan o eliminan cada uno. Se eligen varios a la vez y se
+// Material de una sección (E4-01 a E4-06): el profesor de la sección o su ayudante consultan lo
+// publicado, suben archivos y reemplazan o eliminan cada uno; el alumno inscrito lo consulta y lo
+// descarga. Qué ve cada uno lo dice la API en `viewer`, porque una cuenta puede ser profesor en
+// una sección y alumno en otra. Se eligen varios a la vez y se
 // suben de a uno, en orden; cada uno muestra si quedó y, si no, por qué. Al terminar, la lista se
 // vuelve a pedir a la API para mostrar lo que quedó guardado. Un archivo que no se subió se
 // vuelve a elegir. Reemplazar no pide confirmación, porque elegir el archivo ya es la acción;
@@ -276,7 +289,8 @@ export default function MaterialPage({ from = "course" }) {
     );
   }
 
-  const { section, can_upload: canUpload, materials } = data;
+  const { section, viewer, can_upload: canUpload, materials } = data;
+  const staff = viewer === "staff";
   const finished = !uploading && queue.length > 0;
   const uploaded = queue.filter((item) => item.status === "done").length;
   // Mientras se sube, se reemplaza o se elimina, no se empieza otra operación.
@@ -286,9 +300,11 @@ export default function MaterialPage({ from = "course" }) {
 
   // Reemplazar y Eliminar, solo si la sección recibe cambios. Sus nombres accesibles empiezan por
   // el texto visible y nombran el archivo.
-  const columns = canUpload
+  const columns = !staff
+    ? STUDENT_COLUMNS
+    : canUpload
     ? [
-        ...COLUMNS,
+        ...STAFF_COLUMNS,
         {
           key: "actions",
           label: "",
@@ -324,7 +340,7 @@ export default function MaterialPage({ from = "course" }) {
           ),
         },
       ]
-    : COLUMNS;
+    : STAFF_COLUMNS;
 
   const picker = canUpload && (
     <label className="sga-btn sga-btn--primary sga-btn--md sga-materials-pick" aria-disabled={busy || undefined}>
@@ -352,7 +368,7 @@ export default function MaterialPage({ from = "course" }) {
         <Field label="Período" value={section.period.code} readOnly />
         <Field label="Sección" value={String(section.number)} readOnly />
       </div>
-      {!canUpload && (
+      {staff && !canUpload && (
         <Notice tone="info">
           {supportRolesOff
             ? "Esta universidad no usa ayudantes ni correctores: puedes abrir y descargar el material, pero no subir, reemplazar ni eliminar."

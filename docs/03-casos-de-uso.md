@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E3, E4-01 a E4-04 y E6
+# Casos de uso: historias de usuario de E1 a E4 y E6
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -1241,7 +1241,7 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 
 ## Épica 4: Material del curso
 
-El profesor publica material en su sección y el alumno lo consulta y lo descarga, en lugar de recibirlo por correo. Por ahora están E4-01 a E4-04; lo que ve el alumno (E4-05 y E4-06) está en [Historias pendientes](#historias-pendientes).
+El profesor publica material en su sección y el alumno lo consulta y lo descarga, en lugar de recibirlo por correo. El profesor y su ayudante lo publican, lo reemplazan y lo eliminan (E4-01 a E4-04), y el alumno inscrito lo ve y lo descarga (E4-05 y E4-06), en la misma pantalla del panel del curso.
 
 - El material es de la sección, no de quien lo sube: si la sección cambia de profesor (E2-22), el nuevo sigue con él.
 - Se guarda en la base de datos, igual que el PDF del syllabus. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso).
@@ -1266,7 +1266,7 @@ Como Profesor, quiero subir material a mi curso, para ponerlo a disposición de 
 - Si el nombre ya está en la sección, sin distinguir mayúsculas, el archivo queda con el primer número libre: `guia-1.pdf`, `guia-2.pdf`. Una copia descargada y vuelta a subir sigue esa numeración, y un número que ya venía en el nombre se respeta (`clase-3-1.pdf`). La pantalla avisa con qué nombre quedó.
 - Solo se publica en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos (409). En las demás, la pantalla no ofrece subir.
 - Otra sección, o una de otra universidad, responde 404.
-- Criterio 3: el material queda en la sección, y los alumnos inscritos lo verán y descargarán con E4-05 y E4-06.
+- Criterio 3: los alumnos inscritos en la sección lo ven y lo descargan (E4-05 y E4-06).
 
 **Agregado en la implementación**
 
@@ -1294,7 +1294,7 @@ Como Profesor, quiero consultar el material publicado en mi curso, para revisar 
 
 **Agregado en la implementación**
 
-- Abrir o descargar cada archivo: `GET /api/materials/<id>/file/`. PDF e imágenes se abren en otra pestaña y el resto se descarga. Es el mismo endpoint que usará el alumno en E4-06.
+- Abrir o descargar cada archivo: `GET /api/materials/<id>/file/`. PDF e imágenes se abren en otra pestaña y el resto se descarga. Es el mismo endpoint que usa el alumno en E4-06.
 - El ayudante de la sección también consulta, desde `/secciones-de-apoyo/<sectionId>/material`.
 
 ### E4-03 · Reemplazar material
@@ -1315,7 +1315,7 @@ Como Profesor, quiero reemplazar un archivo publicado, para corregir o actualiza
 - Sigue siendo el mismo material: conserva quién lo publicó y cuándo, y guarda quién lo reemplazó y cuándo, que la lista muestra bajo la fecha de publicación. La descarga entrega el archivo nuevo.
 - Si el archivo nuevo se llama como el actual, el nombre no cambia. Si no, se numera como al subir, sin contar el nombre del propio material.
 - Solo cambia ese material. Solo se reemplaza en una sección activa de un período activo (409). Otra sección, o una de otra universidad, responde 404, y también un material que otra persona eliminó mientras tanto.
-- Criterio 3: la API ya entrega el archivo nuevo; los alumnos inscritos accederán a él con E4-05 y E4-06.
+- Criterio 3: los alumnos inscritos ven el archivo nuevo, con su fecha de actualización, y lo descargan (E4-05 y E4-06).
 
 **Agregado en la implementación**
 
@@ -1338,12 +1338,53 @@ Como Profesor, quiero eliminar material publicado, para retirar contenido que ya
 - En `/mis-cursos/<sectionId>/material`, con "Eliminar" en la fila del archivo, que pide confirmación nombrando el archivo. API: `DELETE /api/materials/<id>/`, que responde 204.
 - Borra el material con su archivo: deja de aparecer en la lista, su descarga responde 404 y su nombre queda libre para otro archivo.
 - Solo se elimina ese material. Solo se elimina en una sección activa de un período activo (409). Un profesor sin la sección asignada, o de otra universidad, recibe 404, y también quien intenta eliminar un material que ya no existe; en ese caso la pantalla cierra el diálogo y lo avisa.
-- Criterio 2: el material deja de existir para todos; la vista del alumno llega con E4-05.
+- Criterio 2: el material deja de existir para todos: el alumno ya no lo ve ni lo descarga (E4-05 y E4-06).
 
 **Agregado en la implementación**
 
 - El ayudante de la sección también elimina, desde `/secciones-de-apoyo/<sectionId>/material`, con la misma condición que al publicar.
 - En el registro queda qué archivo se eliminó, quién y cuándo, sin su contenido.
+
+### E4-05 · Ver material del curso
+
+Como Alumno, quiero ver los materiales disponibles en mis cursos, para identificar los recursos de estudio.
+
+**Criterios de aceptación**
+
+1. El alumno puede ver los materiales vigentes de las secciones en las que está inscrito.
+2. Los materiales se muestran agrupados por su sección.
+3. No se muestran materiales eliminados ni materiales de secciones en las que el alumno no está inscrito.
+4. La vista refleja los reemplazos realizados por el profesor.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/material`, desde "Material" en el panel del curso: la misma del profesor, que al alumno le muestra solo la lista. API: `GET /api/materials/sections/<id>/`, que le responde `viewer: "student"` y `can_upload: false`.
+- Muestra el material de la sección, del más nuevo al más antiguo, con nombre, tipo, tamaño, fecha de publicación y, si se reemplazó, la fecha de actualización. No dice quién lo subió ni quién lo reemplazó, como el syllabus vigente (E3-13), y no ofrece subir, reemplazar ni eliminar.
+- Cada curso de "Mis cursos" es una sección del alumno, así que el material queda agrupado por sección.
+- Solo las secciones con una inscripción activa del alumno, también las de períodos anteriores y las desactivadas, como el syllabus. Otra sección, o una de otra universidad, responde 404, y al desinscribirse deja de verlo.
+- Lo eliminado no aparece, y un reemplazo se ve con el nombre del archivo nuevo y su fecha de actualización.
+
+**Agregado en la implementación**
+
+- Una cuenta con varios roles entra a cada sección según lo que es en ella: la API dice en `viewer` si es del equipo de la sección (`staff`) o alumno (`student`), así que una profesora que también es alumna en otra sección ve en cada una lo que le corresponde.
+
+### E4-06 · Descargar material
+
+Como Alumno, quiero descargar un material de mi curso, para utilizarlo fuera de la plataforma.
+
+**Criterios de aceptación**
+
+1. El alumno puede descargar un archivo de material visible en una sección en la que está inscrito.
+2. La descarga entrega el archivo vigente publicado por el profesor.
+3. No se permite descargar material de una sección a la que el alumno no tenga acceso.
+4. La descarga no modifica el material almacenado en la plataforma.
+
+**En la aplicación**
+
+- Desde el nombre de cada archivo en `/mis-cursos/<sectionId>/material`. API: `GET /api/materials/<id>/file/`, el mismo endpoint del profesor y del ayudante (E4-02).
+- PDF e imágenes se abren en otra pestaña y el resto se descarga. Entrega el archivo vigente, también después de un reemplazo.
+- El material de una sección donde el alumno no tiene una inscripción activa, o uno eliminado, responde 404.
+- Descargar no cambia el material ni deja registro. Subir, reemplazar o eliminar como alumno responde 403.
 
 ---
 
@@ -1561,13 +1602,12 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ## Historias pendientes
 
-### Épicas 4, 5 y 7 a 10
+### Épicas 5 y 7 a 10
 
-Salvo E4-01 a E4-04, todavía no tienen código aprobado. E4-05 y E4-06 están en **Por hacer**. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
+Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
-| **E4 · Material del curso** (2 pendientes) | E4-05 Ver material del curso · E4-06 Descargar material |
 | **E5 · Asistencia** (6) | E5-01 Registrar asistencia · E5-02 Consultar asistencia por clase · E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |

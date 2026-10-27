@@ -43,7 +43,13 @@ function material(fields) {
 }
 
 function state(fields) {
-  return { section: SECTION, can_upload: true, materials: [], ...fields };
+  return { section: SECTION, viewer: "staff", can_upload: true, materials: [], ...fields };
+}
+
+// Un material como lo ve el alumno: la API no le manda quién lo subió ni quién lo reemplazó.
+function studentMaterial(fields) {
+  const { uploaded_by: _uploadedBy, replaced_by: _replacedBy, ...rest } = material(fields);
+  return rest;
 }
 
 function apiError(status, data) {
@@ -492,5 +498,62 @@ describe("MaterialPage: eliminar material (E4-04)", () => {
     await screen.findByRole("link", { name: /guia\.pdf/ });
     expect(screen.queryByRole("button", { name: "Eliminar guia.pdf" })).toBeNull();
     expect(screen.queryByLabelText("Reemplazar guia.pdf")).toBeNull();
+  });
+});
+
+describe("MaterialPage: el alumno ve y descarga el material (E4-05 y E4-06)", () => {
+  function studentState(fields) {
+    return state({ viewer: "student", can_upload: false, ...fields });
+  }
+
+  it("ve el material de su sección para abrirlo o descargarlo, sin quién lo subió", async () => {
+    api.getSectionMaterials.mockResolvedValue(
+      studentState({
+        materials: [
+          studentMaterial(),
+          studentMaterial({ id: 2, name: "clase.pptx", content_type: "application/vnd.openxmlformats-officedocument.presentationml.presentation", url: "/api/materials/2/file/" }),
+        ],
+      }),
+    );
+
+    renderPage();
+
+    const pdf = await screen.findByRole("link", { name: "guia.pdf (abre en otra pestaña)" });
+    expect(pdf.getAttribute("href")).toBe("http://api/api/materials/1/file/");
+    expect(screen.getByRole("link", { name: "clase.pptx (descarga el archivo)" }).getAttribute("target")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Subido por" })).toBeNull();
+    expect(screen.queryByText("Ana Rojas")).toBeNull();
+  });
+
+  it("no tiene acciones ni el aviso de que la sección ya no recibe material", async () => {
+    api.getSectionMaterials.mockResolvedValue(studentState({ materials: [studentMaterial()] }));
+
+    renderPage();
+
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+    expect(screen.queryByLabelText("Subir archivos de material")).toBeNull();
+    expect(screen.queryByLabelText("Reemplazar guia.pdf")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Eliminar guia.pdf" })).toBeNull();
+    expect(screen.queryByText(/ya no recibe material nuevo/)).toBeNull();
+  });
+
+  it("ve cuándo se actualizó un archivo reemplazado, sin quién lo hizo", async () => {
+    api.getSectionMaterials.mockResolvedValue(
+      studentState({ materials: [studentMaterial({ name: "guia-v2.pdf", replaced_at: "2026-10-27T09:30:00-03:00" })] }),
+    );
+
+    renderPage();
+
+    const row = (await screen.findByRole("link", { name: /guia-v2\.pdf/ })).closest("tr");
+    expect(within(row).getByText("Actualizado el 27-10-2026, 09:30")).toBeTruthy();
+    expect(within(row).queryByText(/Reemplazado el/)).toBeNull();
+  });
+
+  it("avisa cuando la sección no tiene material", async () => {
+    api.getSectionMaterials.mockResolvedValue(studentState());
+
+    renderPage();
+
+    expect(await screen.findByText("Todavía no hay material publicado en esta sección.")).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E3, E4-01 a E4-04 y E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E4 y E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -95,18 +95,19 @@ El reparto de la Entrega 5 dejaba pendientes los estados de las propuestas y có
 
 ## Material del curso
 
-Decisiones de E4-01 a E4-04:
+Decisiones de la Épica 4:
 
 - **Por sección:** el material es de la sección, como dicen las tarjetas, y no del curso ni de quien lo sube. Al traspasar la sección (E2-22), sigue con ella.
 - **En la base de datos:** igual que el PDF del syllabus, porque el disco de Render se borra en cada despliegue. Cada archivo pesa a lo más 10 MB, porque la base Free tiene 1 GB para todo.
 - **Tipos aceptados:** PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV en UTF-8, PNG, JPG, WEBP y ZIP. El backend revisa la extensión y los primeros bytes del archivo, y fija el tipo; el que informa el navegador no cuenta. PDF e imágenes se abren en otra pestaña y el resto se descarga, para que un archivo subido no pueda ejecutar código en la página.
-- **Quién:** el profesor de la sección y su ayudante suben, consultan, reemplazan y eliminan. El ayudante sube, reemplaza y elimina solo si la universidad usa roles de apoyo (E1-09); si no, solo consulta y abre, y lo demás responde 409, igual que al ingresar notas. El corrector y el Admin de Carrera no tienen acceso, y el SuperAdmin no tiene secciones propias, como en el syllabus.
+- **Quién:** el profesor de la sección y su ayudante suben, consultan, reemplazan y eliminan, mientras la cuenta conserve el rol Profesor o Ayudante. El ayudante sube, reemplaza y elimina solo si la universidad usa roles de apoyo (E1-09); si no, solo consulta y abre, y lo demás responde 409, igual que al ingresar notas. El corrector y el Admin de Carrera no tienen acceso, y el SuperAdmin no tiene secciones propias, como en el syllabus.
 - **Lo desactivado:** solo se publica, reemplaza o elimina en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos. El material de las secciones pasadas queda como estaba y se sigue consultando, también para el historial (E9-04 y E9-05).
 - **Nombres repetidos:** se permiten y se numeran, sin distinguir mayúsculas: `guia.pdf`, `guia-1.pdf`, `guia-2.pdf`. Cada material guarda de qué nombre salió su número, así que una copia descargada y vuelta a subir sigue la numeración (`guia-2.pdf`), y un número que ya venía en el nombre se respeta (`clase-3-1.pdf`).
 - **Varios archivos a la vez:** la pantalla los sube de a uno, en orden, y muestra cuáles quedaron y por qué no los demás; la API recibe uno por solicitud. No hay botón para reintentar: lo que no se subió se vuelve a elegir.
 - **Registro:** cada subida, reemplazo y eliminación queda en `MaterialEvent`, con el archivo, quién y cuándo, sin copiar el contenido. No tiene pantalla. Una sección o una cuenta con registro no se pueden borrar, solo desactivar.
 - **Reemplazar (E4-03):** sobrescribe el archivo en la misma fila, sin guardar el anterior. Puede ser de otro tipo aceptado. Se conservan quién lo publicó y cuándo, y se agregan quién lo reemplazó y cuándo, que la lista muestra bajo la fecha de publicación. No pide confirmación, porque elegir el archivo ya es la acción.
 - **Eliminar (E4-04):** borra la fila con su archivo, después de confirmar en un diálogo que nombra el archivo. No hay papelera: lo que pasó queda solo en el registro, para no ocupar espacio con archivos que nadie ve.
+- **El alumno (E4-05 y E4-06):** ve y descarga el material de las secciones donde tiene una inscripción activa, también las de períodos anteriores y las desactivadas, como el syllabus; al desinscribirse deja de verlo. A diferencia del syllabus, la inscripción cuenta solo mientras la cuenta tenga el rol Alumno, la misma regla que se aplica al profesor y al ayudante con sus roles. Lo ve en la misma pantalla del panel del curso, sin quién subió o reemplazó cada archivo, solo cuándo. La API dice en `viewer` si quien pide es del equipo de la sección o alumno, porque una cuenta puede ser profesora en una sección y alumna en otra.
 
 ## Evaluaciones y notas
 
