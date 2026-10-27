@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     'syllabus',
     'grades',
     'materials',
+    'attendance',
 ]
 
 MIDDLEWARE = [

@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E4 y E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E4, E5-01, E5-02 y E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -15,6 +15,7 @@ Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al
 | [Períodos](#períodos-académicos) | Período con nombre (criterio de E2-01) | Período identificado por año y semestre, por ejemplo `2026-20` |
 | [Cursos y secciones](#cursos-y-secciones) | Crear curso y crear sección como pasos separados | El curso se crea con sus primeras secciones, numeradas desde 1 |
 | [Material](#material-del-curso) | Material agrupado por curso, en un almacenamiento de archivos aparte (Entregas 2 y 3) | Material de cada sección, en la base de datos, con una lista de tipos aceptados y un registro de lo que se hace con él |
+| [Asistencia](#asistencia) | Asistencia por clase con un campo `presente` (Entrega 3, figura 4); las tarjetas no definían qué es una clase | Una clase por sección y fecha, con las marcas Presente, Ausente y Justificado; Justificado cuenta como asistencia |
 | [Despliegue](#despliegue) | Frontend estático aparte y archivos en S3 (Entrega 3) | Un solo servicio en el mismo origen; los archivos en la base de datos |
 | [Datos de prueba](#datos-de-prueba) | Nunca se cargaban en Render, porque sus contraseñas están en el repositorio | Se cargan en Render con `preparar_demo`, y `DJANGO_RESET_DEMO` limpia la base antes de una demo |
 | [Proceso](06-proceso.md#cambios-respecto-al-informe-4) | Reparto por capa (P1 a P8) | Grupos full-stack por épica |
@@ -110,6 +111,21 @@ Decisiones de la Épica 4:
 - **Eliminar (E4-04):** borra la fila con su archivo, después de confirmar en un diálogo que nombra el archivo. No hay papelera: lo que pasó queda solo en el registro, para no ocupar espacio con archivos que nadie ve.
 - **El alumno (E4-05 y E4-06):** ve y descarga el material de las secciones donde tiene una inscripción activa, también las de períodos anteriores y las desactivadas, como el syllabus; al desinscribirse deja de verlo. A diferencia del syllabus, la inscripción cuenta solo mientras la cuenta tenga el rol Alumno, la misma regla que se aplica al profesor y al ayudante con sus roles. Lo ve en la misma pantalla del panel del curso, sin quién subió o reemplazó cada archivo, solo cuándo. La API dice en `viewer` si quien pide es del equipo de la sección o alumno, porque una cuenta puede ser profesora en una sección y alumna en otra.
 
+## Asistencia
+
+Las tarjetas de la Épica 5 hablan de "una clase o fecha" y de "una marca" sin definirlas, y la Entrega 3 (figura 4) solo guardaba si el alumno estaba presente. Para E5-01 y E5-02 se definió:
+
+- **Clase:** una por sección y fecha. Dos clases el mismo día, por ejemplo cátedra y ayudantía, no se registran por separado. La clase es de la sección: al traspasarla (E2-22), sigue con ella.
+- **Marcas:** Presente, Ausente y Justificado. Justificado cuenta como asistencia en el porcentaje (E5-04, E5-06 y los reportes de la Épica 10); solo Ausente no cuenta.
+- **Registrar (E5-01):** todo alumno inscrito queda con una marca. La pantalla parte sin marcas, para que ninguna quede puesta por defecto, y no guarda mientras falte alguna. No se registra una clase en una sección sin alumnos inscritos.
+- **Fecha:** dentro del período de la sección y nunca posterior a hoy, en la hora de Chile.
+- **Una fecha ya registrada no se vuelve a registrar:** responde un error en la fecha. Corregir una marca es E5-03, que parte de la consulta por clase, como dice el PERT de la Épica 5 en el Informe 4.
+- **Quién:** solo el profesor responsable de la sección, mientras la cuenta tenga el rol Profesor, como dicen las tarjetas. El ayudante, el corrector y el Admin de Carrera no ven la asistencia, y el SuperAdmin no tiene secciones propias.
+- **Lo desactivado:** como el material, solo se registra en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos. Lo registrado se sigue consultando.
+- **Período que todavía no empieza:** no recibe clases (409), porque ninguna fecha cabe entre su inicio y hoy. La pantalla dice cuándo comienza en vez de ofrecer el formulario. Se agregó en la revisión del #73.
+- **Alumnos que cambian:** la consulta de una clase (E5-02) muestra a los inscritos hoy, como el libro de notas. Quien se inscribió después de la clase aparece sin registro, y quien se desinscribió no aparece, aunque su marca se conserva.
+- **Panel del curso:** "Asistencia" se activa para la cuenta con rol Profesor. Una cuenta que además es Alumno en otra sección la ve activa también ahí, y la pantalla responde que la sección no existe, hasta que E5-05 la active para el alumno.
+
 ## Evaluaciones y notas
 
 La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula el promedio. Se definió:
@@ -152,6 +168,7 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 | Cupos de la sección | Se guardan y se editan, pero no limitan las inscripciones (E2-16) |
 | Secciones de un curso en otro período | Las secciones nuevas quedan en el período de la sección 1, y la sigla no se repite en la carrera, así que un curso no puede tener secciones en otro período |
 | Opciones deshabilitadas en la navegación | El marco muestra como "próximamente" opciones de épicas futuras y algunas sin historia, como "Tareas", que está fuera del alcance ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)) |
+| Dos clases el mismo día | Una sección tiene una sola clase por fecha (E5-01) |
 | Rol Directorio | Se agrega con la Épica 10 |
 | Bitácora de auditoría | Épica 7 |
 | Copias de seguridad de la base | El plan Free de Render no las tiene |

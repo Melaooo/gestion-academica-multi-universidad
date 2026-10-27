@@ -58,6 +58,7 @@ El ámbito es el nombre de la carpeta que cambia: una app de `backend/` o una fe
 | `syllabus` | `backend/syllabus/`, `frontend/src/features/syllabus/` | Syllabus, propuestas y aprobación |
 | `grades` | `backend/grades/`, `frontend/src/features/grades/` | Evaluaciones, ponderaciones y notas |
 | `materials` | `backend/materials/`, `frontend/src/features/materials/` | Material del curso |
+| `attendance` | `backend/attendance/`, `frontend/src/features/attendance/` | Asistencia |
 | `platform` | `frontend/src/features/platform/` | Área SuperAdmin: universidades y sus administradores |
 | `users` | `frontend/src/features/users/` | Administradores y usuarios |
 | `assignments` | `frontend/src/features/assignments/` | Asignaciones de profesores, ayudantes y correctores |

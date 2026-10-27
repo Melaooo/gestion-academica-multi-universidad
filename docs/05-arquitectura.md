@@ -55,6 +55,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación y el promedio | E6-01 a E6-12 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
+| `attendance` | `/api/attendance/` | Clases de cada sección y la marca de asistencia de cada alumno | E5-01, E5-02 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -69,6 +70,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
+| `features/attendance` | Asistencia de una sección: el profesor registra cada clase y consulta sus marcas |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 
 ## Modelo de datos
@@ -107,6 +109,10 @@ erDiagram
     Section ||--o{ MaterialEvent : "registro del material"
     Material |o--o{ MaterialEvent : "acciones"
     User ||--o{ MaterialEvent : "quién"
+    Section ||--o{ ClassSession : "clases"
+    User ||--o{ ClassSession : "registrada por"
+    ClassSession ||--o{ AttendanceRecord : "marcas"
+    Enrollment ||--o{ AttendanceRecord : "asistencia del alumno"
 
     University {
         string name
@@ -204,11 +210,20 @@ erDiagram
         int size
         datetime created_at
     }
+    ClassSession {
+        date date
+        datetime created_at
+    }
+    AttendanceRecord {
+        string status
+    }
 ```
 
 `CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
 
 `Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). Al reemplazar el archivo, quién lo publicó y cuándo no cambian; `replaced_by` y `replaced_at` dicen quién lo reemplazó y cuándo. `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
+
+`ClassSession` es una clase de la sección en una fecha, con quién la registró y cuándo. `AttendanceRecord` es la marca de un alumno en esa clase: Presente, Ausente o Justificado. Cuelga de la inscripción, como la nota, así que se conserva si el alumno se desinscribe.
 
 Reglas que garantiza la base de datos, además de las validaciones de la API:
 
@@ -220,6 +235,7 @@ Reglas que garantiza la base de datos, además de las validaciones de la API:
 - Una evaluación no repite su nombre dentro de la sección, sin distinguir mayúsculas. Un alumno tiene una sola nota por evaluación, y toda nota está entre 1,0 y 7,0.
 - Un curso o una sección tiene a lo más una propuesta abierta y una versión vigente, y una propuesta rechazada siempre tiene motivo.
 - El nombre de un material no se repite en su sección, sin distinguir mayúsculas.
+- Una sección tiene a lo más una clase por fecha, y un alumno tiene una sola marca por clase.
 - Las relaciones usan `PROTECT`: no se borra nada que tenga datos asociados. Por eso eliminar solo funciona con lo que no tiene nada asociado, y lo demás se desactiva ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#eliminar-o-desactivar)).
 
 ## API

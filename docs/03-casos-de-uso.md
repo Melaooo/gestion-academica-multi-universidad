@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E4 y E6
+# Casos de uso: historias de usuario de E1 a E4, E5-01, E5-02 y E6
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -24,6 +24,7 @@ Salvo los inicios de sesión, todas las pantallas van dentro de un marco común:
 - [Épica 2: Creación y mantenimiento de cursos](#épica-2-creación-y-mantenimiento-de-cursos)
 - [Épica 3: Syllabus y planificación del curso](#épica-3-syllabus-y-planificación-del-curso)
 - [Épica 4: Material del curso](#épica-4-material-del-curso)
+- [Épica 5: Asistencia](#épica-5-asistencia)
 - [Épica 6: Registro de notas](#épica-6-registro-de-notas)
 - [Historias pendientes](#historias-pendientes)
 
@@ -1388,6 +1389,64 @@ Como Alumno, quiero descargar un material de mi curso, para utilizarlo fuera de 
 
 ---
 
+## Épica 5: Asistencia
+
+El profesor registra la asistencia de cada clase de su sección y la consulta, en lugar de llevarla en planillas. Por ahora están E5-01 y E5-02; corregir una marca (E5-03), la vista consolidada (E5-04) y lo que ve el alumno (E5-05 y E5-06) siguen pendientes.
+
+- Una clase es una fecha de la sección, y cada alumno inscrito tiene en ella una marca: Presente, Ausente o Justificado. Justificado cuenta como asistencia en el porcentaje (E5-04, E5-06 y la Épica 10).
+- La asistencia es de la sección, no del profesor: si la sección cambia de profesor (E2-22), el nuevo sigue con ella.
+- Solo la registra y la consulta el profesor de la sección. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#asistencia).
+
+### E5-01 · Registrar asistencia
+
+Como Profesor, quiero registrar la asistencia de los alumnos en una clase, para mantener un registro académico del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede registrar la asistencia de los alumnos inscritos para una clase o fecha de su sección.
+2. Se puede guardar una marca de asistencia para cada alumno inscrito.
+3. El registro queda asociado a la sección y a la clase o fecha correspondiente.
+4. Un profesor no puede registrar asistencia en una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/asistencia/nueva`, desde "Registrar clase" en la asistencia de la sección ("Asistencia" en el panel del curso). API: `POST /api/attendance/sections/<id>/`, con la fecha y una marca por alumno inscrito: Presente, Ausente o Justificado.
+- Todos los alumnos parten sin marca. La pantalla no envía mientras falte alguno y dice cuántos faltan; la API rechaza lo mismo (400 en `records`), y también un alumno repetido o que no está inscrito. Si algo falla, no se guarda nada.
+- La fecha parte en hoy y debe estar dentro del período de la sección, sin pasar de hoy (400 en `date`). Una sección tiene una sola clase por fecha: una fecha ya registrada responde 400, porque corregir una marca es de E5-03.
+- Al guardar, lleva a la clase con las marcas guardadas (E5-02).
+- Solo se registra en una sección activa de un período activo que ya comenzó, con su universidad, facultad, carrera y curso activos (409). Tampoco en una sección sin alumnos inscritos (400). En esos casos la pantalla no ofrece registrar y explica por qué; la API lo dice en `record_blocker`, por ejemplo «El período 2027-10 comienza el 01/03/2027.».
+- Un profesor sin la sección asignada, o de otra universidad, recibe 404, igual que el SuperAdmin, que no tiene secciones propias. El alumno, el ayudante y el corrector reciben 403.
+
+**Agregado en la implementación**
+
+- La clase guarda quién la registró y cuándo, y la consulta (E5-02) lo muestra.
+
+### E5-02 · Consultar asistencia por clase
+
+Como Profesor, quiero revisar la asistencia registrada para una clase, para verificar las marcas guardadas.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar la asistencia registrada para una clase o fecha de su sección.
+2. La consulta muestra la marca guardada para cada alumno inscrito.
+3. No se muestran registros de asistencia de secciones fuera del alcance del profesor.
+4. Los cambios guardados se reflejan al volver a consultar la clase.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/asistencia`, desde "Asistencia" en el panel del curso: las clases registradas, de la más reciente a la más antigua. API: `GET /api/attendance/sections/<id>/`. Cada fecha abre la clase en `/mis-cursos/<sectionId>/asistencia/<classId>`. API: `GET /api/attendance/classes/<id>/`.
+- La clase muestra la marca de cada alumno inscrito hoy. Quien se inscribió después de la clase aparece "Sin registro", y quien se desinscribió no aparece, aunque su marca se conserva, como en el libro de notas (E6-07).
+- El profesor consulta también las secciones de períodos anteriores y las desactivadas, donde ya no registra clases.
+- Al traspasar la sección (E2-22), el profesor nuevo ve su asistencia y el anterior deja de verla.
+- Una sección o una clase de otro profesor, o de otra universidad, responde 404.
+- Criterio 4: al volver a consultar la clase se ve lo que se guardó en E5-01. Corregir una marca llega con E5-03.
+
+**Agregado en la implementación**
+
+- La lista de clases muestra, para cada una, cuántos alumnos inscritos quedaron presentes, ausentes y justificados, cuántos no tienen marca y quién la registró.
+
+---
+
 ## Épica 6: Registro de notas
 
 Una nota pertenece a un alumno inscrito y a una evaluación de la sección, y tiene un estado: **Pendiente** de validación, **Oficial** o **Rechazada**. La del profesor es oficial desde que la ingresa; la de un ayudante o corrector queda pendiente hasta que el profesor la aprueba o la rechaza. Solo las oficiales las ve el alumno y entran al promedio. Las decisiones de esta épica están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas).
@@ -1602,13 +1661,13 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ## Historias pendientes
 
-### Épicas 5 y 7 a 10
+### E5-03 a E5-06 y Épicas 7 a 10
 
 Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
-| **E5 · Asistencia** (6) | E5-01 Registrar asistencia · E5-02 Consultar asistencia por clase · E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
+| **E5 · Asistencia** (4 de 6) | E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |

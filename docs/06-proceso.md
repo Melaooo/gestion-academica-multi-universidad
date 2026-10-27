@@ -182,7 +182,7 @@ El repositorio es privado y está en una cuenta gratuita, así que GitHub no apl
 | Informe 4 o reparto de la Entrega 5 | Ahora | Detalle |
 |---|---|---|
 | Reparto por capa: backend (P1 a P4), frontend (P5 a P7) e integración (P8) | Grupos full-stack por épica | Cada grupo programa el backend y el frontend de sus historias ([Organización del equipo](#organización-del-equipo)). |
-| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. |
+| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. |
 | Ramas solo desde `develop` | También desde otra rama de trabajo, con merge commit hacia ella | Para trabajar en paralelo sobre una misma funcionalidad, como E2-18 a E2-21 (PR #46). |
 | Sin CI | GitHub Actions en cada PR (PR #4) | No se integra un PR con el CI en rojo. |
 | Plantilla de PR con tarjeta, responsables, tipo, descripción y cómo probar | Plantilla con tarjeta, épica, tipo, descripción y cómo probar | Ver [la plantilla](#pull-requests-revisión-y-merge). |

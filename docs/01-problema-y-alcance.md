@@ -59,8 +59,8 @@ El alcance definido en la Entrega 2 es una aplicación web con el flujo completo
 | Bloque | Incluye | Épicas | Estado |
 |---|---|---|---|
 | Creación y mantenimiento de cursos | Flujo completo, con la validación del syllabus desde el inicio | E2, E3 | Implementado |
-| Materiales y syllabus | Material agrupado por curso; syllabus estandarizado siempre accesible | E3, E4 | Syllabus implementado; material pendiente |
-| Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Pendiente |
+| Materiales y syllabus | Material agrupado por curso; syllabus estandarizado siempre accesible | E3, E4 | Implementado; el material es de cada sección, no del curso ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso)) |
+| Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Notas implementadas (E6). De la asistencia, registrar y consultar cada clase (E5-01 y E5-02); el resto de E5 y la auditoría y el cierre de actas (E7), pendientes |
 | Historial y anuncios | Historial de las secciones cursadas; anuncios por curso o sección | E8, E9 | Pendiente |
 | Roles y multi-tenancy | Roles con visibilidad por facultad; cada universidad en su propio entorno; traspaso de una sección a otro profesor | E1, E2 | Implementado |
 | Reportes | Notas, rendimiento de cursos y desempeño de profesores, prioridad alta para el cliente | E10 | Pendiente |
@@ -116,5 +116,5 @@ Las preguntas al cliente de la Entrega 2 (tabla 6.1) y su estado.
 | Q2 | ¿Cómo es el flujo de excepción tras el cierre de actas? | Definida en el Informe 4: el profesor solicita la excepción y el Admin de Facultad la aprueba o rechaza (E7-06 a E7-10). |
 | Q3 | ¿Qué métricas exactas debe incluir el resumen que consulta el directorio? | Abierta; se refina con la Épica 10. |
 | Q4 | ¿El syllabus aprobado debe quedar versionado? | Implementado: cada versión aprobada se conserva como Reemplazada cuando se aprueba otra (E3-12). |
-| Q5 | Con dos cuentas separadas, ¿un profesor necesita compartir material entre ambas universidades? | Abierta; se refina con la Épica 4. Hoy los datos de cada universidad están separados. |
+| Q5 | Con dos cuentas separadas, ¿un profesor necesita compartir material entre ambas universidades? | Abierta. La Épica 4 no la resolvió: el material es de cada sección y los datos de cada universidad siguen separados, así que no se comparte entre cuentas. |
 | Q6 | ¿Cuánto tiempo toma hoy organizar un semestre completo? | Abierta. |
