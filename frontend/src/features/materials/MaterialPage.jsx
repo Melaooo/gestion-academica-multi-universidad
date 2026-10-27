@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useOutletContext, useParams } from "react-router-dom";
 
 import { usePageTitle } from "../../components/AppShell";
-import { Card, DataTable, ErrorBlock, Field, Icon, LoadingRows, Notice, StatusChip } from "../../components/ui";
-import { getSectionMaterials, materialFileUrl, uploadMaterial } from "./api";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  DataTable,
+  ErrorBlock,
+  Field,
+  Icon,
+  LoadingRows,
+  Notice,
+  StatusChip,
+} from "../../components/ui";
+import { deleteMaterial, getSectionMaterials, materialFileUrl, replaceMaterial, uploadMaterial } from "./api";
 import { ACCEPT, checkFile, formatDateTime, formatSize, opensInBrowser, typeLabel } from "./files";
 import "./materials.css";
 
@@ -31,8 +42,12 @@ const QUEUE_STATUS = {
 
 // Por qué la API no guardó un archivo: el error del campo (400), el de la sección (404 o 409)
 // o, si no responde, uno genérico.
-function uploadError(err) {
-  return err.data?.file?.join(" ") ?? err.data?.detail ?? "No se pudo subir el archivo.";
+function uploadError(err, fallback = "No se pudo subir el archivo.") {
+  return err.data?.file?.join(" ") ?? err.data?.detail ?? fallback;
+}
+
+function personName(user) {
+  return user.full_name || user.email;
 }
 
 // Nombre del material: abre en otra pestaña si es PDF o imagen; si no, lo descarga.
@@ -54,6 +69,20 @@ function MaterialLink({ material }) {
   );
 }
 
+// Fecha de publicación y, si el archivo se reemplazó (E4-03), quién lo hizo y cuándo.
+function Published({ material }) {
+  return (
+    <>
+      {formatDateTime(material.created_at)}
+      {material.replaced_at && (
+        <span className="sga-materials-replaced">
+          Reemplazado el {formatDateTime(material.replaced_at)} por {personName(material.replaced_by)}
+        </span>
+      )}
+    </>
+  );
+}
+
 const COLUMNS = [
   { key: "name", label: "Nombre", render: (material) => <MaterialLink material={material} /> },
   { key: "type", label: "Tipo", render: (material) => typeLabel(material.content_type) },
@@ -63,12 +92,8 @@ const COLUMNS = [
     align: "right",
     render: (material) => <span className="sga-num">{formatSize(material.size)}</span>,
   },
-  {
-    key: "uploaded_by",
-    label: "Subido por",
-    render: (material) => material.uploaded_by.full_name || material.uploaded_by.email,
-  },
-  { key: "created_at", label: "Publicado", render: (material) => formatDateTime(material.created_at) },
+  { key: "uploaded_by", label: "Subido por", render: (material) => personName(material.uploaded_by) },
+  { key: "created_at", label: "Publicado", render: (material) => <Published material={material} /> },
 ];
 
 // Lo que pasó con cada archivo elegido. Se anuncia a los lectores de pantalla a medida que avanza.
@@ -92,18 +117,29 @@ function UploadQueue({ items }) {
   );
 }
 
-// Material de una sección (E4-01 y E4-02): el profesor de la sección o su ayudante consultan lo
-// publicado y suben archivos. Se eligen varios a la vez y se suben de a uno, en orden; cada uno
-// muestra si quedó y, si no, por qué. Al terminar, la lista se vuelve a pedir a la API para
-// mostrar lo que quedó guardado. Un archivo que no se subió se vuelve a elegir.
+// Material de una sección (E4-01 a E4-04): el profesor de la sección o su ayudante consultan lo
+// publicado, suben archivos y reemplazan o eliminan cada uno. Se eligen varios a la vez y se
+// suben de a uno, en orden; cada uno muestra si quedó y, si no, por qué. Al terminar, la lista se
+// vuelve a pedir a la API para mostrar lo que quedó guardado. Un archivo que no se subió se
+// vuelve a elegir. Reemplazar no pide confirmación, porque elegir el archivo ya es la acción;
+// eliminar sí, nombrando el archivo.
 export default function MaterialPage({ from = "course" }) {
   const { sectionId } = useParams();
+  const { session } = useOutletContext();
   // { section, can_upload, materials }, o null mientras carga.
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   // Archivos de la última vez que se eligieron: { key, name, file, status, message, savedAs }.
   const [queue, setQueue] = useState([]);
   const [uploading, setUploading] = useState(false);
+  // Resultado de reemplazar o eliminar: { tone, text, focus }. Con `focus`, el aviso recibe el foco.
+  const [notice, setNotice] = useState(null);
+  const noticeRef = useRef(null);
+  // El material que se está reemplazando, y el que espera confirmación para eliminarse.
+  const [replacingId, setReplacingId] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
 
   const load = useCallback(
     () =>
@@ -119,6 +155,13 @@ export default function MaterialPage({ from = "course" }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Después de eliminar, la fila del botón que abrió el diálogo desaparece: el foco pasa al aviso,
+  // que el lector de pantalla anuncia, en vez de perderse en <body>. Corre después de que el
+  // diálogo devuelve el foco a ese botón.
+  useEffect(() => {
+    if (notice?.focus) noticeRef.current?.focus();
+  }, [notice]);
 
   usePageTitle("Material", breadcrumb(from, sectionId, data?.section.course));
 
@@ -136,6 +179,7 @@ export default function MaterialPage({ from = "course" }) {
       return { key: `${Date.now()}-${index}`, name: file.name, file, status: problem ? "failed" : "waiting", message: problem };
     });
     setQueue(items);
+    setNotice(null);
     setUploading(true);
     for (const item of items) {
       if (item.status === "failed") continue;
@@ -149,6 +193,65 @@ export default function MaterialPage({ from = "course" }) {
     }
     await load();
     setUploading(false);
+  }
+
+  async function handleReplace(material, event) {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    setQueue([]);
+    const problem = checkFile(file);
+    if (problem) {
+      setNotice({ tone: "danger", text: `No se reemplazó ${material.name}: ${problem}` });
+      return;
+    }
+    setNotice(null);
+    setReplacingId(material.id);
+    try {
+      const saved = await replaceMaterial(material.id, file);
+      setNotice({
+        tone: "success",
+        text:
+          saved.name === material.name
+            ? `Se reemplazó ${material.name}.`
+            : `Se reemplazó ${material.name}; ahora se llama ${saved.name}.`,
+      });
+    } catch (err) {
+      const reason = uploadError(err, "no se pudo subir el archivo.");
+      setNotice({ tone: "danger", text: `No se reemplazó ${material.name}: ${reason}` });
+    }
+    await load();
+    setReplacingId(null);
+  }
+
+  function closeDelete() {
+    setToDelete(null);
+    setDeleteError(null);
+  }
+
+  async function handleDelete() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteMaterial(toDelete.id);
+      setQueue([]);
+      setNotice({ tone: "success", text: `Se eliminó ${toDelete.name}.`, focus: true });
+      setToDelete(null);
+      await load();
+    } catch (err) {
+      if (err.status === 404 || err.status === 409) {
+        // Ya no está, o la sección dejó de recibir cambios: reintentar daría lo mismo, así que el
+        // diálogo se cierra, el motivo queda en un aviso y la lista se actualiza.
+        const reason = err.data?.detail ?? "ya no se puede eliminar.";
+        setNotice({ tone: "danger", text: `No se eliminó ${toDelete.name}: ${reason}`, focus: true });
+        setToDelete(null);
+        await load();
+      } else {
+        // Cualquier otro error (por ejemplo, sin conexión) deja el diálogo abierto para reintentar.
+        setDeleteError(err.data?.detail ?? "No se pudo eliminar el material.");
+      }
+    }
+    setDeleting(false);
   }
 
   if (error && !data) {
@@ -176,9 +279,55 @@ export default function MaterialPage({ from = "course" }) {
   const { section, can_upload: canUpload, materials } = data;
   const finished = !uploading && queue.length > 0;
   const uploaded = queue.filter((item) => item.status === "done").length;
+  // Mientras se sube, se reemplaza o se elimina, no se empieza otra operación.
+  const busy = uploading || replacingId !== null || deleting;
+  // El ayudante de una universidad que no usa roles de apoyo (E1-09) solo consulta, como en las notas.
+  const supportRolesOff = from === "support" && session.user.university?.uses_support_roles === false;
+
+  // Reemplazar y Eliminar, solo si la sección recibe cambios. Sus nombres accesibles empiezan por
+  // el texto visible y nombran el archivo.
+  const columns = canUpload
+    ? [
+        ...COLUMNS,
+        {
+          key: "actions",
+          label: "",
+          srLabel: "Acciones",
+          render: (material) => (
+            <div className="sga-materials-row-actions">
+              <label className="sga-btn sga-btn--ghost sga-btn--md sga-materials-pick" aria-disabled={busy || undefined}>
+                {replacingId === material.id ? (
+                  <span className="sga-spinner" aria-hidden="true" />
+                ) : (
+                  <Icon name="swap" size={16} />
+                )}
+                <span>{replacingId === material.id ? "Reemplazando…" : "Reemplazar"}</span>
+                <input
+                  type="file"
+                  className="sga-sr-only"
+                  accept={ACCEPT}
+                  aria-label={`Reemplazar ${material.name}`}
+                  disabled={busy}
+                  onChange={(event) => handleReplace(material, event)}
+                />
+              </label>
+              <Button
+                variant="ghost"
+                icon="trash"
+                aria-label={`Eliminar ${material.name}`}
+                disabled={busy}
+                onClick={() => setToDelete(material)}
+              >
+                Eliminar
+              </Button>
+            </div>
+          ),
+        },
+      ]
+    : COLUMNS;
 
   const picker = canUpload && (
-    <label className="sga-btn sga-btn--primary sga-btn--md sga-materials-pick" aria-disabled={uploading || undefined}>
+    <label className="sga-btn sga-btn--primary sga-btn--md sga-materials-pick" aria-disabled={busy || undefined}>
       {uploading ? <span className="sga-spinner" aria-hidden="true" /> : <Icon name="upload" size={16} />}
       <span>{uploading ? "Subiendo…" : "Subir archivos"}</span>
       {/* Oculto a la vista pero no con hidden, para que reciba el foco y se pueda elegir con el teclado. */}
@@ -189,7 +338,7 @@ export default function MaterialPage({ from = "course" }) {
         accept={ACCEPT}
         aria-label="Subir archivos de material"
         aria-describedby="materials-hint"
-        disabled={uploading}
+        disabled={busy}
         onChange={handlePick}
       />
     </label>
@@ -205,7 +354,9 @@ export default function MaterialPage({ from = "course" }) {
       </div>
       {!canUpload && (
         <Notice tone="info">
-          Esta sección ya no recibe material nuevo. Puedes abrir y descargar el que está publicado.
+          {supportRolesOff
+            ? "Esta universidad no usa ayudantes ni correctores: puedes abrir y descargar el material, pero no subir, reemplazar ni eliminar."
+            : "Esta sección ya no recibe material nuevo. Puedes abrir y descargar el que está publicado."}
         </Notice>
       )}
       {finished && (
@@ -213,6 +364,11 @@ export default function MaterialPage({ from = "course" }) {
           {uploaded === queue.length
             ? `Se ${uploaded === 1 ? "subió el archivo" : `subieron los ${uploaded} archivos`}.`
             : `Se ${uploaded === 1 ? "subió" : "subieron"} ${uploaded} de ${queue.length} archivos. Los que no se subieron hay que volver a elegirlos.`}
+        </Notice>
+      )}
+      {notice && (
+        <Notice ref={noticeRef} tabIndex={-1} tone={notice.tone}>
+          <span className="sga-materials-wrap">{notice.text}</span>
         </Notice>
       )}
       {error && <Notice tone="danger">{error.data?.detail ?? "No se pudo actualizar la lista de material."}</Notice>}
@@ -229,13 +385,24 @@ export default function MaterialPage({ from = "course" }) {
           )}
           {queue.length > 0 && <UploadQueue items={queue} />}
           <DataTable
-            columns={COLUMNS}
+            columns={columns}
             rows={materials}
             caption="Material publicado en la sección"
             empty="Todavía no hay material publicado en esta sección."
           />
         </div>
       </Card>
+      <ConfirmDialog
+        open={toDelete !== null}
+        title={toDelete && <span className="sga-materials-wrap">{`¿Eliminar ${toDelete.name}?`}</span>}
+        description="Deja de estar disponible en la sección y no se puede recuperar."
+        confirmLabel="Sí, eliminar"
+        tone="danger"
+        pending={deleting}
+        error={deleteError}
+        onConfirm={handleDelete}
+        onCancel={closeDelete}
+      />
     </div>
   );
 }

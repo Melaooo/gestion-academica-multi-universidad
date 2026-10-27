@@ -29,19 +29,26 @@ class SectionSerializer(serializers.ModelSerializer):
 
 class MaterialSerializer(serializers.ModelSerializer):
     """
-    Un material publicado, con su información de publicación (E4-01 y E4-02). El archivo
-    mismo se abre o se descarga aparte, desde su url.
+    Un material publicado, con su información de publicación (E4-01 y E4-02) y, si se
+    reemplazó, quién y cuándo (E4-03). El archivo mismo se abre o se descarga aparte, desde su url.
     """
 
     uploaded_by = serializers.SerializerMethodField()
+    replaced_by = serializers.SerializerMethodField()
     url = serializers.SerializerMethodField()
 
     class Meta:
         model = Material
-        fields = ['id', 'name', 'content_type', 'size', 'uploaded_by', 'created_at', 'url']
+        fields = [
+            'id', 'name', 'content_type', 'size', 'uploaded_by', 'created_at', 'replaced_by', 'replaced_at', 'url'
+        ]
 
     def get_uploaded_by(self, material):
         return user_data(material.uploaded_by)
+
+    def get_replaced_by(self, material):
+        # null si nunca se reemplazó (E4-03).
+        return material.replaced_by and user_data(material.replaced_by)
 
     def get_url(self, material):
         return reverse('material-file', args=[material.pk])
@@ -49,9 +56,9 @@ class MaterialSerializer(serializers.ModelSerializer):
 
 class MaterialUploadSerializer(serializers.Serializer):
     """
-    Lo que sube el profesor o el ayudante (POST, en multipart/form-data): un archivo en `file`,
-    de hasta 10 MB y de un tipo aceptado (files.FILE_TYPES), cuyo contenido corresponda a su
-    extensión. Se sube uno por solicitud.
+    Lo que sube el profesor o el ayudante (POST al publicar y PUT al reemplazar, en
+    multipart/form-data): un archivo en `file`, de hasta 10 MB y de un tipo aceptado
+    (files.FILE_TYPES), cuyo contenido corresponda a su extensión. Se sube uno por solicitud.
     """
 
     file = serializers.FileField()

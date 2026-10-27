@@ -14,6 +14,7 @@ from accounts.scoping import filter_by_university
 from institutions.models import University
 from organization.models import Faculty, Program
 from user_management.models import UserProfile
+from user_management.services import SUPPORT_ROLES_DISABLED
 
 from .files import CSV_NOT_UTF8, TOO_LARGE, TYPE_NOT_ALLOWED
 from .models import Material, MaterialAction, MaterialEvent
@@ -24,7 +25,10 @@ from .services import (
     PROGRAM_INACTIVE,
     SECTION_INACTIVE,
     UNIVERSITY_INACTIVE,
+    MaterialGone,
     available_name,
+    delete_material,
+    replace_material,
     upload_blocker,
     upload_material,
 )
@@ -48,6 +52,22 @@ def section_url(section):
 
 def file_url(material):
     return f'/api/materials/{material.pk}/file/'
+
+
+def material_url(material):
+    return f'/api/materials/{material.pk}/'
+
+
+def vanish(material):
+    """
+    Reemplaza a change_blocker para simular otra solicitud que elimina el material justo después de
+    que la vista lo leyó: lo borra y deja pasar.
+    """
+
+    def side_effect(*args):
+        Material.objects.filter(pk=material.pk).delete()
+
+    return side_effect
 
 
 def upload(name='guia.pdf', content=PDF, content_type='application/pdf'):
@@ -256,6 +276,12 @@ class AvailableNameTests(MaterialsTestCase):
 
         self.assertEqual(self.name('guia.pdf'), ('guia.pdf', 'guia.pdf'))
 
+    def test_al_reemplazar_no_cuenta_el_nombre_del_propio_material(self):
+        create_material(self.section, self.professor, 'guia.pdf')
+        copy = create_material(self.section, self.professor, 'guia-1.pdf', base_name='guia.pdf')
+
+        self.assertEqual(available_name(self.section, 'guia.pdf', exclude=copy), ('guia-1.pdf', 'guia.pdf'))
+
     def test_acorta_el_nombre_y_no_la_extension_si_el_numero_no_cabe(self):
         long_name = 'a' * 251 + '.pdf'
         create_material(self.section, self.professor, long_name)
@@ -307,6 +333,113 @@ class UploadMaterialServiceTests(MaterialsTestCase):
         self.assertFalse(Material.objects.exists())
 
 
+class ReplaceMaterialServiceTests(MaterialsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.material = upload_material(self.section, upload('guia.pdf'), self.professor)
+
+    def test_cambia_el_archivo_en_la_misma_fila(self):
+        replace_material(self.material, upload('informe.docx', ZIP), self.assistant)
+
+        material = Material.objects.get()
+        self.assertEqual(material.pk, self.material.pk)
+        self.assertEqual(material.name, 'informe.docx')
+        self.assertEqual(
+            material.content_type, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        )
+        self.assertEqual(material.size, len(ZIP))
+        self.assertEqual(bytes(material.content), ZIP)
+
+    def test_conserva_quien_lo_publico_y_cuando_y_guarda_quien_lo_reemplazo(self):
+        published_at = self.material.created_at
+
+        replace_material(self.material, upload('guia-v2.pdf'), self.assistant)
+
+        material = Material.objects.get()
+        self.assertEqual((material.uploaded_by, material.created_at), (self.professor, published_at))
+        self.assertEqual(material.replaced_by, self.assistant)
+        self.assertIsNotNone(material.replaced_at)
+
+    def test_con_el_mismo_nombre_no_le_agrega_numero(self):
+        replace_material(self.material, upload('GUIA.pdf'), self.professor)
+
+        self.assertEqual(Material.objects.get().name, 'guia.pdf')
+
+    def test_una_copia_reemplazada_con_su_mismo_nombre_sigue_siendo_copia(self):
+        copy = upload_material(self.section, upload('guia.pdf'), self.professor)
+
+        replace_material(copy, upload('guia-1.pdf'), self.professor)
+
+        copy.refresh_from_db()
+        self.assertEqual((copy.name, copy.base_name), ('guia-1.pdf', 'guia.pdf'))
+
+    def test_un_nombre_ocupado_por_otro_material_recibe_numero(self):
+        other = upload_material(self.section, upload('clase.pdf'), self.professor)
+
+        replace_material(other, upload('guia.pdf'), self.professor)
+
+        other.refresh_from_db()
+        self.assertEqual(other.name, 'guia-1.pdf')
+
+    def test_deja_el_reemplazo_en_el_registro(self):
+        replace_material(self.material, upload('guia-v2.pdf'), self.assistant)
+
+        event = MaterialEvent.objects.get(action=MaterialAction.REPLACED)
+        self.assertEqual(event.material, self.material)
+        self.assertEqual((event.name, event.size, event.user), ('guia-v2.pdf', len(PDF), self.assistant))
+
+    def test_si_otra_solicitud_lo_elimino_antes_lanza_material_gone_sin_registrar_nada(self):
+        Material.objects.filter(pk=self.material.pk).delete()
+
+        with self.assertRaises(MaterialGone):
+            replace_material(self.material, upload('guia-v2.pdf'), self.professor)
+
+        self.assertFalse(MaterialEvent.objects.filter(action=MaterialAction.REPLACED).exists())
+
+    def test_no_cambia_los_demas_materiales(self):
+        other = upload_material(self.section, upload('clase.pdf'), self.professor)
+
+        replace_material(self.material, upload('guia-v2.pdf'), self.professor)
+
+        other.refresh_from_db()
+        self.assertEqual((other.name, bytes(other.content)), ('clase.pdf', PDF))
+        self.assertIsNone(other.replaced_at)
+
+
+class DeleteMaterialServiceTests(MaterialsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.material = upload_material(self.section, upload('guia.pdf'), self.professor)
+        self.other = upload_material(self.section, upload('clase.pdf'), self.professor)
+
+    def test_borra_solo_ese_material(self):
+        delete_material(self.material, self.assistant)
+
+        self.assertEqual(list(Material.objects.values_list('name', flat=True)), ['clase.pdf'])
+
+    def test_deja_en_el_registro_que_archivo_se_elimino(self):
+        delete_material(self.material, self.assistant)
+
+        event = MaterialEvent.objects.get(action=MaterialAction.DELETED)
+        self.assertIsNone(event.material)
+        self.assertEqual(event.section, self.section)
+        self.assertEqual((event.name, event.content_type, event.size), ('guia.pdf', 'application/pdf', len(PDF)))
+        self.assertEqual(event.user, self.assistant)
+
+    def test_si_otra_solicitud_lo_elimino_antes_lanza_material_gone_sin_registrar_nada(self):
+        Material.objects.filter(pk=self.material.pk).delete()
+
+        with self.assertRaises(MaterialGone):
+            delete_material(self.material, self.professor)
+
+        self.assertFalse(MaterialEvent.objects.filter(action=MaterialAction.DELETED).exists())
+
+    def test_libera_el_nombre(self):
+        delete_material(self.material, self.professor)
+
+        self.assertEqual(available_name(self.section, 'guia.pdf'), ('guia.pdf', 'guia.pdf'))
+
+
 class MaterialsApiTestCase(MaterialsTestCase):
     """Base de las pruebas de la API: el profesor de la sección tiene la sesión iniciada."""
 
@@ -352,6 +485,8 @@ class SectionMaterialsApiTests(MaterialsApiTestCase):
             'size': len(PDF),
             'uploaded_by': {'id': self.professor.pk, 'email': 'profesor@prueba.cl', 'full_name': 'Profesor'},
             'created_at': timezone.localtime(material.created_at).isoformat(),
+            'replaced_by': None,
+            'replaced_at': None,
             'url': f'/api/materials/{material.pk}/file/',
         }])
 
@@ -493,6 +628,8 @@ class UploadMaterialApiTests(MaterialsApiTestCase):
             'size': len(PDF),
             'uploaded_by': {'id': self.professor.pk, 'email': 'profesor@prueba.cl', 'full_name': 'Profesor'},
             'created_at': timezone.localtime(material.created_at).isoformat(),
+            'replaced_by': None,
+            'replaced_at': None,
             'url': f'/api/materials/{material.pk}/file/',
         })
         self.assertEqual(material.section, self.section)
@@ -646,6 +783,231 @@ class UploadMaterialApiTests(MaterialsApiTestCase):
         SectionSupportStaffMember.objects.create(section=self.section, user=grader, role=GRADER)
 
         self.assertEqual(self.post(upload()).status_code, 403)
+
+
+class ReplaceMaterialApiTests(MaterialsApiTestCase):
+    """PUT <id>/: reemplaza el archivo de un material de la sección (E4-03)."""
+
+    def setUp(self):
+        super().setUp()
+        self.material = upload_material(self.section, upload('guia.pdf'), self.professor)
+
+    def put(self, file, material=None):
+        return self.client.put(material_url(material or self.material), {'file': file}, format='multipart')
+
+    def test_reemplaza_el_archivo_y_responde_el_material(self):
+        response = self.put(upload('guia-v2.pdf'))
+
+        self.assertEqual(response.status_code, 200)
+        material = Material.objects.get()
+        data = response.json()
+        self.assertEqual(data['id'], self.material.pk)
+        self.assertEqual(data['name'], 'guia-v2.pdf')
+        self.assertEqual(data['uploaded_by']['email'], 'profesor@prueba.cl')
+        self.assertEqual(
+            data['replaced_by'], {'id': self.professor.pk, 'email': 'profesor@prueba.cl', 'full_name': 'Profesor'}
+        )
+        self.assertEqual(data['replaced_at'], timezone.localtime(material.replaced_at).isoformat())
+
+    def test_la_descarga_entrega_el_archivo_nuevo(self):
+        self.put(upload('datos.csv', CSV, 'text/csv'))
+
+        response = self.client.get(file_url(self.material))
+
+        self.assertEqual(response.getvalue(), CSV)
+        self.assertEqual(response['Content-Disposition'], 'attachment; filename="datos.csv"')
+
+    def test_la_lista_muestra_el_reemplazo(self):
+        self.put(upload('guia-v2.pdf'))
+
+        materials = self.client.get(section_url(self.section)).json()['materials']
+
+        self.assertEqual(
+            [(m['name'], m['replaced_by']['email']) for m in materials], [('guia-v2.pdf', 'profesor@prueba.cl')]
+        )
+
+    def test_el_ayudante_de_la_seccion_reemplaza(self):
+        self.client.force_login(self.assistant)
+
+        response = self.put(upload('guia-v2.pdf'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['replaced_by']['email'], 'ayudante@prueba.cl')
+
+    def test_rechaza_un_archivo_no_valido_y_deja_el_anterior(self):
+        response = self.put(upload('pagina.html', b'<html></html>'))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'file': [TYPE_NOT_ALLOWED]})
+        material = Material.objects.get()
+        self.assertEqual((material.name, bytes(material.content)), ('guia.pdf', PDF))
+        self.assertIsNone(material.replaced_at)
+
+    def test_exige_el_archivo(self):
+        response = self.client.put(material_url(self.material), {}, format='multipart')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(list(response.json()), ['file'])
+
+    def test_una_seccion_desactivada_responde_409_antes_de_revisar_el_archivo(self):
+        Section.objects.filter(pk=self.section.pk).update(is_active=False)
+
+        response = self.put(upload('pagina.html', b'<html></html>'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': SECTION_INACTIVE})
+
+    def test_el_material_de_un_periodo_desactivado_no_se_reemplaza(self):
+        AcademicPeriod.objects.filter(pk=self.section.academic_period_id).update(is_active=False)
+
+        response = self.put(upload('guia-v2.pdf'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': PERIOD_INACTIVE})
+
+    def test_si_otra_solicitud_lo_elimina_mientras_tanto_responde_404(self):
+        with mock.patch('materials.views.change_blocker', side_effect=vanish(self.material)):
+            response = self.put(upload('guia-v2.pdf'))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El material no existe.'})
+
+    def test_responde_404_a_otro_profesor(self):
+        self.login_as(Role.PROFESSOR)
+
+        response = self.put(upload('guia-v2.pdf'))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': 'El material no existe.'})
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        ensayo = University.objects.create(name='Universidad de Ensayo', domain='ensayo.cl')
+        self.login_as(Role.PROFESSOR, 'profesor', university=ensayo)
+
+        self.assertEqual(self.put(upload('guia-v2.pdf')).status_code, 404)
+
+    def test_rechaza_al_alumno_inscrito(self):
+        student = self.login_as(Role.STUDENT, 'alumno')
+        Enrollment.objects.create(section=self.section, student=student)
+
+        self.assertEqual(self.put(upload('guia-v2.pdf')).status_code, 403)
+
+    def test_rechaza_al_corrector_de_la_seccion(self):
+        grader = self.login_as(Role.GRADER, 'corrector')
+        SectionSupportStaffMember.objects.create(section=self.section, user=grader, role=GRADER)
+
+        self.assertEqual(self.put(upload('guia-v2.pdf')).status_code, 403)
+
+
+class DeleteMaterialApiTests(MaterialsApiTestCase):
+    """DELETE <id>/: elimina un material de la sección (E4-04)."""
+
+    def setUp(self):
+        super().setUp()
+        self.material = upload_material(self.section, upload('guia.pdf'), self.professor)
+        self.other = upload_material(self.section, upload('clase.pdf'), self.professor)
+
+    def test_elimina_el_material_y_responde_204(self):
+        response = self.client.delete(material_url(self.material))
+
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(list(Material.objects.values_list('name', flat=True)), ['clase.pdf'])
+
+    def test_deja_de_aparecer_en_la_lista_y_ya_no_se_descarga(self):
+        # E4-02, criterio 4: los eliminados dejan de aparecer como material vigente.
+        self.client.delete(material_url(self.material))
+
+        materials = self.client.get(section_url(self.section)).json()['materials']
+
+        self.assertEqual([m['name'] for m in materials], ['clase.pdf'])
+        self.assertEqual(self.client.get(file_url(self.material)).status_code, 404)
+
+    def test_el_ayudante_de_la_seccion_elimina(self):
+        self.client.force_login(self.assistant)
+
+        self.assertEqual(self.client.delete(material_url(self.material)).status_code, 204)
+
+    def test_una_seccion_desactivada_responde_409(self):
+        Section.objects.filter(pk=self.section.pk).update(is_active=False)
+
+        response = self.client.delete(material_url(self.material))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': SECTION_INACTIVE})
+        self.assertEqual(Material.objects.count(), 2)
+
+    def test_un_profesor_no_elimina_material_de_una_seccion_que_no_tiene_asignada(self):
+        # E4-04, criterio 4.
+        self.login_as(Role.PROFESSOR)
+
+        response = self.client.delete(material_url(self.material))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(Material.objects.count(), 2)
+
+    def test_responde_404_a_un_profesor_de_otra_universidad(self):
+        ensayo = University.objects.create(name='Universidad de Ensayo', domain='ensayo.cl')
+        self.login_as(Role.PROFESSOR, 'profesor', university=ensayo)
+
+        self.assertEqual(self.client.delete(material_url(self.material)).status_code, 404)
+
+    def test_rechaza_al_alumno_inscrito(self):
+        student = self.login_as(Role.STUDENT, 'alumno')
+        Enrollment.objects.create(section=self.section, student=student)
+
+        self.assertEqual(self.client.delete(material_url(self.material)).status_code, 403)
+
+    def test_responde_404_si_ya_se_elimino(self):
+        self.client.delete(material_url(self.material))
+
+        self.assertEqual(self.client.delete(material_url(self.material)).status_code, 404)
+
+    def test_si_otra_solicitud_lo_elimina_mientras_tanto_responde_404(self):
+        with mock.patch('materials.views.change_blocker', side_effect=vanish(self.material)):
+            response = self.client.delete(material_url(self.material))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(MaterialEvent.objects.filter(action=MaterialAction.DELETED).count(), 0)
+
+
+class SupportRolesDisabledApiTests(MaterialsApiTestCase):
+    """
+    Si la universidad no usa roles de apoyo (E1-09), el ayudante consulta y descarga el material,
+    pero no lo sube, reemplaza ni elimina (409), igual que al ingresar notas. El profesor sigue igual.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.material = upload_material(self.section, upload('guia.pdf'), self.professor)
+        University.objects.filter(pk=self.prueba.pk).update(uses_support_roles=False)
+        self.client.force_login(self.assistant)
+
+    def test_el_ayudante_consulta_y_descarga_pero_no_puede_subir(self):
+        data = self.client.get(section_url(self.section)).json()
+
+        self.assertIs(data['can_upload'], False)
+        self.assertEqual(len(data['materials']), 1)
+        self.assertEqual(self.client.get(file_url(self.material)).status_code, 200)
+
+    def test_el_ayudante_no_sube_reemplaza_ni_elimina(self):
+        responses = [
+            self.post(upload('clase.pdf')),
+            self.client.put(material_url(self.material), {'file': upload('guia-v2.pdf')}, format='multipart'),
+            self.client.delete(material_url(self.material)),
+        ]
+
+        for response in responses:
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json(), {'detail': SUPPORT_ROLES_DISABLED})
+        material = Material.objects.get()
+        self.assertEqual((material.name, material.replaced_at), ('guia.pdf', None))
+
+    def test_el_profesor_sigue_subiendo_y_cambiando_material(self):
+        self.client.force_login(self.professor)
+
+        self.assertIs(self.client.get(section_url(self.section)).json()['can_upload'], True)
+        self.assertEqual(self.post(upload('clase.pdf')).status_code, 201)
+        self.assertEqual(self.client.delete(material_url(self.material)).status_code, 204)
 
 
 class MaterialFileApiTests(MaterialsApiTestCase):

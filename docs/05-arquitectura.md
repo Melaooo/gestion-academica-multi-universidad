@@ -54,7 +54,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación y el promedio | E6-01 a E6-12 |
-| `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01, E4-02 |
+| `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-04 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -103,7 +103,7 @@ erDiagram
     SectionStructure ||--o{ ScheduleEntry : "cronograma"
     StructureUnit |o--o{ ScheduleEntry : "unidad"
     Section ||--o{ Material : "material"
-    User ||--o{ Material : "subido por"
+    User ||--o{ Material : "subido por, reemplazado por"
     Section ||--o{ MaterialEvent : "registro del material"
     Material |o--o{ MaterialEvent : "acciones"
     User ||--o{ MaterialEvent : "quién"
@@ -195,6 +195,7 @@ erDiagram
         int size
         bytes content
         datetime created_at
+        datetime replaced_at
     }
     MaterialEvent {
         string action
@@ -207,7 +208,7 @@ erDiagram
 
 `CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
 
-`Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
+`Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). Al reemplazar el archivo, quién lo publicó y cuándo no cambian; `replaced_by` y `replaced_at` dicen quién lo reemplazó y cuándo. `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
 
 Reglas que garantiza la base de datos, además de las validaciones de la API:
 

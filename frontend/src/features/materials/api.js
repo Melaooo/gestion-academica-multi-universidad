@@ -4,9 +4,10 @@ import { apiFetch } from "../../api/client";
 // así que si la API cambia una ruta, se corrige solo aquí.
 const BASE = "/api/materials";
 
-// La sección, si recibe material nuevo y su material, del más nuevo al más antiguo:
-// { section: { id, number, course, period }, can_upload,
-//   materials: [{ id, name, content_type, size, uploaded_by, created_at, url }] }.
+// La sección, si quien pide puede subir y cambiar material en ella, y su material, del más nuevo
+// al más antiguo: { section: { id, number, course, period }, can_upload, materials: [{ id, name,
+// content_type, size, uploaded_by, created_at, replaced_by, replaced_at, url }] }. `replaced_by`
+// y `replaced_at` son null si el archivo nunca se reemplazó (E4-03).
 export function getSectionMaterials(sectionId) {
   return apiFetch(`${BASE}/sections/${sectionId}/`);
 }
@@ -17,6 +18,19 @@ export function uploadMaterial(sectionId, file) {
   const form = new FormData();
   form.append("file", file);
   return apiFetch(`${BASE}/sections/${sectionId}/`, { method: "POST", body: form });
+}
+
+// Reemplaza el archivo de un material (E4-03). La API responde el material, con el nombre del
+// archivo nuevo (numerado si ya estaba en la sección) y quién lo reemplazó y cuándo.
+export function replaceMaterial(id, file) {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch(`${BASE}/${id}/`, { method: "PUT", body: form });
+}
+
+// Elimina un material (E4-04). La API responde 204.
+export function deleteMaterial(id) {
+  return apiFetch(`${BASE}/${id}/`, { method: "DELETE" });
 }
 
 // El enlace para abrir o descargar el archivo: `material.url` es una ruta de la API, con el

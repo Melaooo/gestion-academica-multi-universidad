@@ -17,7 +17,8 @@ class MaterialManager(models.Manager):
 
 class Material(models.Model):
     """
-    Archivo que el profesor o un ayudante publica en una sección (E4-01).
+    Archivo que el profesor o un ayudante publica en una sección (E4-01). Los mismos lo
+    reemplazan (E4-03), en la misma fila, y lo eliminan (E4-04), borrando la fila.
 
     Pertenece a la sección y no a quien lo subió: si la sección cambia de profesor (E2-22),
     el nuevo sigue con su material. No se puede borrar una sección que tenga material.
@@ -50,6 +51,17 @@ class Material(models.Model):
         verbose_name='subido por',
     )
     created_at = models.DateTimeField('fecha de publicación', auto_now_add=True)
+    # Al reemplazar el archivo se conservan quién lo publicó y cuándo; estos dicen quién lo
+    # reemplazó por última vez y cuándo. Vacíos si nunca se reemplazó.
+    replaced_at = models.DateTimeField('fecha de reemplazo', null=True, blank=True)
+    replaced_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='reemplazado por',
+    )
 
     objects = MaterialManager()
 

@@ -3,6 +3,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppShell from "../../components/AppShell";
+import { installDialogMock } from "../academics/testUtils";
 import * as api from "./api";
 import { TYPE_NOT_ALLOWED } from "./files";
 import MaterialPage from "./MaterialPage";
@@ -10,8 +11,12 @@ import MaterialPage from "./MaterialPage";
 vi.mock("./api", () => ({
   getSectionMaterials: vi.fn(),
   uploadMaterial: vi.fn(),
+  replaceMaterial: vi.fn(),
+  deleteMaterial: vi.fn(),
   materialFileUrl: (material) => `http://api${material.url}`,
 }));
+
+installDialogMock();
 
 const SECTION = {
   id: 7,
@@ -30,6 +35,8 @@ function material(fields) {
     size: 178 * 1024,
     uploaded_by: PROFESSOR,
     created_at: "2026-10-26T15:02:11.123456-03:00",
+    replaced_by: null,
+    replaced_at: null,
     url: "/api/materials/1/file/",
     ...fields,
   };
@@ -59,10 +66,10 @@ function deferred() {
 }
 
 // La pantalla con el contexto que le da App (la sesión). Con `shell` va dentro del marco real,
-// para probar el breadcrumb.
-function renderPage({ from, shell = false } = {}) {
+// para probar el breadcrumb. `university` es la de la sesión, con `uses_support_roles`.
+function renderPage({ from, shell = false, university } = {}) {
   const path = from === "support" ? "/secciones-de-apoyo/7/material" : "/mis-cursos/7/material";
-  const session = { authenticated: true, user: { email: "profesor@prueba.cl", roles: ["professor"] } };
+  const session = { authenticated: true, user: { email: "profesor@prueba.cl", roles: ["professor"], university } };
   const outlet = <Outlet context={{ session }} />;
   const router = createMemoryRouter(
     [
@@ -293,5 +300,197 @@ describe("MaterialPage: subir material (E4-01)", () => {
     const input = await screen.findByLabelText("Subir archivos de material");
     expect(input.multiple).toBe(true);
     expect(input.getAttribute("accept")).toBe(".pdf,.docx,.pptx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.zip");
+  });
+});
+
+describe("MaterialPage: reemplazar material (E4-03)", () => {
+  const ASSISTANT = { id: 11, email: "ayudante@prueba.cl", full_name: "Camila Fuentes" };
+
+  function pickReplacement(name, file) {
+    fireEvent.change(screen.getByLabelText(`Reemplazar ${name}`), { target: { files: [file] } });
+  }
+
+  it("muestra quién reemplazó el archivo y cuándo, bajo la fecha de publicación", async () => {
+    api.getSectionMaterials.mockResolvedValue(
+      state({ materials: [material({ replaced_by: ASSISTANT, replaced_at: "2026-10-27T09:30:00-03:00" })] }),
+    );
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: /guia\.pdf/ });
+    const row = link.closest("tr");
+    expect(within(row).getByText("Ana Rojas")).toBeTruthy();
+    expect(within(row).getByText("Reemplazado el 27-10-2026, 09:30 por Camila Fuentes")).toBeTruthy();
+  });
+
+  it("reemplaza el archivo, avisa el nombre nuevo y vuelve a pedir la lista", async () => {
+    api.getSectionMaterials
+      .mockResolvedValueOnce(state({ materials: [material()] }))
+      .mockResolvedValueOnce(state({ materials: [material({ name: "guia-v2.pdf", replaced_by: PROFESSOR, replaced_at: "2026-10-27T09:30:00-03:00" })] }));
+    api.replaceMaterial.mockResolvedValue(material({ name: "guia-v2.pdf" }));
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    const file = upload("guia-v2.pdf");
+    pickReplacement("guia.pdf", file);
+
+    expect(await screen.findByText("Se reemplazó guia.pdf; ahora se llama guia-v2.pdf.")).toBeTruthy();
+    expect(api.replaceMaterial).toHaveBeenCalledWith(1, file);
+    expect(api.getSectionMaterials).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("link", { name: /guia-v2\.pdf/ })).toBeTruthy();
+  });
+
+  it("con el mismo nombre avisa solo que se reemplazó", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material()] }));
+    api.replaceMaterial.mockResolvedValue(material());
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    pickReplacement("guia.pdf", upload("guia.pdf"));
+
+    expect(await screen.findByText("Se reemplazó guia.pdf.")).toBeTruthy();
+  });
+
+  it("no envía un archivo de otro tipo o de más de 10 MB", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material()] }));
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    pickReplacement("guia.pdf", upload("notas.txt"));
+
+    expect(screen.getByText(`No se reemplazó guia.pdf: ${TYPE_NOT_ALLOWED}`)).toBeTruthy();
+    expect(api.replaceMaterial).not.toHaveBeenCalled();
+  });
+
+  it("muestra por qué la API no lo reemplazó", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material()] }));
+    api.replaceMaterial.mockRejectedValue(apiError(400, { file: ["El contenido no corresponde a un archivo .pdf."] }));
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    pickReplacement("guia.pdf", upload("falso.pdf"));
+
+    expect(await screen.findByText("No se reemplazó guia.pdf: El contenido no corresponde a un archivo .pdf.")).toBeTruthy();
+  });
+});
+
+describe("MaterialPage: eliminar material (E4-04)", () => {
+  async function renderWithMaterials() {
+    api.getSectionMaterials.mockResolvedValueOnce(
+      state({ materials: [material(), material({ id: 2, name: "clase.pdf", url: "/api/materials/2/file/" })] }),
+    );
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+  }
+
+  it("pide confirmación nombrando el archivo, lo elimina y vuelve a pedir la lista", async () => {
+    await renderWithMaterials();
+    api.deleteMaterial.mockResolvedValue(null);
+    api.getSectionMaterials.mockResolvedValueOnce(
+      state({ materials: [material({ id: 2, name: "clase.pdf", url: "/api/materials/2/file/" })] }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar guia.pdf" }));
+    const dialog = screen.getByRole("dialog", { name: "¿Eliminar guia.pdf?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sí, eliminar" }));
+
+    expect(await screen.findByText("Se eliminó guia.pdf.")).toBeTruthy();
+    expect(api.deleteMaterial).toHaveBeenCalledWith(1);
+    expect(screen.queryByRole("link", { name: /guia\.pdf/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /clase\.pdf/ })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("cancelar no elimina nada", async () => {
+    await renderWithMaterials();
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar guia.pdf" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+
+    expect(api.deleteMaterial).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("después de eliminar, el foco pasa al aviso y no se pierde con la fila", async () => {
+    await renderWithMaterials();
+    api.deleteMaterial.mockResolvedValue(null);
+    api.getSectionMaterials.mockResolvedValueOnce(
+      state({ materials: [material({ id: 2, name: "clase.pdf", url: "/api/materials/2/file/" })] }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar guia.pdf" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, eliminar" }));
+
+    const notice = (await screen.findByText("Se eliminó guia.pdf.")).closest(".sga-notice");
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+  });
+
+  it("mientras elimina y recarga la lista, no deja empezar otra operación", async () => {
+    await renderWithMaterials();
+    let finishDelete;
+    api.deleteMaterial.mockReturnValue(new Promise((resolve) => (finishDelete = resolve)));
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar guia.pdf" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, eliminar" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Eliminar clase.pdf", hidden: true }).disabled).toBe(true));
+    expect(screen.getByLabelText("Reemplazar clase.pdf").disabled).toBe(true);
+    expect(screen.getByLabelText("Subir archivos de material").disabled).toBe(true);
+    api.getSectionMaterials.mockResolvedValueOnce(
+      state({ materials: [material({ id: 2, name: "clase.pdf", url: "/api/materials/2/file/" })] }),
+    );
+    finishDelete(null);
+    await screen.findByText("Se eliminó guia.pdf.");
+  });
+
+  it("si ya no existe o la sección dejó de recibir cambios, cierra el diálogo, avisa y actualiza la lista", async () => {
+    for (const [status, detail] of [
+      [404, "El material no existe."],
+      [409, "La sección está desactivada."],
+    ]) {
+      await renderWithMaterials();
+      api.deleteMaterial.mockRejectedValueOnce(apiError(status, { detail }));
+      api.getSectionMaterials.mockResolvedValueOnce(state({ can_upload: false, materials: [] }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Eliminar guia.pdf" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, eliminar" }));
+
+      expect(await screen.findByText(`No se eliminó guia.pdf: ${detail}`)).toBeTruthy();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(api.getSectionMaterials).toHaveBeenCalledTimes(2);
+      cleanup();
+      vi.resetAllMocks();
+    }
+  });
+
+  it("ante otro error deja el diálogo abierto con el motivo, para reintentar", async () => {
+    await renderWithMaterials();
+    api.deleteMaterial.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar guia.pdf" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, eliminar" }));
+
+    expect(await within(screen.getByRole("dialog")).findByText("No se pudo eliminar el material.")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, eliminar" })).toBeTruthy();
+  });
+
+  it("al ayudante de una universidad sin roles de apoyo le explica por qué solo puede consultar", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ can_upload: false, materials: [material()] }));
+
+    renderPage({ from: "support", university: { id: 1, name: "Universidad de Prueba", uses_support_roles: false } });
+
+    expect(await screen.findByText(/Esta universidad no usa ayudantes ni correctores/)).toBeTruthy();
+    expect(screen.queryByLabelText("Subir archivos de material")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Eliminar guia.pdf" })).toBeNull();
+  });
+
+  it("en una sección que ya no recibe cambios no ofrece reemplazar ni eliminar", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ can_upload: false, materials: [material()] }));
+
+    renderPage();
+
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+    expect(screen.queryByRole("button", { name: "Eliminar guia.pdf" })).toBeNull();
+    expect(screen.queryByLabelText("Reemplazar guia.pdf")).toBeNull();
   });
 });

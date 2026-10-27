@@ -10,8 +10,8 @@ class MaterialAdmin(admin.ModelAdmin):
     y deja el registro; aquí no se agrega, cambia ni borra. El contenido no se muestra.
     """
 
-    list_display = ['name', 'section', 'content_type', 'size', 'uploaded_by', 'created_at']
-    list_select_related = ['section__course', 'section__academic_period', 'uploaded_by']
+    list_display = ['name', 'section', 'content_type', 'size', 'uploaded_by', 'created_at', 'replaced_by', 'replaced_at']
+    list_select_related = ['section__course', 'section__academic_period', 'uploaded_by', 'replaced_by']
     search_fields = ['name', 'section__course__code', 'section__course__name']
     exclude = ['content']
 
