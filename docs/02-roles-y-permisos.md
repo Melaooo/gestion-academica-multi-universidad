@@ -29,7 +29,7 @@ Los ocho primeros están implementados en `accounts.models.Role`. Directorio tod
 
 ## Permisos implementados
 
-Cubren E1 a E4, E5-01, E5-02 y E6.
+Cubren E1 a E4, E5-01 a E5-04 y E6.
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -58,7 +58,7 @@ Cubren E1 a E4, E5-01, E5-02 y E6.
 | Consultar el syllabus y el cronograma vigentes (E3-02, E3-13) | — | — | — | — | Sí | Sí | — |
 | Ver y descargar el material de mis secciones (E4-05, E4-06) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — |
 | Subir, consultar, abrir, reemplazar y eliminar el material de la sección (E4-01 a E4-04) | — | — | — | — | Sí | — | Solo el Ayudante; si la universidad no usa roles de apoyo, solo consulta y abre |
-| Registrar la asistencia de una clase y consultarla (E5-01, E5-02) | — | — | — | — | Sí, de sus secciones | — | — |
+| Registrar la asistencia de una clase, consultarla y corregirla, y consultar el resumen por alumno (E5-01 a E5-04) | — | — | — | — | Sí, de sus secciones | — | — |
 | Evaluaciones y ponderaciones: crear, consultar, editar y eliminar (E6-01 a E6-05) | — | — | — | — | Sí, de sus secciones | — | — |
 | Ingresar notas oficiales (E6-06) | — | — | — | — | Sí, de sus secciones | — | — |
 | Ingresar notas pendientes de validación (E6-08) | — | — | — | — | — | — | Sí, de sus secciones y si la universidad usa roles de apoyo |

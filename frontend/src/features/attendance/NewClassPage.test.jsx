@@ -8,6 +8,8 @@ vi.mock("./api", () => ({
   getSectionAttendance: vi.fn(),
   recordClass: vi.fn(),
   getClass: vi.fn(),
+  correctClass: vi.fn(),
+  getSectionSummary: vi.fn(),
 }));
 
 const PATH = "/mis-cursos/7/asistencia/nueva";

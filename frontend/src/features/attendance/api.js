@@ -20,9 +20,24 @@ export function recordClass(sectionId, body) {
   return apiFetch(`${BASE}/sections/${sectionId}/`, { method: "POST", body });
 }
 
-// Una clase con la marca de cada alumno inscrito hoy (E5-02): { section, class_session: { id,
-// date, recorded_by, created_at }, students: [{ enrollment, student, status }] }. `status` es null
-// si el alumno se inscribió después de la clase.
+// Una clase con la marca de cada alumno inscrito hoy (E5-02): { section, can_record,
+// record_blocker, class_session: { id, date, recorded_by, created_at }, students: [{ enrollment,
+// student, status }] }. `status` es null si el alumno se inscribió después de la clase.
+// `can_record` y `record_blocker` dicen si la sección admite corregirla, como en la lista.
 export function getClass(classId) {
   return apiFetch(`${BASE}/classes/${classId}/`);
+}
+
+// Corrige marcas de una clase (E5-03) con { records: [{ enrollment, status }] }: solo las que
+// cambian, y también las de quien no tenía marca. Las demás quedan como estaban. Responde lo mismo
+// que getClass.
+export function correctClass(classId, body) {
+  return apiFetch(`${BASE}/classes/${classId}/`, { method: "PUT", body });
+}
+
+// La asistencia consolidada de la sección (E5-04): { section, classes, students: [{ enrollment,
+// student, counts: { present, absent, excused, missing }, percentage }] }. `classes` es cuántas
+// clases hay registradas. `percentage` es un entero, o null si el alumno no tiene marcas.
+export function getSectionSummary(sectionId) {
+  return apiFetch(`${BASE}/sections/${sectionId}/summary/`);
 }

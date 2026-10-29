@@ -75,6 +75,25 @@
   font-weight: var(--sga-fw-medium);
 }
 
+/* ---------- Tablas con totales (lista de clases y resumen) ---------- */
+/* En ui.css, `.sga-table th` alinea a la izquierda y gana sobre `.sga-table__num`: los títulos
+   de las columnas numéricas quedan a la derecha, sobre sus números. */
+.sga-attendance-table th.sga-table__num {
+  text-align: right;
+}
+
+/* ---------- Resumen por alumno (E5-04) ---------- */
+.sga-attendance-percent {
+  font-weight: var(--sga-fw-medium);
+}
+
+.sga-attendance-note {
+  margin: 0;
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
 @media (max-width: 767px) {
   .sga-attendance-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));

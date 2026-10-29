@@ -12,6 +12,7 @@ NO_STUDENTS = 'La sección no tiene alumnos inscritos.'
 UNKNOWN_STUDENT = 'La inscripción {pk} no es de un alumno inscrito en esta sección.'
 REPEATED_STUDENT = 'La inscripción {pk} viene más de una vez.'
 MISSING_MARKS = 'Falta la marca de: {names}.'
+NO_CORRECTIONS = 'No hay marcas que corregir.'
 
 
 class SectionSerializer(serializers.ModelSerializer):
@@ -75,26 +76,54 @@ class ClassRecordSerializer(serializers.Serializer):
         return value
 
     def validate_records(self, items):
-        enrollments = {
-            e.pk: e
-            for e in self.context['section'].enrollments.filter(is_active=True).select_related('student__profile')
-        }
+        enrollments = _enrolled_by_pk(self.context['section'])
         if not enrollments:
             raise serializers.ValidationError(NO_STUDENTS)
-        seen = set()
-        marks = []
-        for item in items:
-            pk = item['enrollment']
-            if pk not in enrollments:
-                raise serializers.ValidationError(UNKNOWN_STUDENT.format(pk=pk))
-            if pk in seen:
-                raise serializers.ValidationError(REPEATED_STUDENT.format(pk=pk))
-            seen.add(pk)
-            marks.append((enrollments[pk], item['status']))
+        marks = _paired(items, enrollments)
+        seen = {enrollment.pk for enrollment, _ in marks}
         missing = [student_name(e.student) for pk, e in enrollments.items() if pk not in seen]
         if missing:
             raise serializers.ValidationError(MISSING_MARKS.format(names=', '.join(missing)))
         return marks
+
+
+class CorrectionSerializer(serializers.Serializer):
+    """
+    Lo que envía el profesor al corregir una clase (E5-03): las marcas que cambian. La sección viene
+    del contexto (`context={'section': ...}`).
+
+    Cada marca debe ser de un alumno inscrito hoy en la sección, una sola vez. Los alumnos que no
+    vienen quedan como estaban, así que no se le quita la marca a nadie. Devuelve las marcas como
+    pares (inscripción, marca).
+    """
+
+    records = MarkSerializer(many=True)
+
+    def validate_records(self, items):
+        if not items:
+            raise serializers.ValidationError(NO_CORRECTIONS)
+        return _paired(items, _enrolled_by_pk(self.context['section']))
+
+
+def _enrolled_by_pk(section):
+    """Los alumnos inscritos hoy en la sección, por inscripción."""
+    return {e.pk: e for e in section.enrollments.filter(is_active=True).select_related('student__profile')}
+
+
+def _paired(items, enrollments):
+    """
+    Las marcas como pares (inscripción, marca). Rechaza una inscripción que no está entre
+    `enrollments` o que viene más de una vez.
+    """
+    marks = {}
+    for item in items:
+        pk = item['enrollment']
+        if pk not in enrollments:
+            raise serializers.ValidationError(UNKNOWN_STUDENT.format(pk=pk))
+        if pk in marks:
+            raise serializers.ValidationError(REPEATED_STUDENT.format(pk=pk))
+        marks[pk] = item['status']
+    return [(enrollments[pk], status) for pk, status in marks.items()]
 
 
 def student_name(user):

@@ -1,13 +1,15 @@
 import OrgGuard from "../organization/OrgGuard";
 import E3Layout from "../syllabus/E3Layout";
 import AttendancePage from "./AttendancePage";
+import AttendanceSummaryPage from "./AttendanceSummaryPage";
 import ClassAttendancePage from "./ClassAttendancePage";
 import NewClassPage from "./NewClassPage";
 
 // Rutas de la asistencia (E5). Se agregan al router en src/router.jsx. Van dentro del panel del
 // curso (E3Layout), junto al syllabus, el cronograma y el material, y por ahora son solo del
-// Profesor de la sección: registrar una clase (E5-01) y consultar cada una (E5-02). La API
-// responde 403 a cualquier otro rol y 404 al SuperAdmin, que no tiene secciones propias.
+// Profesor de la sección: registrar una clase (E5-01), consultar cada una (E5-02) y corregir sus
+// marcas (E5-03), y el resumen por alumno (E5-04). La API responde 403 a cualquier otro rol y 404
+// al SuperAdmin, que no tiene secciones propias. «resumen» y «nueva» ganan sobre «:classId».
 export const attendanceRoutes = [
   {
     element: <E3Layout />,
@@ -17,6 +19,7 @@ export const attendanceRoutes = [
         children: [
           { path: "mis-cursos/:sectionId/asistencia", element: <AttendancePage /> },
           { path: "mis-cursos/:sectionId/asistencia/nueva", element: <NewClassPage /> },
+          { path: "mis-cursos/:sectionId/asistencia/resumen", element: <AttendanceSummaryPage /> },
           { path: "mis-cursos/:sectionId/asistencia/:classId", element: <ClassAttendancePage /> },
         ],
       },

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "./api";
@@ -8,6 +8,8 @@ vi.mock("./api", () => ({
   getSectionAttendance: vi.fn(),
   recordClass: vi.fn(),
   getClass: vi.fn(),
+  correctClass: vi.fn(),
+  getSectionSummary: vi.fn(),
 }));
 
 const PATH = "/mis-cursos/7/asistencia/5";
@@ -42,8 +44,9 @@ describe("ClassAttendancePage: la asistencia de una clase (E5-02)", () => {
       ["Beto Soto", "beto@prueba.cl", "Ausente"],
       ["Carla Díaz", "carla@prueba.cl", "Sin registro"],
     ]);
-    // Solo se consulta: corregir una marca es otra historia (E5-03).
+    // Las marcas se corrigen solo después de pedirlo (E5-03).
     expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByRole("button", { name: "Corregir marcas" })).toBeTruthy();
     expect(screen.queryByText(/Se registró/)).toBeNull();
   });
 
@@ -83,5 +86,148 @@ describe("ClassAttendancePage: la asistencia de una clase (E5-02)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Reintentar/ }));
     expect(await screen.findByRole("heading", { name: "Clase del 20-10-2026" })).toBeTruthy();
+  });
+});
+
+const CARLA = { enrollment: 13, student: { id: 23, email: "carla@prueba.cl", full_name: "Carla Díaz" } };
+
+async function startCorrecting() {
+  fireEvent.click(await screen.findByRole("button", { name: "Corregir marcas" }));
+}
+
+function markOf(name) {
+  return within(screen.getByRole("group", { name: `Marca de ${name}` }));
+}
+
+describe("ClassAttendancePage: corregir marcas (E5-03)", () => {
+  it("abre las marcas guardadas para cambiarlas y guarda solo las que cambiaron", async () => {
+    api.getClass.mockResolvedValue(classState());
+    api.correctClass.mockResolvedValue(
+      classState({
+        students: [
+          { ...ANA, status: "present" },
+          { ...BETO, status: "excused" },
+        ],
+      }),
+    );
+
+    renderAt(PATH);
+    await startCorrecting();
+
+    // Cada alumno parte con su marca guardada, y el foco va a la del primero.
+    expect(markOf("Ana Pérez").getByRole("radio", { name: "Presente" }).checked).toBe(true);
+    expect(markOf("Beto Soto").getByRole("radio", { name: "Ausente" }).checked).toBe(true);
+    expect(document.activeElement).toBe(markOf("Ana Pérez").getByRole("radio", { name: "Presente" }));
+    expect(screen.getByText("Ninguna marca cambiada.")).toBeTruthy();
+
+    fireEvent.click(markOf("Beto Soto").getByRole("radio", { name: "Justificado" }));
+    expect(screen.getByText("1 marca cambiada.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    const notice = await screen.findByText("Se guardaron los cambios en la asistencia del 20-10-2026.");
+    expect(api.correctClass).toHaveBeenCalledWith("5", { records: [{ enrollment: 12, status: "excused" }] });
+    expect(document.activeElement).toBe(notice.closest("[tabindex]"));
+    // Vuelve a la consulta, con la marca corregida.
+    expect(screen.queryByRole("radio")).toBeNull();
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell").at(-1).textContent)).toEqual(["Presente", "Justificado"]);
+  });
+
+  it("a quien no tenía marca se le puede dar una, y no se exige", async () => {
+    api.getClass.mockResolvedValue(classState({ students: [{ ...ANA, status: "present" }, { ...CARLA, status: null }] }));
+    api.correctClass.mockResolvedValue(classState({ students: [{ ...ANA, status: "absent" }, { ...CARLA, status: null }] }));
+
+    renderAt(PATH);
+    await startCorrecting();
+
+    expect(markOf("Carla Díaz").queryAllByRole("radio").some((radio) => radio.checked)).toBe(false);
+    fireEvent.click(markOf("Ana Pérez").getByRole("radio", { name: "Ausente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(api.correctClass).toHaveBeenCalledTimes(1));
+    expect(api.correctClass).toHaveBeenLastCalledWith("5", { records: [{ enrollment: 11, status: "absent" }] });
+
+    await startCorrecting();
+    fireEvent.click(markOf("Carla Díaz").getByRole("radio", { name: "Presente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(api.correctClass).toHaveBeenCalledTimes(2));
+    expect(api.correctClass).toHaveBeenLastCalledWith("5", { records: [{ enrollment: 13, status: "present" }] });
+  });
+
+  it("cancelar deja las marcas como estaban y devuelve el foco al botón", async () => {
+    api.getClass.mockResolvedValue(classState());
+
+    renderAt(PATH);
+    await startCorrecting();
+    fireEvent.click(markOf("Ana Pérez").getByRole("radio", { name: "Ausente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Corregir marcas" }));
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell").at(-1).textContent)).toEqual(["Presente", "Ausente"]);
+    expect(api.correctClass).not.toHaveBeenCalled();
+
+    // Al volver a abrir, parte de lo guardado y no de lo que se había elegido.
+    await startCorrecting();
+    expect(markOf("Ana Pérez").getByRole("radio", { name: "Presente" }).checked).toBe(true);
+  });
+
+  it("guardar sin cambiar nada cierra la corrección sin llamar a la API", async () => {
+    api.getClass.mockResolvedValue(classState());
+
+    renderAt(PATH);
+    await startCorrecting();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(api.correctClass).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Se guardaron/)).toBeNull();
+  });
+
+  it("donde la sección no admite cambios dice por qué y no ofrece corregir", async () => {
+    api.getClass.mockResolvedValue(classState({ can_record: false, record_blocker: "La sección está desactivada." }));
+
+    renderAt(PATH);
+
+    const notice = (await screen.findByText("La sección está desactivada.")).closest('[role="status"]');
+    expect(within(notice).getByText("No se pueden corregir las marcas de esta clase.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Corregir marcas" })).toBeNull();
+  });
+
+  it("si la sección dejó de admitir cambios al guardar, vuelve a cargar la clase y dice por qué", async () => {
+    const blocker = "El período académico está desactivado.";
+    api.getClass
+      .mockResolvedValueOnce(classState())
+      .mockResolvedValueOnce(classState({ can_record: false, record_blocker: blocker }));
+    api.correctClass.mockRejectedValue(apiError(409, { detail: blocker }));
+
+    renderAt(PATH);
+    await startCorrecting();
+    fireEvent.click(markOf("Ana Pérez").getByRole("radio", { name: "Ausente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText("No se pueden corregir las marcas de esta clase.")).toBeTruthy();
+    expect(api.getClass).toHaveBeenCalledTimes(2);
+    // El motivo aparece una sola vez, y la corrección se cierra.
+    expect(screen.getAllByText(blocker)).toHaveLength(1);
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("si la API rechaza las marcas, muestra el error y vuelve a cargar a los alumnos", async () => {
+    api.getClass.mockResolvedValue(classState());
+    api.correctClass.mockRejectedValue(
+      apiError(400, { records: ["La inscripción 12 no es de un alumno inscrito en esta sección."] }),
+    );
+
+    renderAt(PATH);
+    await startCorrecting();
+    fireEvent.click(markOf("Beto Soto").getByRole("radio", { name: "Presente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    const error = await screen.findByText("La inscripción 12 no es de un alumno inscrito en esta sección.");
+    await waitFor(() => expect(document.activeElement).toBe(error.closest("[tabindex]")));
+    expect(api.getClass).toHaveBeenCalledTimes(2);
+    // Sigue corrigiendo, con lo que había elegido.
+    expect(markOf("Beto Soto").getByRole("radio", { name: "Presente" }).checked).toBe(true);
   });
 });

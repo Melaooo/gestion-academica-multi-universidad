@@ -12,10 +12,10 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 | E2 · Creación y mantenimiento de cursos | 22 | 22 | Terminado |
 | E3 · Syllabus y planificación del curso | 13 | 13 | Terminado |
 | E4 · Material del curso | 6 | 6 | Terminado |
-| E5 · Asistencia | 6 | 2 | E5-01 y E5-02 en Terminado; E5-03 a E5-06 en Por hacer |
+| E5 · Asistencia | 6 | 4 | E5-01 a E5-04 en Terminado; E5-05 y E5-06 en Por hacer |
 | E6 · Registro de notas | 12 | 12 | Terminado |
 | E7 a E10 | 27 | 0 | Por refinar |
-| **Total** | **115** | **84** | |
+| **Total** | **115** | **86** | |
 
 El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó durante la iteración.
 
@@ -25,7 +25,7 @@ El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó dur
 |---|---|---|
 | [01-problema-y-alcance.md](01-problema-y-alcance.md) | Cliente, problema, restricciones y cómo se respetan, alcance, primera iteración y preguntas abiertas | Entregas 1 y 2 |
 | [02-roles-y-permisos.md](02-roles-y-permisos.md) | Roles, cuentas, matriz de permisos implementada y equivalencia con los roles anteriores | Informe 4, sección 4.3; Entrega 3, sección 4.3 |
-| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E4, E5-01, E5-02 y E6: historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog del resto | Informe 4, Anexo A; tablero |
+| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E4, E5-01 a E5-04 y E6: historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog del resto | Informe 4, Anexo A; tablero |
 | [04-trazabilidad.md](04-trazabilidad.md) | Historia → pantalla → API → PR, pantalla → historia, y funcionalidades sin tarjeta propia | Código y repositorio |
 | [05-arquitectura.md](05-arquitectura.md) | Vista general, tecnologías, código, modelo de datos, API, seguridad, despliegue, pruebas y datos de prueba | Entrega 3, secciones 4, 6 y 7 |
 | [06-proceso.md](06-proceso.md) | Tablero Kanban, Definition of Ready y of Done, organización del equipo y flujo en GitHub | Informe 4, secciones 3, 5 y 6 |

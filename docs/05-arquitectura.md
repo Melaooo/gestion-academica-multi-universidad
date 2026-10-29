@@ -55,7 +55,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación y el promedio | E6-01 a E6-12 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
-| `attendance` | `/api/attendance/` | Clases de cada sección y la marca de asistencia de cada alumno | E5-01, E5-02 |
+| `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-04 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -70,7 +70,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
-| `features/attendance` | Asistencia de una sección: el profesor registra cada clase y consulta sus marcas |
+| `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 
 ## Modelo de datos
@@ -113,6 +113,8 @@ erDiagram
     User ||--o{ ClassSession : "registrada por"
     ClassSession ||--o{ AttendanceRecord : "marcas"
     Enrollment ||--o{ AttendanceRecord : "asistencia del alumno"
+    AttendanceRecord ||--o{ AttendanceEvent : "correcciones"
+    User ||--o{ AttendanceEvent : "quién"
 
     University {
         string name
@@ -217,13 +219,18 @@ erDiagram
     AttendanceRecord {
         string status
     }
+    AttendanceEvent {
+        string previous_status
+        string new_status
+        datetime created_at
+    }
 ```
 
 `CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
 
 `Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). Al reemplazar el archivo, quién lo publicó y cuándo no cambian; `replaced_by` y `replaced_at` dicen quién lo reemplazó y cuándo. `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
 
-`ClassSession` es una clase de la sección en una fecha, con quién la registró y cuándo. `AttendanceRecord` es la marca de un alumno en esa clase: Presente, Ausente o Justificado. Cuelga de la inscripción, como la nota, así que se conserva si el alumno se desinscribe.
+`ClassSession` es una clase de la sección en una fecha, con quién la registró y cuándo. `AttendanceRecord` es la marca de un alumno en esa clase: Presente, Ausente o Justificado. Cuelga de la inscripción, como la nota, así que se conserva si el alumno se desinscribe. `AttendanceEvent` registra cada corrección de una marca (E5-03), con la marca anterior, la nueva, quién y cuándo.
 
 Reglas que garantiza la base de datos, además de las validaciones de la API:
 
@@ -266,7 +273,7 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 | Validación de los datos recibidos | Implementada con serializers de DRF, validaciones de los modelos y restricciones de la base |
 | Protección frente a inyección SQL | Todo el acceso a datos pasa por el ORM de Django, con consultas parametrizadas |
 | Protección CSRF | Implementada, también en el inicio de sesión |
-| Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo, y lo que se hace con el material queda en `MaterialEvent` |
+| Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo; lo que se hace con el material queda en `MaterialEvent`, y las correcciones de asistencia, en `AttendanceEvent` |
 | Archivos subidos por los usuarios | Implementado: solo se aceptan los tipos de una lista, revisando la extensión y los primeros bytes, de hasta 10 MB. El tipo lo fija el backend, la respuesta lleva `X-Content-Type-Options: nosniff` y solo PDF e imágenes se abren en el navegador; ningún tipo aceptado ejecuta código (no hay HTML ni SVG) |
 | Acceso directo a la base restringido | **Pendiente en Render:** el servicio se conecta por la red privada, pero el Access Control de `berline-db` admite hoy cualquier IP (`0.0.0.0/0`). Debe quedar sin reglas, como declara `render.yaml` ([deploy-render.md](deploy-render.md#base-de-datos-y-migraciones)) |
 | Copias de seguridad | **Pendiente:** el plan Free de Render no tiene backups |

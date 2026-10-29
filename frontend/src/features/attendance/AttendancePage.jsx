@@ -14,12 +14,13 @@ function count(value) {
 
 // Asistencia de una sección del profesor (E5-02): las clases registradas, de la más reciente a la
 // más antigua, con cuántos de los alumnos inscritos hoy quedaron en cada marca. Cada fecha abre la
-// clase con la marca de cada alumno, y «Registrar clase» abre el formulario (E5-01). En una sección
-// que no recibe clases (la API dice por qué), o sin alumnos inscritos, solo se consulta. Si la
-// sección no es suya, la API responde 404.
+// clase con la marca de cada alumno, donde se corrige (E5-03); «Registrar clase» abre el formulario
+// (E5-01) y «Ver resumen», la situación acumulada de cada alumno (E5-04). En una sección que no
+// recibe clases (la API dice por qué), o sin alumnos inscritos, solo se consulta. Si la sección no
+// es suya, la API responde 404.
 export default function AttendancePage() {
   const { sectionId } = useParams();
-  // { section, can_record, students, classes }, o null mientras carga.
+  // { section, can_record, record_blocker, students, classes }, o null mientras carga.
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -98,15 +99,23 @@ export default function AttendancePage() {
         title="Clases registradas"
         meta={classes.length === 1 ? "1 clase" : `${classes.length} clases`}
         actions={
-          canAdd && (
-            <Button icon="plus" to={`/mis-cursos/${sectionId}/asistencia/nueva`}>
-              Registrar clase
-            </Button>
-          )
+          <>
+            {classes.length > 0 && (
+              <Button variant="secondary" to={`/mis-cursos/${sectionId}/asistencia/resumen`}>
+                Ver resumen
+              </Button>
+            )}
+            {canAdd && (
+              <Button icon="plus" to={`/mis-cursos/${sectionId}/asistencia/nueva`}>
+                Registrar clase
+              </Button>
+            )}
+          </>
         }
         flush
       >
         <DataTable
+          className="sga-attendance-table"
           columns={columns}
           rows={classes}
           caption="Clases con asistencia registrada en la sección"

@@ -8,6 +8,8 @@ vi.mock("./api", () => ({
   getSectionAttendance: vi.fn(),
   recordClass: vi.fn(),
   getClass: vi.fn(),
+  correctClass: vi.fn(),
+  getSectionSummary: vi.fn(),
 }));
 
 afterEach(() => {
@@ -72,6 +74,24 @@ describe("AttendancePage: las clases registradas (E5-02)", () => {
     const button = await screen.findByRole("link", { name: "Registrar clase" });
     expect(button.getAttribute("href")).toBe("/mis-cursos/7/asistencia/nueva");
     expect(screen.getByText("Todavía no hay clases registradas en esta sección.")).toBeTruthy();
+    // Sin clases no hay nada que resumir.
+    expect(screen.queryByRole("link", { name: "Ver resumen" })).toBeNull();
+  });
+
+  it("con clases registradas enlaza al resumen por alumno (E5-04), también donde ya no se registra", async () => {
+    api.getSectionAttendance.mockResolvedValue(sectionState({ classes: [registered()] }));
+
+    renderAt("/mis-cursos/7/asistencia");
+
+    expect((await screen.findByRole("link", { name: "Ver resumen" })).getAttribute("href")).toBe(
+      "/mis-cursos/7/asistencia/resumen",
+    );
+
+    cleanup();
+    api.getSectionAttendance.mockResolvedValue(blockedState("La sección está desactivada.", { classes: [registered()] }));
+    renderAt("/mis-cursos/7/asistencia");
+
+    expect(await screen.findByRole("link", { name: "Ver resumen" })).toBeTruthy();
   });
 
   it("en una sección que no recibe clases dice por qué y solo se consulta", async () => {

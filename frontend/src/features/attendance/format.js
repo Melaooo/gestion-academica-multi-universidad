@@ -1,7 +1,7 @@
 // Marcas de asistencia y formatos de la asistencia (E5).
 
-// Las marcas que acepta la API, en el orden en que se muestran. Justificado cuenta como asistencia
-// en el porcentaje (E5-04 y E5-06); Ausente es lo único que no cuenta.
+// Las marcas que acepta la API, en el orden en que se muestran. En el porcentaje (E5-04 y E5-06)
+// solo Presente cuenta como asistencia; Justificado cuenta como Ausente.
 export const STATUSES = [
   { value: "present", label: "Presente", tone: "success" },
   { value: "absent", label: "Ausente", tone: "danger" },
@@ -40,6 +40,11 @@ export function countsLabel(counts) {
     plural(counts.absent, "ausente", "ausentes"),
     plural(counts.excused, "justificado", "justificados"),
   ].join(" · ");
+}
+
+// El porcentaje de asistencia de la API, que ya viene entero: «86 %».
+export function formatPercent(value) {
+  return `${value} %`;
 }
 
 export function personName(user) {

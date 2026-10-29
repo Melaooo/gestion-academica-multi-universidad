@@ -3,6 +3,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 
 import AppShell from "../../components/AppShell";
 import AttendancePage from "./AttendancePage";
+import AttendanceSummaryPage from "./AttendanceSummaryPage";
 import ClassAttendancePage from "./ClassAttendancePage";
 import NewClassPage from "./NewClassPage";
 
@@ -29,14 +30,29 @@ export function blockedState(recordBlocker, fields) {
   return sectionState({ can_record: false, record_blocker: recordBlocker, ...fields });
 }
 
-// Lo que responde GET classes/<id>/ (y el POST al registrar).
+// Lo que responde GET classes/<id>/ (y el POST al registrar y el PUT al corregir).
 export function classState(fields) {
   return {
     section: SECTION,
+    can_record: true,
+    record_blocker: null,
     class_session: { id: 5, date: "2026-10-20", recorded_by: PROFESSOR, created_at: "2026-10-20T11:05:00-03:00" },
     students: [
       { ...ANA, status: "present" },
       { ...BETO, status: "absent" },
+    ],
+    ...fields,
+  };
+}
+
+// Lo que responde GET sections/<id>/summary/: la situación acumulada de cada alumno.
+export function summaryState(fields) {
+  return {
+    section: SECTION,
+    classes: 4,
+    students: [
+      { ...ANA, counts: { present: 3, absent: 0, excused: 1, missing: 0 }, percentage: 75 },
+      { ...BETO, counts: { present: 2, absent: 1, excused: 0, missing: 1 }, percentage: 67 },
     ],
     ...fields,
   };
@@ -60,6 +76,7 @@ export function renderAt(path, { shell = false } = {}) {
         children: [
           { path: "/mis-cursos/:sectionId/asistencia", element: <AttendancePage /> },
           { path: "/mis-cursos/:sectionId/asistencia/nueva", element: <NewClassPage /> },
+          { path: "/mis-cursos/:sectionId/asistencia/resumen", element: <AttendanceSummaryPage /> },
           { path: "/mis-cursos/:sectionId/asistencia/:classId", element: <ClassAttendancePage /> },
         ],
       },
