@@ -163,7 +163,6 @@ export function panelFor(session, pathname) {
           { label: "Panel", to: "/inicio", end: true },
           { label: "Todos los cursos", to: "/mis-cursos", end: true },
           { label: "Notas", to: "/mis-notas" },
-          { label: "Asistencia", disabled: true },
         ],
       };
     case "teaching_assistant":

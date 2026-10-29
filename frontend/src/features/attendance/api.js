@@ -4,12 +4,18 @@ import { apiFetch } from "../../api/client";
 // que si la API cambia una ruta, se corrige solo aquí.
 const BASE = "/api/attendance";
 
-// La sección, si recibe clases nuevas, sus alumnos inscritos y sus clases, de la más reciente a la
-// más antigua: { section: { id, number, course, period: { code, start_date, end_date } },
-// can_record, record_blocker, students: [{ enrollment, student }], classes: [{ id, date,
-// recorded_by, created_at, counts: { present, absent, excused, missing } }] }. `record_blocker` es
-// null o por qué no recibe clases: algo desactivado o un período que todavía no empieza.
-// `missing` son los inscritos hoy sin marca en esa clase, porque se inscribieron después.
+// La asistencia de la sección. `viewer` dice cómo entra quien pide, y con eso lo que trae:
+// - "staff", el profesor (E5-02): { section: { id, number, course, period: { code, start_date,
+//   end_date } }, viewer, can_record, record_blocker, students: [{ enrollment, student }], classes:
+//   [{ id, date, recorded_by, created_at, counts: { present, absent, excused, missing } }] }.
+//   `record_blocker` es null o por qué no recibe clases: algo desactivado o un período que todavía
+//   no empieza. `missing` son los inscritos hoy sin marca en esa clase, porque se inscribieron
+//   después.
+// - "student", un alumno inscrito (E5-05 y E5-06), solo lo suyo: { section, viewer, classes: [{ id,
+//   date, status, corrected_at }], counts: { present, absent, excused, missing }, percentage }.
+//   `status` es null en las clases anteriores a su inscripción, `corrected_at` es cuándo el profesor
+//   corrigió su marca por última vez (o null) y `percentage` es un entero, o null sin marcas.
+// Las clases van de la más reciente a la más antigua.
 export function getSectionAttendance(sectionId) {
   return apiFetch(`${BASE}/sections/${sectionId}/`);
 }

@@ -108,6 +108,8 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E5-02 Consultar asistencia por clase | `/mis-cursos/<sectionId>/asistencia`, `/mis-cursos/<sectionId>/asistencia/<classId>` | `GET attendance/sections/<id>/`, `GET attendance/classes/<id>/` | #73 | Terminado |
 | E5-03 Corregir asistencia | `/mis-cursos/<sectionId>/asistencia/<classId>` | `PUT attendance/classes/<id>/` | #74 | Terminado |
 | E5-04 Consultar asistencia consolidada | `/mis-cursos/<sectionId>/asistencia/resumen` | `GET attendance/sections/<id>/summary/` | #74 | Terminado |
+| E5-05 Consultar mi asistencia | `/mis-cursos/<sectionId>/asistencia` | `GET attendance/sections/<id>/` | #75 | Terminado |
+| E5-06 Consultar porcentaje de asistencia | `/mis-cursos/<sectionId>/asistencia` | `GET attendance/sections/<id>/` | #75 | Terminado |
 
 ### Épica 6
 
@@ -187,7 +189,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |
 | `/mis-cursos/<sectionId>/material` | Profesor y Alumno | E4-01, E4-02, E4-03, E4-04, E4-05, E4-06 |
-| `/mis-cursos/<sectionId>/asistencia` | Profesor | E5-02, E5-04 |
+| `/mis-cursos/<sectionId>/asistencia` | Profesor y Alumno | E5-02, E5-04, E5-05, E5-06 |
 | `/mis-cursos/<sectionId>/asistencia/nueva` | Profesor | E5-01 |
 | `/mis-cursos/<sectionId>/asistencia/resumen` | Profesor | E5-04 |
 | `/mis-cursos/<sectionId>/asistencia/<classId>` | Profesor | E5-01, E5-02, E5-03 |
@@ -230,6 +232,8 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Quién registró cada clase y cuándo | E5-01, E5-02 | — |
 | Totales de cada clase en la lista: presentes, ausentes, justificados y sin marca | E5-02 | — |
 | Registro de las correcciones de asistencia, sin pantalla | E5-03 | — |
+| El alumno ve cuándo el profesor corrigió su marca | E5-05 | — |
+| El alumno ve sus presentes, ausentes y justificados además de su porcentaje | E5-06 | — |
 
 Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 
@@ -250,10 +254,8 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 | Panel del Admin de Carrera | Reportes | E10 |
 | Panel del Admin de Carrera | Profesores, Configuración | Sin historia; la planta docente está en "Mi carrera" (E2-09) |
 | Panel del Profesor | Activos, Por iniciar, Cerrados, Favoritos | Sin historia |
-| Panel del Alumno | Asistencia | E5-05 y E5-06 |
 | Panel del Ayudante o Corrector | Notas | E6-08; se entra desde «Notas» de cada sección en `/secciones-de-apoyo` |
 | Panel del Ayudante o Corrector | Asistencia | Sin historia |
 | Panel de un curso (`/mis-cursos/<id>`) | Notas | E6 |
-| Panel de un curso | Asistencia, para el alumno | E5-05 y E5-06; para la cuenta con rol Profesor ya está activa (E5-01 a E5-04) |
 | Panel de un curso | Tareas | Fuera del alcance: el cliente rechazó las tareas en línea (Entrega 2, tabla 4.2.1) |
 | Panel de un curso | Módulos, Personas, Configuración | Sin historia |

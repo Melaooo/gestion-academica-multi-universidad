@@ -93,8 +93,7 @@ def student_totals(section):
     """
     Cuántas marcas de cada tipo tiene cada alumno en las clases de la sección, por inscripción:
     {enrollment_id: {'present': n, 'absent': n, 'excused': n}}. Un alumno sin marcas no aparece.
-    Para la vista consolidada (E5-04); sirve también para el alumno (E5-06) y los reportes de la
-    Épica 10.
+    Para la vista consolidada (E5-04); sirve también para los reportes de la Épica 10.
     """
     rows = (
         AttendanceRecord.objects.filter(class_session__section=section)

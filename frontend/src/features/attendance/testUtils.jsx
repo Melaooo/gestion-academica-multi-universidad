@@ -19,10 +19,35 @@ export const PROFESSOR = { id: 9, email: "profesor@prueba.cl", full_name: "Ana R
 export const ANA = { enrollment: 11, student: { id: 21, email: "ana@prueba.cl", full_name: "Ana Pérez" } };
 export const BETO = { enrollment: 12, student: { id: 22, email: "beto@prueba.cl", full_name: "Beto Soto" } };
 
-// Lo que responde GET sections/<id>/: la sección, si recibe clases y por qué no, sus alumnos y sus
-// clases.
+// Lo que responde GET sections/<id>/ al profesor: la sección, si recibe clases y por qué no, sus
+// alumnos y sus clases.
 export function sectionState(fields) {
-  return { section: SECTION, can_record: true, record_blocker: null, students: [ANA, BETO], classes: [], ...fields };
+  return {
+    section: SECTION,
+    viewer: "staff",
+    can_record: true,
+    record_blocker: null,
+    students: [ANA, BETO],
+    classes: [],
+    ...fields,
+  };
+}
+
+// Lo que responde GET sections/<id>/ a un alumno inscrito: solo sus marcas, sus totales y su
+// porcentaje.
+export function studentState(fields) {
+  return {
+    section: SECTION,
+    viewer: "student",
+    classes: [
+      { id: 6, date: "2026-10-22", status: "excused", corrected_at: "2026-10-27T23:30:00-03:00" },
+      { id: 5, date: "2026-10-20", status: "present", corrected_at: null },
+      { id: 4, date: "2026-10-15", status: null, corrected_at: null },
+    ],
+    counts: { present: 1, absent: 0, excused: 1, missing: 1 },
+    percentage: 50,
+    ...fields,
+  };
 }
 
 // Una sección que no recibe clases, con el motivo que da la API.

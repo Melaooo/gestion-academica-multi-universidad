@@ -55,7 +55,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación y el promedio | E6-01 a E6-12 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
-| `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-04 |
+| `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -70,7 +70,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
-| `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno |
+| `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 
 ## Modelo de datos

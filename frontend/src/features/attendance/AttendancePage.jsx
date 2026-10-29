@@ -6,6 +6,7 @@ import { Button, Card, DataTable, ErrorBlock, LoadingRows, Notice } from "../../
 import { getSectionAttendance } from "./api";
 import { formatDate, personName } from "./format";
 import SectionFields, { attendanceBreadcrumb } from "./SectionFields";
+import StudentAttendance from "./StudentAttendance";
 import "./attendance.css";
 
 function count(value) {
@@ -16,11 +17,14 @@ function count(value) {
 // más antigua, con cuántos de los alumnos inscritos hoy quedaron en cada marca. Cada fecha abre la
 // clase con la marca de cada alumno, donde se corrige (E5-03); «Registrar clase» abre el formulario
 // (E5-01) y «Ver resumen», la situación acumulada de cada alumno (E5-04). En una sección que no
-// recibe clases (la API dice por qué), o sin alumnos inscritos, solo se consulta. Si la sección no
-// es suya, la API responde 404.
+// recibe clases (la API dice por qué), o sin alumnos inscritos, solo se consulta.
+//
+// El alumno entra a la misma pantalla y ve solo lo suyo (StudentAttendance, E5-05 y E5-06): la API
+// dice en `viewer` cómo entra cada cuenta a la sección, como en el material. Si la sección no es
+// suya, la API responde 404.
 export default function AttendancePage() {
   const { sectionId } = useParams();
-  // { section, can_record, record_blocker, students, classes }, o null mientras carga.
+  // Lo que responde la API según `viewer` (ver api.js), o null mientras carga.
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -62,6 +66,8 @@ export default function AttendancePage() {
       </div>
     );
   }
+
+  if (data.viewer === "student") return <StudentAttendance data={data} />;
 
   const { section, can_record: canRecord, record_blocker: recordBlocker, students, classes } = data;
   const canAdd = canRecord && students.length > 0;

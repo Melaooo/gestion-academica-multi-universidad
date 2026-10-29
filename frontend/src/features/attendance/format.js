@@ -17,6 +17,19 @@ export function formatDate(value) {
   return DATE.format(new Date(value));
 }
 
+// Una fecha y hora de la API (por ejemplo, cuándo se corrigió una marca) como el día DD-MM-AAAA en
+// Chile, la zona de las universidades, para que no se corra de día.
+const CHILE_DAY = new Intl.DateTimeFormat("es-CL", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "America/Santiago",
+});
+
+export function formatDayInChile(value) {
+  return CHILE_DAY.format(new Date(value));
+}
+
 // Hoy en Chile como AAAA-MM-DD, el formato del campo de fecha. La API compara con la misma fecha.
 const ISO_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" });
 

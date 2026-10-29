@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E4, E5-01 a E5-04 y E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -113,22 +113,24 @@ Decisiones de la Épica 4:
 
 ## Asistencia
 
-Las tarjetas de la Épica 5 hablan de "una clase o fecha" y de "una marca" sin definirlas, y la Entrega 3 (figura 4) solo guardaba si el alumno estaba presente. Para E5-01 a E5-04 se definió:
+Las tarjetas de la Épica 5 hablan de "una clase o fecha" y de "una marca" sin definirlas, y la Entrega 3 (figura 4) solo guardaba si el alumno estaba presente. Para la Épica 5 se definió:
 
 - **Clase:** una por sección y fecha. Dos clases el mismo día, por ejemplo cátedra y ayudantía, no se registran por separado. La clase es de la sección: al traspasarla (E2-22), sigue con ella.
 - **Marcas:** Presente, Ausente y Justificado. En el porcentaje (E5-04, E5-06 y los reportes de la Épica 10), Justificado cuenta como ausencia: solo Presente es asistencia, y la diferencia entre Ausente y Justificado queda en el registro. Con E5-01 se había definido que Justificado contaba como asistencia; se cambió al probar E5-04.
 - **Registrar (E5-01):** todo alumno inscrito queda con una marca. La pantalla parte sin marcas, para que ninguna quede puesta por defecto, y no guarda mientras falte alguna. No se registra una clase en una sección sin alumnos inscritos.
 - **Fecha:** dentro del período de la sección y nunca posterior a hoy, en la hora de Chile.
 - **Una fecha ya registrada no se vuelve a registrar:** responde un error en la fecha. Sus marcas se corrigen desde la consulta por clase (E5-03), como dice el PERT de la Épica 5 en el Informe 4.
-- **Quién:** solo el profesor responsable de la sección, mientras la cuenta tenga el rol Profesor, como dicen las tarjetas. El ayudante, el corrector y el Admin de Carrera no ven la asistencia, y el SuperAdmin no tiene secciones propias.
+- **Quién:** el profesor responsable de la sección registra, corrige y consulta la de todos, mientras la cuenta tenga el rol Profesor, como dicen las tarjetas. El alumno inscrito ve solo la suya (E5-05 y E5-06). El ayudante, el corrector y el Admin de Carrera no ven la asistencia, y el SuperAdmin no tiene secciones propias.
 - **Lo desactivado:** como el material, solo se registra en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos. Lo registrado se sigue consultando.
 - **Período que todavía no empieza:** no recibe clases (409), porque ninguna fecha cabe entre su inicio y hoy. La pantalla dice cuándo comienza en vez de ofrecer el formulario. Se agregó en la revisión del #73.
 - **Alumnos que cambian:** la consulta de una clase (E5-02) muestra a los inscritos hoy, como el libro de notas. Quien se inscribió después de la clase aparece sin registro, y quien se desinscribió no aparece, aunque su marca se conserva.
 - **Corregir (E5-03):** desde la consulta de la clase, en la misma pantalla, se cambian las marcas y se guardan juntas. Solo se corrigen marcas: la fecha de una clase no cambia y una clase no se elimina. A quien no tenía marca, porque se inscribió después, se le puede dar una; a nadie se le quita. Lo desactivado no admite correcciones, igual que al registrar.
 - **Registro de las correcciones:** cada cambio de una marca queda en `AttendanceEvent`, con la marca anterior, la nueva, quién y cuándo, sin pantalla y sin pedir un motivo. Darle marca a quien no tenía no queda registrado.
 - **Resumen por alumno (E5-04):** en una pantalla aparte, cada alumno inscrito con sus presentes, ausentes, justificados, clases sin registro y porcentaje. No muestra un total de la sección.
-- **Porcentaje:** presentes sobre las clases en que el alumno tiene marca, como entero; Justificado cuenta como ausencia. Quien se inscribió después no pierde por las clases anteriores, y sin marcas no hay porcentaje. No hay un mínimo de asistencia, porque ninguna tarjeta lo define. El cálculo está en `attendance.services`, para que lo usen E5-06 y los reportes de la Épica 10.
-- **Panel del curso:** "Asistencia" se activa para la cuenta con rol Profesor. Una cuenta que además es Alumno en otra sección la ve activa también ahí, y la pantalla responde que la sección no existe, hasta que E5-05 la active para el alumno.
+- **Porcentaje:** presentes sobre las clases en que el alumno tiene marca, como entero; Justificado cuenta como ausencia. Quien se inscribió después no pierde por las clases anteriores, y sin marcas no hay porcentaje. No hay un mínimo de asistencia, porque ninguna tarjeta lo define. El cálculo está en `attendance.services`: lo usan E5-04 y E5-06, y lo pueden usar los reportes de la Épica 10.
+- **Lo que ve el alumno (E5-05 y E5-06):** en la misma pantalla del profesor, como el material: la API dice en `viewer` cómo entra cada cuenta a la sección. Ve su porcentaje, sus presentes, ausentes y justificados, y su marca en cada clase; las clases anteriores a su inscripción aparecen sin registro, y una marca corregida dice cuándo, sin decir quién ni cuál era la anterior. Ve las secciones donde tiene inscripción activa, también de períodos anteriores y desactivadas, como el material.
+- **Panel del curso:** "Asistencia" está activa para el profesor y el alumno.
+- **Panel del Alumno:** se quitó "Asistencia", que venía deshabilitada del Figma junto a "Notas". El alumno ve su asistencia en el panel de cada curso (E5-05 y E5-06), así que ese ítem no tenía a dónde llevar: quedaba deshabilitado para siempre. A diferencia de las notas (E6-12), ninguna historia pide ver la asistencia de todas las secciones en una sola pantalla.
 
 ## Evaluaciones y notas
 

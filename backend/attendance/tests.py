@@ -524,8 +524,15 @@ class SectionClassesTests(AttendanceTestCase):
 
         self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
 
-    def test_el_alumno_recibe_403(self):
-        self.client.force_login(self.ana.student)
+    def test_el_profesor_entra_como_staff(self):
+        self.assertEqual(self.client.get(section_url(self.section)).data['viewer'], 'staff')
+
+    def test_el_ayudante_recibe_403(self):
+        assistant = add_user(self.prueba, 'ayudante', Role.TEACHING_ASSISTANT)
+        SectionSupportStaffMember.objects.create(
+            section=self.section, user=assistant, role=SectionSupportStaffMember.SupportRole.TEACHING_ASSISTANT
+        )
+        self.client.force_login(assistant)
 
         self.assertEqual(self.client.get(section_url(self.section)).status_code, 403)
 
@@ -910,15 +917,165 @@ class SectionSummaryTests(AttendanceTestCase):
 
 class LostRoleTests(AttendanceTestCase):
     def test_un_profesor_que_perdio_el_rol_no_accede_aunque_siga_asignado(self):
-        # La sección sigue a su nombre, pero la cuenta ya no es Profesor: HasRole la rechaza.
+        # La sección sigue a su nombre, pero la cuenta ya no es Profesor: HasRole la rechaza. La lista
+        # de clases sí la consulta un alumno, pero solo de las secciones donde está inscrito (404).
         class_session = create_class(self.section, self.professor, TODAY, {self.ana: PRESENT})
         RoleAssignment.objects.filter(user=self.professor).delete()
         RoleAssignment.objects.create(user=self.professor, role=Role.STUDENT)
 
-        self.assertEqual(self.client.get(section_url(self.section)).status_code, 403)
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
         self.assertEqual(self.record(date(2026, 10, 20)).status_code, 403)
         self.assertEqual(self.client.get(class_url(class_session)).status_code, 403)
         self.assertEqual(self.correct(class_session, [{'enrollment': self.ana.pk, 'status': ABSENT}]).status_code, 403)
         self.assertEqual(self.client.get(summary_url(self.section)).status_code, 403)
         self.assertEqual(ClassSession.objects.count(), 1)
         self.assertEqual(class_session.records.get().status, PRESENT)
+
+
+class StudentAttendanceTests(AttendanceTestCase):
+    """E5-05 y E5-06: el alumno consulta sus marcas por clase y su porcentaje en cada sección."""
+
+    def setUp(self):
+        super().setUp()
+        self.first = create_class(self.section, self.professor, date(2026, 10, 20), {self.ana: PRESENT, self.beto: ABSENT, self.carla: PRESENT})
+        self.second = create_class(self.section, self.professor, date(2026, 10, 22), {self.ana: ABSENT, self.beto: PRESENT, self.carla: EXCUSED})
+        self.client.force_login(self.ana.student)
+
+    def classes(self, response):
+        return [(c['id'], c['status']) for c in response.data['classes']]
+
+    def test_ve_sus_marcas_por_clase_de_la_mas_reciente_a_la_mas_antigua(self):
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['viewer'], 'student')
+        self.assertEqual(response.data['section']['course']['code'], 'ICC4204')
+        self.assertEqual(self.classes(response), [(self.second.pk, ABSENT), (self.first.pk, PRESENT)])
+        self.assertEqual(response.data['classes'][0]['date'], date(2026, 10, 22))
+
+    def test_ve_sus_totales_y_su_porcentaje(self):
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.data['counts'], {'present': 1, 'absent': 1, 'excused': 0, 'missing': 0})
+        self.assertEqual(response.data['percentage'], 50)
+
+    def test_justificado_cuenta_como_ausencia_en_su_porcentaje(self):
+        self.client.force_login(self.carla.student)
+
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.data['counts'], {'present': 1, 'absent': 0, 'excused': 1, 'missing': 0})
+        self.assertEqual(response.data['percentage'], 50)
+
+    def test_no_ve_las_marcas_de_otros_alumnos(self):
+        response = self.client.get(section_url(self.section))
+
+        self.assertNotIn('students', response.data)
+        self.assertNotIn('beto@prueba.cl', response.content.decode())
+        self.assertNotIn('recorded_by', response.data['classes'][0])
+
+    def test_las_clases_anteriores_a_su_inscripcion_aparecen_sin_registro_y_no_cuentan(self):
+        dani = Enrollment.objects.create(section=self.section, student=add_user(self.prueba, 'dani', Role.STUDENT))
+        third = create_class(self.section, self.professor, date(2026, 10, 26), {dani: PRESENT})
+        self.client.force_login(dani.student)
+
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(
+            self.classes(response), [(third.pk, PRESENT), (self.second.pk, None), (self.first.pk, None)]
+        )
+        self.assertEqual(response.data['counts'], {'present': 1, 'absent': 0, 'excused': 0, 'missing': 2})
+        self.assertEqual(response.data['percentage'], 100)
+
+    def test_una_correccion_se_refleja_y_dice_cuando_se_hizo(self):
+        self.client.force_login(self.professor)
+        self.correct(self.second, [{'enrollment': self.ana.pk, 'status': PRESENT}])
+        self.client.force_login(self.ana.student)
+
+        response = self.client.get(section_url(self.section))
+
+        corrected, original = response.data['classes']
+        self.assertEqual(corrected['status'], PRESENT)
+        self.assertEqual(corrected['corrected_at'], AttendanceEvent.objects.get().created_at)
+        self.assertIsNone(original['corrected_at'])
+        self.assertEqual(response.data['percentage'], 100)
+
+    def test_la_marca_que_recibe_al_corregir_quien_no_tenia_no_aparece_corregida(self):
+        dani = Enrollment.objects.create(section=self.section, student=add_user(self.prueba, 'dani', Role.STUDENT))
+        self.client.force_login(self.professor)
+        self.correct(self.second, [{'enrollment': dani.pk, 'status': PRESENT}])
+        self.client.force_login(dani.student)
+
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.data['classes'][0]['status'], PRESENT)
+        self.assertIsNone(response.data['classes'][0]['corrected_at'])
+
+    def test_el_porcentaje_se_actualiza_al_registrar_una_clase(self):
+        self.client.force_login(self.professor)
+        self.record(date(2026, 10, 26), self.marks(PRESENT, PRESENT, PRESENT))
+        self.client.force_login(self.ana.student)
+
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.data['counts']['present'], 2)
+        self.assertEqual(response.data['percentage'], 67)
+
+    def test_sin_clases_registradas_no_hay_porcentaje(self):
+        other = create_section(self.prueba, number=2, professor=self.professor)
+        Enrollment.objects.create(section=other, student=self.ana.student)
+
+        response = self.client.get(section_url(other))
+
+        self.assertEqual(response.data['classes'], [])
+        self.assertIsNone(response.data['percentage'])
+
+    def test_ve_las_secciones_desactivadas_y_de_periodos_desactivados(self):
+        Section.objects.filter(pk=self.section.pk).update(is_active=False)
+        AcademicPeriod.objects.filter(pk=self.section.academic_period_id).update(is_active=False)
+
+        response = self.client.get(section_url(self.section))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['classes']), 2)
+
+    def test_no_ve_una_seccion_donde_no_esta_inscrito(self):
+        other = create_section(self.prueba, number=2, professor=self.professor)
+        create_class(other, self.professor, TODAY, {})
+
+        response = self.client.get(section_url(other))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data['detail'], 'La sección no existe.')
+
+    def test_al_desinscribirse_deja_de_verla(self):
+        self.ana.is_active = False
+        self.ana.save()
+
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
+
+    def test_la_inscripcion_cuenta_solo_mientras_la_cuenta_sea_alumno(self):
+        RoleAssignment.objects.filter(user=self.ana.student).delete()
+        RoleAssignment.objects.create(user=self.ana.student, role=Role.PROFESSOR)
+
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
+
+    def test_un_alumno_de_otra_universidad_recibe_404(self):
+        ensayo = University.objects.create(name='Universidad de Ensayo', domain='ensayo.cl')
+        self.login_as(Role.STUDENT, university=ensayo)
+
+        self.assertEqual(self.client.get(section_url(self.section)).status_code, 404)
+
+    def test_el_alumno_no_registra_ni_consulta_las_vistas_del_profesor(self):
+        self.assertEqual(self.record(date(2026, 10, 26)).status_code, 403)
+        self.assertEqual(self.client.get(class_url(self.first)).status_code, 403)
+        self.assertEqual(self.correct(self.first, [{'enrollment': self.ana.pk, 'status': ABSENT}]).status_code, 403)
+        self.assertEqual(self.client.get(summary_url(self.section)).status_code, 403)
+        self.assertEqual(ClassSession.objects.count(), 2)
+
+    def test_una_cuenta_profesora_en_otra_seccion_ve_aqui_solo_lo_suyo(self):
+        RoleAssignment.objects.create(user=self.ana.student, role=Role.PROFESSOR)
+        taught = create_section(self.prueba, number=2, professor=self.ana.student)
+
+        self.assertEqual(self.client.get(section_url(self.section)).data['viewer'], 'student')
+        self.assertEqual(self.client.get(section_url(taught)).data['viewer'], 'staff')

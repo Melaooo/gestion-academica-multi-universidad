@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E4, E5-01 a E5-04 y E6
+# Casos de uso: historias de usuario de E1 a E6
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -1391,12 +1391,12 @@ Como Alumno, quiero descargar un material de mi curso, para utilizarlo fuera de 
 
 ## Épica 5: Asistencia
 
-El profesor registra la asistencia de cada clase de su sección, la consulta, corrige sus marcas y ve la situación acumulada de cada alumno, en lugar de llevarla en planillas. Por ahora están E5-01 a E5-04; lo que ve el alumno (E5-05 y E5-06) sigue pendiente.
+El profesor registra la asistencia de cada clase de su sección, la consulta, corrige sus marcas y ve la situación acumulada de cada alumno, en lugar de llevarla en planillas. El alumno consulta sus marcas y su porcentaje.
 
 - Una clase es una fecha de la sección, y cada alumno inscrito tiene en ella una marca: Presente, Ausente o Justificado.
 - El porcentaje de un alumno son sus presentes sobre las clases en que tiene marca, como entero. Justificado cuenta como ausencia: solo Presente es asistencia (E5-04, E5-06 y la Épica 10).
 - La asistencia es de la sección, no del profesor: si la sección cambia de profesor (E2-22), el nuevo sigue con ella.
-- Solo la registra, la corrige y la consulta el profesor de la sección. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#asistencia).
+- La registra, la corrige y la consulta el profesor de la sección; el alumno inscrito ve solo lo suyo. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#asistencia).
 
 ### E5-01 · Registrar asistencia
 
@@ -1489,6 +1489,51 @@ Como Profesor, quiero ver una vista consolidada de asistencia del curso, para id
 - Se calcula al consultar, así que refleja lo registrado (E5-01) y lo corregido (E5-03) (criterio 3).
 - Se consulta también en una sección desactivada o de un período anterior.
 - Una sección de otro profesor, o de otra universidad, responde 404, igual que al SuperAdmin (criterio 4). El alumno, el ayudante y el corrector reciben 403.
+
+### E5-05 · Consultar mi asistencia
+
+Como Alumno, quiero consultar mis marcas de asistencia por clase, para verificar mi registro.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar sus propias marcas de asistencia por clase en cada sección en que está inscrito.
+2. El alumno no puede ver las marcas de asistencia de otros alumnos.
+3. Las correcciones realizadas por el profesor se reflejan en la consulta.
+4. No se muestran registros de secciones a las que el alumno no pertenece.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/asistencia`, desde "Asistencia" en el panel del curso, la misma del profesor. API: `GET /api/attendance/sections/<id>/`, que dice en `viewer` si quien pide es el profesor (`staff`) o un alumno inscrito (`student`), como el material. Una cuenta con los dos roles entra a cada sección según lo que es en ella.
+- El alumno ve cada clase registrada, de la más reciente a la más antigua, con su fecha y su marca. Las clases anteriores a su inscripción aparecen "Sin registro".
+- Solo ve lo suyo: ni las marcas de los demás alumnos ni quién registró o corrigió (criterio 2). Registrar, el detalle de cada clase y el resumen por alumno siguen siendo del profesor, y el alumno recibe 403.
+- Una marca corregida (E5-03) se ve con su valor actual (criterio 3).
+- Ve las secciones donde tiene una inscripción activa, también de períodos anteriores y desactivadas, como el material. Al desinscribirse deja de verla, y la inscripción cuenta mientras la cuenta tenga el rol Alumno. Otra sección, o una de otra universidad, responde 404 (criterio 4).
+
+**Agregado en la implementación**
+
+- Una marca corregida dice "Corregida el DD-MM-AAAA", con el día de la última corrección, sin decir quién ni cuál era la anterior.
+
+### E5-06 · Consultar porcentaje de asistencia
+
+Como Alumno, quiero ver mi porcentaje acumulado de asistencia, para conocer mi situación en el curso.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar su porcentaje acumulado de asistencia en cada sección.
+2. El porcentaje se calcula a partir de las clases con asistencia registrada.
+3. El valor se actualiza después de registrar o corregir una marca.
+4. El alumno solo puede consultar su propio porcentaje.
+
+**En la aplicación**
+
+- En la misma pantalla de E5-05, arriba de sus marcas: su porcentaje y sobre cuántas clases con marca se calcula. La API lo entrega en `percentage`.
+- Es el mismo cálculo del resumen del profesor (E5-04): presentes sobre las clases en que tiene marca, entero, y Justificado cuenta como ausencia. Las clases anteriores a su inscripción no cuentan, y sin marcas aparece "—" (criterio 2).
+- Se calcula al consultar, así que refleja lo registrado (E5-01) y lo corregido (E5-03) (criterio 3).
+- Solo se consulta el propio: la respuesta no trae nada de los demás alumnos, y el resumen por alumno del profesor le responde 403 (criterio 4).
+
+**Agregado en la implementación**
+
+- Además del porcentaje, sus presentes, ausentes y justificados, con una nota que explica cómo se calcula.
 
 ---
 
@@ -1706,13 +1751,12 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ## Historias pendientes
 
-### E5-05, E5-06 y Épicas 7 a 10
+### Épicas 7 a 10
 
 Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
-| **E5 · Asistencia** (2 de 6) | E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |

@@ -20,7 +20,6 @@ export default function E3Layout() {
   // El profesor y el alumno tienen secciones que cargar: my-sections/ le responde a cada uno
   // las suyas (al alumno, las secciones donde está inscrito).
   const hasSections = Boolean(session?.authenticated) && ["professor", "student"].some((r) => session.user.roles.includes(r));
-  const isProfessor = Boolean(session?.authenticated) && session.user.roles.includes("professor");
   const [sections, setSections] = useState(null);
   const [sectionsError, setSectionsError] = useState(null);
 
@@ -51,11 +50,9 @@ export default function E3Layout() {
             { label: "Cronograma", to: `/mis-cursos/${sectionId}/cronograma` },
             // Material (E4) es de la feature materials, para el profesor y el alumno.
             { label: "Material", to: `/mis-cursos/${sectionId}/material` },
-            // Asistencia (E5) es de la feature attendance. Por ahora es solo del profesor (E5-01 y
-            // E5-02); para el alumno sigue deshabilitada hasta E5-05.
-            isProfessor
-              ? { label: "Asistencia", to: `/mis-cursos/${sectionId}/asistencia` }
-              : { label: "Asistencia", disabled: true },
+            // Asistencia (E5) es de la feature attendance: el profesor ve las clases de la sección
+            // (E5-01 a E5-04) y el alumno, sus marcas y su porcentaje (E5-05 y E5-06).
+            { label: "Asistencia", to: `/mis-cursos/${sectionId}/asistencia` },
             ...COURSE_SOON.map((label) => ({ label, disabled: true })),
           ],
         }

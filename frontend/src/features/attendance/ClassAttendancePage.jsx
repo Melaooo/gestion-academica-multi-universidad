@@ -2,23 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 
 import { usePageTitle } from "../../components/AppShell";
-import { Button, Card, DataTable, ErrorBlock, LoadingRows, Notice, PageActions, StatusChip } from "../../components/ui";
+import { Button, Card, DataTable, ErrorBlock, LoadingRows, Notice, PageActions } from "../../components/ui";
 import { useErrorFocus } from "../academics/focus";
 import { apiMessages } from "../grades/format";
 import { formatDateTime } from "../materials/files";
 import { correctClass, getClass } from "./api";
-import { countsLabel, formatDate, personName, STATUS_BY_VALUE } from "./format";
+import { countsLabel, formatDate, personName } from "./format";
+import MarkChip from "./MarkChip";
 import MarkPicker from "./MarkPicker";
 import SectionFields, { attendanceBreadcrumb } from "./SectionFields";
 import "./attendance.css";
 
 const CLASS_NOT_FOUND = "La clase no existe.";
-
-function Mark({ status }) {
-  if (status === null) return <StatusChip tone="neutral">Sin registro</StatusChip>;
-  const { tone, label } = STATUS_BY_VALUE[status];
-  return <StatusChip tone={tone}>{label}</StatusChip>;
-}
 
 const STUDENT_COLUMNS = [
   { key: "student", label: "Alumno", render: (row) => personName(row.student) },
@@ -193,7 +188,7 @@ export default function ClassAttendancePage() {
           </>
         ),
       }
-    : { key: "status", label: "Marca", render: (row) => <Mark status={row.status} /> };
+    : { key: "status", label: "Marca", render: (row) => <MarkChip status={row.status} /> };
 
   const success = saved
     ? `Se guardaron los cambios en la asistencia del ${date}.`
