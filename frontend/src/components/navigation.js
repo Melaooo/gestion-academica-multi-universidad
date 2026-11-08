@@ -1,4 +1,4 @@
-import { ROLE_NAMES, isInstitutional, isSuperadmin } from "../features/platform/session";
+import { ROLE_NAMES, isDirectorio, isInstitutional, isSuperadmin } from "../features/platform/session";
 
 // Navegación del marco (rail y panel) a partir de la sesión y la ruta actual. Un solo lugar:
 // las features no arman su propia navegación; si una pantalla necesita un panel propio
@@ -19,6 +19,7 @@ export function roleFor(session, pathname) {
   if (!session?.authenticated) return null;
   const roles = session.user.roles;
   if (isSuperadmin(session) && pathname.startsWith("/superadmin")) return "superadmin";
+  if (isDirectorio(session) && pathname.startsWith("/directorio")) return "directorio";
   if (startsWithAny(pathname, PROGRAM_ADMIN_PATHS) && roles.includes("program_admin")) return "program_admin";
   if (startsWithAny(pathname, PROFESSOR_PATHS) && roles.includes("professor")) return "professor";
   if (startsWithAny(pathname, ["/mis-cursos", "/mis-notas"]) && roles.includes("student")) return "student";
@@ -43,6 +44,7 @@ export function homeFor(role) {
     professor: "/inicio",
     teaching_assistant: "/inicio",
     grader: "/inicio",
+    directorio: "/directorio",
   }[role] ?? "/inicio";
 }
 
@@ -51,7 +53,7 @@ export function homeFor(role) {
 export function railFor(session, pathname) {
   const role = roleFor(session, pathname);
   const admin = ["superadmin", "university_admin", "faculty_admin", "program_admin"].includes(role);
-  const home = role === "superadmin" ? "/superadmin" : "/inicio";
+  const home = { superadmin: "/superadmin", directorio: "/directorio" }[role] ?? "/inicio";
   const courses = {
     superadmin: null,
     university_admin: "/periodos",
@@ -163,6 +165,15 @@ export function panelFor(session, pathname) {
           { label: "Panel", to: "/inicio", end: true },
           { label: "Todos los cursos", to: "/mis-cursos", end: true },
           { label: "Notas", to: "/mis-notas" },
+        ],
+      };
+    case "directorio":
+      return {
+        eyebrow: "Directorio",
+        title: "Reportes",
+        items: [
+          { label: "Resumen", to: "/directorio", end: true },
+          { label: "Desempeño docente", to: "/directorio/profesores" },
         ],
       };
     case "teaching_assistant":

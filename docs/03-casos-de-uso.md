@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6
+# Casos de uso: historias de usuario de E1 a E6, y de la E10 lo construido para el Directorio
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -26,6 +26,7 @@ Salvo los inicios de sesión, todas las pantallas van dentro de un marco común:
 - [Épica 4: Material del curso](#épica-4-material-del-curso)
 - [Épica 5: Asistencia](#épica-5-asistencia)
 - [Épica 6: Registro de notas](#épica-6-registro-de-notas)
+- [Épica 10: Reportes y métricas](#épica-10-reportes-y-métricas)
 - [Historias pendientes](#historias-pendientes)
 
 ---
@@ -1749,9 +1750,96 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ---
 
+## Épica 10: Reportes y métricas
+
+Hasta ahora solo tiene código el rol Directorio (E10-01 a E10-03 y E10-07); el resto de la épica sigue en [Historias pendientes](#historias-pendientes).
+
+### E10-01 · Consultar resumen consolidado
+
+Como Directorio, quiero consultar un resumen consolidado de mis universidades, para tener visibilidad general de su operación académica.
+
+**Criterios de aceptación**
+
+1. El Directorio puede consultar un resumen consolidado de las universidades a las que tiene acceso.
+2. El resumen es de solo lectura.
+3. El resumen utiliza información académica registrada en la plataforma, incluyendo al menos indicadores de notas y asistencia.
+4. El Directorio puede visualizar información agregada sin adquirir permisos de administración académica.
+
+**En la aplicación**
+
+- Pantalla `/directorio` (índice del área). API: `GET /api/reports/summary/`, el único endpoint de la pantalla; no tiene ninguna operación de escritura.
+- Las universidades accesibles se calculan con `accounts.scoping.accessible_universities(user)`, la versión para el Directorio de `filter_by_university` (ver [02-roles-y-permisos.md](02-roles-y-permisos.md#cómo-se-aplican)).
+- El resumen trae la estructura institucional (`universities_count`, `faculties_count`, `programs_count`) y los indicadores académicos: `sections_count` (solo las con profesor asignado), `professors_count`, `students_count` (inscripciones vigentes), `average_grade` y `attendance_percentage`.
+- El Directorio solo tiene el rol Directorio, sin ningún otro: no puede crear, editar ni eliminar nada en `academics`, `organization` ni `institutions` (confirmado con la prueba de que recibe 403 en un endpoint de otra app).
+- Solo el rol Directorio entra; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación:** `average_grade` es el promedio de los promedios ponderados de cada inscripción (el mismo cálculo que el libro de notas, `grades.services.compute_average`), no el promedio plano de todas las notas: una evaluación que pesa menos aporta menos. Una inscripción sin nota oficial, o de una sección cuyas ponderaciones no suman 100 %, no aporta ningún promedio.
+
+### E10-02 · Filtrar métricas por universidad
+
+Como Directorio, quiero filtrar los indicadores por universidad, para analizar cada institución por separado.
+
+**Criterios de aceptación**
+
+1. El Directorio puede filtrar el resumen consolidado por una universidad a la que tenga acceso.
+2. Al aplicar el filtro, los indicadores se recalculan utilizando solo datos de la universidad seleccionada.
+3. No se muestran universidades fuera del alcance del Directorio.
+4. Al quitar el filtro, vuelve a mostrarse el resumen consolidado correspondiente a su alcance.
+
+**En la aplicación**
+
+- Selector "Universidad" (`ReportFilters`) en `/directorio`, con las opciones de `GET /api/reports/universities/`, que solo trae las accesibles para el Directorio (criterio 3).
+- `?university=<id>` en `GET /api/reports/summary/`: un id que no es un número entero responde 400; uno fuera del alcance del Directorio deja los indicadores en 0 o `None`, sin revelar que la universidad existe.
+- Sin el parámetro, se recalcula sobre todas las universidades accesibles (criterio 4).
+
+**Agregado en la implementación:** el mismo filtro, y el mismo parámetro `?university=<id>`, se aplican también al reporte de desempeño docente (E10-07, `GET /api/reports/professors/`), aunque la tarjeta solo menciona el resumen consolidado. La columna "Universidad" de ese reporte solo se muestra si el Directorio tiene acceso a más de una.
+
+### E10-03 · Filtrar métricas por período
+
+Como Directorio, quiero filtrar los indicadores por período académico, para analizar un intervalo específico.
+
+**Criterios de aceptación**
+
+1. El Directorio puede filtrar las métricas por un período académico.
+2. Los indicadores mostrados utilizan únicamente datos del período seleccionado.
+3. El filtro puede aplicarse sobre el resumen consolidado y sobre una universidad seleccionada cuando corresponda.
+4. Al cambiar el período, la vista actualiza los indicadores mostrados.
+
+**En la aplicación**
+
+- Selector "Período" (`ReportFilters`), con las opciones de `GET /api/reports/periods/?university=<id>` (criterio 3: combinado con el filtro de universidad de E10-02).
+- `?period=<id>` en `GET /api/reports/summary/` y `GET /api/reports/professors/`: un id que no es un número entero responde 400; uno fuera del alcance del Directorio deja los indicadores en 0 o `None` (resumen) o la lista vacía (reporte de profesores).
+- Al cambiar la selección, la pantalla vuelve a pedir los indicadores con el nuevo filtro (criterio 4).
+
+**Agregado en la implementación:** el filtro de período no afecta la estructura institucional del resumen (`universities_count`, `faculties_count`, `programs_count`), porque una facultad o una carrera no tienen período: solo afecta los indicadores académicos (secciones, profesores, alumnos, nota y asistencia).
+
+### E10-07 · Reporte de desempeño docente
+
+Como Directorio, quiero consultar indicadores académicos asociados a los profesores, para analizar el desempeño docente usando los datos disponibles en el sistema.
+
+**Criterios de aceptación**
+
+1. El Directorio puede consultar indicadores académicos asociados a los profesores de las universidades a las que tiene acceso.
+2. Los indicadores se calculan a partir de datos disponibles en la plataforma, como notas y asistencia de las secciones asignadas.
+3. El reporte no incorpora evaluaciones docentes realizadas por alumnos.
+4. El reporte puede analizarse por universidad y período cuando se aplican los filtros disponibles.
+
+**En la aplicación**
+
+- Pantalla `/directorio/profesores`. API: `GET /api/reports/professors/`.
+- Por profesor: `sections_count`, `average_grade` (el promedio de los promedios ponderados de cada inscripción de sus secciones, como en E10-01) y `attendance_percentage` (criterio 2).
+- El criterio 3 es porque las evaluaciones docentes de alumnos no existen en la plataforma: no hay ninguna historia que las registre.
+- Mismos filtros de universidad y período que el resumen (criterio 4; E10-02 y E10-03).
+- El nombre se muestra con el nombre completo del perfil del profesor (`UserProfile.full_name`), o su correo si no tiene perfil.
+- Solo el rol Directorio entra; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación:** un profesor sin notas oficiales ni asistencia registrada queda con `average_grade` y `attendance_percentage` en `None`, en vez de un error o de mostrarlo con un 0 que sugeriría un desempeño nulo.
+
+---
+
 ## Historias pendientes
 
-### Épicas 7 a 10
+### Épicas 7 a 9, y el resto de la Épica 10
 
 Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
@@ -1760,4 +1848,4 @@ Todavía no tienen código aprobado. Sus historias completas están en el Anexo 
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
-| **E10 · Reportes y métricas** (7) | E10-01 Consultar resumen consolidado · E10-02 Filtrar métricas por universidad · E10-03 Filtrar métricas por período · E10-04 Reporte de notas por curso · E10-05 Reporte de rendimiento por facultad · E10-06 Reporte de rendimiento por carrera · E10-07 Reporte de desempeño docente |
+| **E10 · Reportes y métricas** (3 de 7; E10-01, E10-02, E10-03 y E10-07 ya tienen código, ver [arriba](#épica-10-reportes-y-métricas)) | E10-04 Reporte de notas por curso · E10-05 Reporte de rendimiento por facultad · E10-06 Reporte de rendimiento por carrera |

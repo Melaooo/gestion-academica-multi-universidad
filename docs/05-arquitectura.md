@@ -47,7 +47,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | Backend (`backend/`) | Prefijo de la API | Contenido | Historias |
 |---|---|---|---|
 | `config` | — | Configuración, URLs generales, health check y entrega del frontend | — |
-| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11 |
+| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E10-01 |
 | `institutions` | `/api/institutions/` | Universidades y sus administradores | E1-03 a E1-09 |
 | `organization` | `/api/organization/` | Facultades, carreras y sus administradores | E1-12 a E1-24 |
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
@@ -56,6 +56,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación y el promedio | E6-01 a E6-12 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
+| `reports` | `/api/reports/` | Resumen consolidado y reporte de desempeño docente del Directorio, filtrables por universidad y período | E10-01 a E10-03, E10-07 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -72,12 +73,14 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
 | `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
+| `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente |
 
 ## Modelo de datos
 
 ```mermaid
 erDiagram
     University ||--o{ User : "cuentas"
+    University }o--o{ User : "universidades del Directorio"
     University ||--o{ Faculty : "facultades"
     University ||--o{ AcademicPeriod : "períodos"
     User ||--o{ RoleAssignment : "roles"
@@ -226,6 +229,8 @@ erDiagram
     }
 ```
 
+El SuperAdmin y el Directorio no tienen una universidad propia (`User.university` es `null` para los dos). El Directorio, a diferencia del SuperAdmin, no ve todas las universidades: `User.directorio_universities` (M2M, "universidades del Directorio" en el diagrama) guarda a cuáles tiene acceso.
+
 `CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
 
 `Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). Al reemplazar el archivo, quién lo publicó y cuándo no cambian; `replaced_by` y `replaced_at` dicen quién lo reemplazó y cuándo. `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
@@ -307,6 +312,7 @@ Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad
 | Cuenta | Rol | Contraseña |
 |---|---|---|
 | `superadmin@example.com` | SuperAdmin (solo en desarrollo; en Render queda desactivado) | `super-admin` |
+| `directorio@example.com` | Directorio, con acceso a la Universidad de Prueba | `directorio-prueba` |
 | `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
 | `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `decano-prueba` |
 | `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |

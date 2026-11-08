@@ -41,6 +41,8 @@ LOGIN_URL = '/api/accounts/superadmin/login/'
 LOGOUT_URL = '/api/accounts/superadmin/logout/'
 INSTITUTIONAL_LOGIN_URL = '/api/accounts/login/'
 INSTITUTIONAL_LOGOUT_URL = '/api/accounts/logout/'
+DIRECTORIO_LOGIN_URL = '/api/accounts/directorio/login/'
+DIRECTORIO_LOGOUT_URL = '/api/accounts/directorio/logout/'
 PASSWORD = 'clave-segura-123'
 
 
@@ -155,6 +157,15 @@ class RoleAssignmentTests(TestCase):
     def test_el_superadmin_no_tiene_universidad(self):
         with self.assertRaises(ValidationError):
             RoleAssignment.objects.create(user=self.university_user, role=Role.SUPERADMIN)
+
+    def test_el_directorio_no_tiene_universidad(self):
+        with self.assertRaises(ValidationError):
+            RoleAssignment.objects.create(user=self.university_user, role=Role.DIRECTORIO)
+
+    def test_el_directorio_se_asigna_sin_universidad(self):
+        RoleAssignment.objects.create(user=self.user, role=Role.DIRECTORIO)
+
+        self.assertTrue(self.user.has_role(Role.DIRECTORIO))
 
     def make_program(self, university=None):
         faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=university or self.university)
@@ -443,7 +454,7 @@ class DemoFixtureTests(TestCase):
         self.load()
 
         self.assertEqual(User.objects.filter(email__in=['superadmin@example.com', 'admin@prueba.cl']).count(), 2)
-        self.assertEqual(RoleAssignment.objects.count(), 3)
+        self.assertEqual(RoleAssignment.objects.count(), 4)
         self.assertEqual(University.objects.filter(domain='prueba.cl').count(), 1)
 
     def test_carga_un_admin_de_la_universidad_de_ensayo(self):
@@ -718,6 +729,7 @@ class SessionTests(SessionApiTestCase):
                 'university': None,
                 'faculty': None,
                 'program': None,
+                'universities': None,
             },
         })
 
@@ -1010,6 +1022,111 @@ class InstitutionalLogoutTests(InstitutionalSessionTestCase):
         other_client = APIClient()
         other_client.cookies['sessionid'] = old_session
         self.assertFalse(other_client.get(SESSION_URL).json()['authenticated'])
+
+    def test_responde_204_sin_sesion_iniciada(self):
+        self.assertEqual(self.logout().status_code, 204)
+
+    def test_con_sesion_exige_el_token_csrf(self):
+        self.login()
+
+        response = self.client.post(self.logout_url)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(self.session()['authenticated'])
+
+
+class DirectorioSessionTestCase(SessionApiTestCase):
+    """Un Directorio sin universidad, que inicia sesión por su propio login (E10)."""
+
+    login_url = DIRECTORIO_LOGIN_URL
+    logout_url = DIRECTORIO_LOGOUT_URL
+
+    def setUp(self):
+        super().setUp()
+        self.directorio = User.objects.create_user('directorio@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=self.directorio, role=Role.DIRECTORIO)
+
+    def login(self, email='directorio@example.com', **kwargs):
+        return super().login(email=email, **kwargs)
+
+
+class DirectorioLoginTests(DirectorioSessionTestCase):
+    """E10 · Iniciar sesión del Directorio."""
+
+    def assert_rejected(self, response):
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_inicia_sesion_con_credenciales_validas(self):
+        response = self.login()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['user']['email'], 'directorio@example.com')
+        self.assertTrue(self.session()['authenticated'])
+
+    def test_rechaza_una_cuenta_institucional_con_el_mismo_mensaje(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        User.objects.create_user('profesor@prueba.cl', PASSWORD, university=university)
+
+        self.assert_rejected(self.login(email='profesor@prueba.cl'))
+
+    def test_rechaza_al_superadmin_con_el_mismo_mensaje(self):
+        self.assert_rejected(self.login(email='superadmin@example.com'))
+
+    def test_rechaza_una_cuenta_de_directorio_desactivada(self):
+        self.directorio.is_active = False
+        self.directorio.save()
+
+        self.assert_rejected(self.login())
+
+    def test_exige_el_token_csrf(self):
+        response = self.client.post(
+            self.login_url, {'email': 'directorio@example.com', 'password': PASSWORD}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_bloquea_despues_de_cinco_intentos_fallidos(self):
+        for _ in range(5):
+            self.login(password='otra-clave')
+
+        self.assertEqual(self.login().status_code, 429)
+
+    def test_no_entra_por_el_login_institucional(self):
+        response = self.client.post(
+            INSTITUTIONAL_LOGIN_URL, {'email': 'directorio@example.com', 'password': PASSWORD}, format='json',
+            **self.csrf_header(),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+
+    def test_no_entra_por_el_login_del_superadmin(self):
+        response = self.client.post(
+            LOGIN_URL, {'email': 'directorio@example.com', 'password': PASSWORD}, format='json', **self.csrf_header()
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+
+    def test_recibe_403_en_un_endpoint_de_otra_app(self):
+        self.login()
+
+        self.assertEqual(self.client.get('/api/academics/periods/').status_code, 403)
+
+
+class DirectorioLogoutTests(DirectorioSessionTestCase):
+    """E10 · Cerrar sesión del Directorio."""
+
+    def test_cierra_la_sesion(self):
+        self.login()
+
+        response = self.logout()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(self.session()['authenticated'])
 
     def test_responde_204_sin_sesion_iniciada(self):
         self.assertEqual(self.logout().status_code, 204)

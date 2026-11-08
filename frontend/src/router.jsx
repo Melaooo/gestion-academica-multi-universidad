@@ -8,6 +8,7 @@ import { gradesRoutes } from "./features/grades/routes";
 import { materialsRoutes } from "./features/materials/routes";
 import { organizationRoutes } from "./features/organization/routes";
 import { platformRoutes } from "./features/platform/routes";
+import { reportsRoutes } from "./features/reports/routes";
 import { syllabusRoutes } from "./features/syllabus/routes";
 import { usersRoutes } from "./features/users/routes";
 
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
       ...gradesRoutes,
       ...materialsRoutes,
       ...attendanceRoutes,
+      ...reportsRoutes,
     ],
   },
 ]);

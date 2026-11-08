@@ -15,6 +15,8 @@ class UserAdmin(DjangoUserAdmin):
     # calcula a partir del correo y solo se muestra.
     fieldsets = (
         (None, {'fields': ('university', 'email', 'username', 'password')}),
+        # Solo se usa con el rol Directorio (E10); para los demás roles queda vacío.
+        ('Directorio', {'fields': ('directorio_universities',)}),
         ('Información personal', {'fields': ('first_name', 'last_name')}),
         ('Permisos de Django', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Fechas', {'fields': ('last_login', 'date_joined')}),
@@ -23,6 +25,7 @@ class UserAdmin(DjangoUserAdmin):
         (None, {'classes': ('wide',), 'fields': ('university', 'email', 'usable_password', 'password1', 'password2')}),
     )
     readonly_fields = ('username',)
+    filter_horizontal = ('groups', 'user_permissions', 'directorio_universities')
     list_display = ('email', 'username', 'university', 'first_name', 'last_name', 'is_active')
     list_filter = ('university', 'is_active', 'is_staff', 'is_superuser')
     search_fields = ('email', 'username', 'first_name', 'last_name')

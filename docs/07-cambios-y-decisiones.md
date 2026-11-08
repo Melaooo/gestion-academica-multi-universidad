@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6 y el Directorio de la Épica 10, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -19,6 +19,7 @@ Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al
 | [Despliegue](#despliegue) | Frontend estático aparte y archivos en S3 (Entrega 3) | Un solo servicio en el mismo origen; los archivos en la base de datos |
 | [Datos de prueba](#datos-de-prueba) | Nunca se cargaban en Render, porque sus contraseñas están en el repositorio | Se cargan en Render con `preparar_demo`, y `DJANGO_RESET_DEMO` limpia la base antes de una demo |
 | [Proceso](06-proceso.md#cambios-respecto-al-informe-4) | Reparto por capa (P1 a P8) | Grupos full-stack por épica |
+| [Reportes y el Directorio](#reportes-y-el-directorio-épica-10) | El Directorio del Informe 4 (tabla 4.4) no tenía código | Rol propio, sin universidad, con acceso a varias a la vez; login propio; resumen consolidado y reporte de desempeño docente (E10-01 a E10-03, E10-07) |
 
 ## Roles
 
@@ -150,6 +151,15 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 - **Mis notas (E6-12):** el alumno ve solo sus notas oficiales. Las pendientes y las rechazadas no aparecen, ni siquiera como notas sin valor.
 - **Fecha de cierre de notas:** el período la guarda, pero las historias de la Épica 6 no la exigen, así que todavía no bloquea el ingreso de notas. La usará el cierre de actas (E7).
 
+## Reportes y el Directorio (Épica 10)
+
+Decisiones al construir el rol Directorio y sus reportes (E10-01 a E10-03 y E10-07), el primer código de la Épica 10:
+
+- **Sin universidad, con varias:** el Directorio no pertenece a ninguna universidad, como el SuperAdmin, pero a diferencia de él solo ve las que tiene asignadas, no todas. `User.directorio_universities` (M2M a `institutions.University`) guarda cuáles; `accounts.scoping.accessible_universities(user)` es la versión de `filter_by_university` para quien ve varias universidades a la vez en lugar de una sola.
+- **Login propio:** ni `/login` (exige una universidad) ni `/superadmin/login` (exige el rol SuperAdmin) le servían, así que tiene el suyo (`/directorio/login`, `POST /api/accounts/directorio/login/`), con las mismas reglas de CSRF y el mismo límite de intentos fallidos que los otros dos.
+- **Cómo se le da acceso:** ninguna historia define "registrar Directorio", así que hoy la única forma es asignarle el rol y sus universidades desde `/admin/` (el admin de Django).
+- **Nota promedio y asistencia de los reportes:** se calculan sobre las secciones con profesor asignado de las universidades (y el período, si se filtra) en el alcance del Directorio. La nota **no** es el promedio plano de todas las notas oficiales: es el promedio de los promedios ponderados de cada inscripción, calculados con `grades.services.compute_average` (el mismo que usa el libro de notas y «mis notas»), para que una evaluación que pesa menos aporte menos. Una sección cuyas ponderaciones no suman 100 %, o una inscripción sin ninguna nota oficial, no aporta ningún promedio. La asistencia reutiliza `attendance.services.attendance_percentage` sobre todas las marcas de esas secciones. Si no hay ningún promedio, o no hay marcas de asistencia, el indicador queda en `None` en vez de 0, para no decir que el desempeño fue nulo cuando en realidad no hay datos.
+
 ## Despliegue
 
 - Un solo servicio en Render sirve la API y el frontend desde el mismo origen, en vez de un frontend estático aparte, porque la sesión y el CSRF no funcionan bien entre subdominios de `onrender.com` ([deploy-render.md](deploy-render.md)).
@@ -177,7 +187,7 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 | Dos clases el mismo día | Una sección tiene una sola clase por fecha (E5-01) |
 | Eliminar una clase o cambiar su fecha | Ninguna historia lo pide; solo se corrigen las marcas (E5-03) |
 | Mínimo de asistencia | Ninguna tarjeta lo define; el resumen muestra el porcentaje sin destacar a nadie (E5-04) |
-| Rol Directorio | Se agrega con la Épica 10 |
+| Registrar un Directorio desde la aplicación | Ninguna historia lo pide; hoy solo se asigna el rol y sus universidades desde `/admin/` (ver [Reportes y el Directorio](#reportes-y-el-directorio-épica-10)) |
 | Bitácora de auditoría | Épica 7 |
 | Copias de seguridad de la base | El plan Free de Render no las tiene |
 | Espacio para el material | La base Free de Render tiene 1 GB para todo; con archivos de hasta 10 MB, caben unos 100 grandes |

@@ -128,6 +128,15 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E6-11 Rechazar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/reject/` | #66 | Terminado |
 | E6-12 Consultar mis notas | `/mis-notas` | `GET grades/my-grades/` | #67 | Terminado |
 
+### Épica 10
+
+| Historia | Pantalla | API | PR | Tablero |
+|---|---|---|---|---|
+| E10-01 Consultar resumen consolidado | `/directorio/login`, `/directorio` | `POST accounts/directorio/login/`, `GET accounts/session/`, `GET reports/summary/` | #76 | Terminado |
+| E10-02 Filtrar métricas por universidad | `/directorio`, `/directorio/profesores` | `GET reports/universities/`, `?university=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
+| E10-03 Filtrar métricas por período | `/directorio`, `/directorio/profesores` | `GET reports/periods/`, `?period=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
+| E10-07 Reporte de desempeño docente | `/directorio/profesores` | `GET reports/professors/` | #76 | Terminado |
+
 PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`) y #59 (rediseño del frontend según el sistema de diseño del Figma).
 
 El #59 cambió todas las pantallas de las tablas anteriores, con el mismo marco y los mismos componentes, sin cambiar la API ni las rutas.
@@ -195,8 +204,11 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-cursos/<sectionId>/asistencia/<classId>` | Profesor | E5-01, E5-02, E5-03 |
 | `/coordinacion/por-aprobar` | Admin de Carrera | E3-07, E3-08, E3-09 |
 | `/coordinacion/cronogramas/<id>` | Admin de Carrera | E3-07, E3-08, E3-09 |
+| `/directorio/login` | Directorio | E10-01 |
+| `/directorio` (índice, resumen consolidado) | Directorio | E10-01, E10-02, E10-03 |
+| `/directorio/profesores` | Directorio | E10-02, E10-03, E10-07 |
 
-Rutas técnicas, sin pantalla de usuario: `/api/health/` (lo usa Render para saber si el servicio está arriba), `/api/accounts/session/` (estado de la sesión y cookie CSRF, que usan E1-01 y E1-10) y `/admin/` (admin de Django, solo para desarrollo).
+Rutas técnicas, sin pantalla de usuario: `/api/health/` (lo usa Render para saber si el servicio está arriba), `/api/accounts/session/` (estado de la sesión y cookie CSRF, que usan E1-01, E1-10 y E10-01) y `/admin/` (admin de Django, solo para desarrollo; hoy es la única forma de otorgarle acceso a un Directorio).
 
 ## Funcionalidades sin tarjeta propia
 
@@ -234,6 +246,8 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Registro de las correcciones de asistencia, sin pantalla | E5-03 | — |
 | El alumno ve cuándo el profesor corrigió su marca | E5-05 | — |
 | El alumno ve sus presentes, ausentes y justificados además de su porcentaje | E5-06 | — |
+| Login y logout propios del Directorio: no tiene universidad, así que no puede usar `/login` ni `/superadmin/login` | E10-01, [02-roles-y-permisos.md](02-roles-y-permisos.md) | — |
+| El nombre de cada profesor en el reporte de desempeño docente usa su `full_name` (o el correo, si no tiene perfil) | E10-07 | — |
 
 Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 

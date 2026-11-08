@@ -15,7 +15,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. Más adelante, anuncios e historial. | Las secciones donde está inscrito | E3 a E6, E8, E9 |
 | Directorio | Consulta el resumen consolidado y los indicadores de sus universidades. Se agrega con la Épica 10. | Sus universidades | E10 |
 
-Los ocho primeros están implementados en `accounts.models.Role`. Directorio todavía no existe en el código.
+Los nueve están implementados en `accounts.models.Role`. El Directorio no pertenece a ninguna universidad (como el SuperAdmin): su acceso a cada una se otorga por separado con `User.directorio_universities`, hoy solo desde `/admin/`.
 
 ## Cuentas
 
@@ -29,50 +29,54 @@ Los ocho primeros están implementados en `accounts.models.Role`. Directorio tod
 
 ## Permisos implementados
 
-Cubren E1 a E6.
+Cubren E1 a E6, y las historias del Directorio de la Épica 10 (E10-01, E10-02, E10-03 y E10-07).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
-| Funcionalidad | SuperAdmin | Admin de Universidad | Admin de Facultad | Admin de Carrera | Profesor | Alumno | Ayudante o Corrector |
-|---|---|---|---|---|---|---|---|
-| Iniciar y cerrar sesión (E1-01, E1-02, E1-10, E1-11) | `/superadmin/login` | `/login` | `/login` | `/login` | `/login` | `/login` | `/login` |
-| Cambiar mi contraseña (E1-29) | — | Sí | Sí | Sí | Sí | Sí | Sí |
-| Registrar, consultar, desactivar y eliminar universidades (E1-03, E1-04, E1-06) | Sí | — | — | — | — | — | — |
-| Editar la universidad y sus roles de apoyo (E1-05, E1-09) | Todas | La suya | — | — | — | — | — |
-| Registrar y desactivar Admins de Universidad (E1-07, E1-08) | Sí | — | — | — | — | — | — |
-| Facultades (E1-12 a E1-15) | Sí | Sí | Solo ver la suya | — | — | — | — |
-| Registrar Admin de Facultad (E1-20) | Sí | Sí | — | — | — | — | — |
-| Carreras (E1-16 a E1-19) | Sí | Sí | Sí | Solo ver la suya | — | — | — |
-| Admins de Carrera (E1-21 a E1-24) | Sí | Sí | Sí | — | — | — | — |
-| Usuarios de la universidad (E1-25 a E1-28) | Solo por la API | Sí | — | — | — | — | — |
-| Consultar períodos académicos (E2-02) | Sí | Sí | — | Sí | — | — | — |
-| Crear, editar, desactivar y eliminar períodos (E2-01, E2-03, E2-04) | Sí | Sí | — | — | — | — | — |
-| Cursos y secciones: crear, consultar, editar, desactivar y eliminar (E2-05 a E2-08, E2-11 a E2-14) | Sí | — | — | Sí | — | — | — |
-| Planta docente, asignar profesor, traspasar e inscribir alumnos (E2-09, E2-10, E2-15 a E2-17, E2-22) | — | — | — | Sí | — | — | — |
-| Ver mis secciones y sus alumnos (E2-20, E2-21) | — | — | — | — | Sí | — | — |
-| Asignar y quitar ayudantes y correctores (E2-18, E2-19) | — | — | — | — | Sí | — | — |
-| Ver las secciones de apoyo (E2-18) | — | — | — | — | — | — | Sí |
-| Proponer, editar y enviar syllabus y estructura (E3-01, E3-03 a E3-06, E3-11, E3-12) | — | — | — | — | Sí | — | — |
-| Consultar propuestas, aprobar y rechazar (E3-07 a E3-09) | Solo por la API | — | — | Sí | — | — | — |
-| Consultar el estado de mis propuestas (E3-10) | — | — | — | — | Sí | — | — |
-| Consultar el syllabus y el cronograma vigentes (E3-02, E3-13) | — | — | — | — | Sí | Sí | — |
-| Ver y descargar el material de mis secciones (E4-05, E4-06) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — |
-| Subir, consultar, abrir, reemplazar y eliminar el material de la sección (E4-01 a E4-04) | — | — | — | — | Sí | — | Solo el Ayudante; si la universidad no usa roles de apoyo, solo consulta y abre |
-| Registrar la asistencia de una clase, consultarla y corregirla, y consultar el resumen por alumno (E5-01 a E5-04) | — | — | — | — | Sí, de sus secciones | — | — |
-| Consultar mis marcas de asistencia y mi porcentaje (E5-05, E5-06) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — |
-| Evaluaciones y ponderaciones: crear, consultar, editar y eliminar (E6-01 a E6-05) | — | — | — | — | Sí, de sus secciones | — | — |
-| Ingresar notas oficiales (E6-06) | — | — | — | — | Sí, de sus secciones | — | — |
-| Ingresar notas pendientes de validación (E6-08) | — | — | — | — | — | — | Sí, de sus secciones y si la universidad usa roles de apoyo |
-| Consultar, aprobar y rechazar notas pendientes (E6-09 a E6-11) | — | — | — | — | Sí, de sus secciones | — | — |
-| Consultar el libro de notas (E6-07) | — | — | — | — | Sí, de sus secciones | — | — |
-| Consultar mis notas oficiales y mi promedio (E6-12) | — | — | — | — | — | Sí, las propias | — |
+| Funcionalidad | SuperAdmin | Admin de Universidad | Admin de Facultad | Admin de Carrera | Profesor | Alumno | Ayudante o Corrector | Directorio |
+|---|---|---|---|---|---|---|---|---|
+| Iniciar y cerrar sesión (E1-01, E1-02, E1-10, E1-11, E10-01) | `/superadmin/login` | `/login` | `/login` | `/login` | `/login` | `/login` | `/login` | `/directorio/login` |
+| Cambiar mi contraseña (E1-29) | — | Sí | Sí | Sí | Sí | Sí | Sí | — |
+| Registrar, consultar, desactivar y eliminar universidades (E1-03, E1-04, E1-06) | Sí | — | — | — | — | — | — | — |
+| Editar la universidad y sus roles de apoyo (E1-05, E1-09) | Todas | La suya | — | — | — | — | — | — |
+| Registrar y desactivar Admins de Universidad (E1-07, E1-08) | Sí | — | — | — | — | — | — | — |
+| Facultades (E1-12 a E1-15) | Sí | Sí | Solo ver la suya | — | — | — | — | — |
+| Registrar Admin de Facultad (E1-20) | Sí | Sí | — | — | — | — | — | — |
+| Carreras (E1-16 a E1-19) | Sí | Sí | Sí | Solo ver la suya | — | — | — | — |
+| Admins de Carrera (E1-21 a E1-24) | Sí | Sí | Sí | — | — | — | — | — |
+| Usuarios de la universidad (E1-25 a E1-28) | Solo por la API | Sí | — | — | — | — | — | — |
+| Consultar períodos académicos (E2-02) | Sí | Sí | — | Sí | — | — | — | — |
+| Crear, editar, desactivar y eliminar períodos (E2-01, E2-03, E2-04) | Sí | Sí | — | — | — | — | — | — |
+| Cursos y secciones: crear, consultar, editar, desactivar y eliminar (E2-05 a E2-08, E2-11 a E2-14) | Sí | — | — | Sí | — | — | — | — |
+| Planta docente, asignar profesor, traspasar e inscribir alumnos (E2-09, E2-10, E2-15 a E2-17, E2-22) | — | — | — | Sí | — | — | — | — |
+| Ver mis secciones y sus alumnos (E2-20, E2-21) | — | — | — | — | Sí | — | — | — |
+| Asignar y quitar ayudantes y correctores (E2-18, E2-19) | — | — | — | — | Sí | — | — | — |
+| Ver las secciones de apoyo (E2-18) | — | — | — | — | — | — | Sí | — |
+| Proponer, editar y enviar syllabus y estructura (E3-01, E3-03 a E3-06, E3-11, E3-12) | — | — | — | — | Sí | — | — | — |
+| Consultar propuestas, aprobar y rechazar (E3-07 a E3-09) | Solo por la API | — | — | Sí | — | — | — | — |
+| Consultar el estado de mis propuestas (E3-10) | — | — | — | — | Sí | — | — | — |
+| Consultar el syllabus y el cronograma vigentes (E3-02, E3-13) | — | — | — | — | Sí | Sí | — | — |
+| Ver y descargar el material de mis secciones (E4-05, E4-06) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — | — |
+| Subir, consultar, abrir, reemplazar y eliminar el material de la sección (E4-01 a E4-04) | — | — | — | — | Sí | — | Solo el Ayudante; si la universidad no usa roles de apoyo, solo consulta y abre | — |
+| Registrar la asistencia de una clase, consultarla y corregirla, y consultar el resumen por alumno (E5-01 a E5-04) | — | — | — | — | Sí, de sus secciones | — | — | — |
+| Consultar mis marcas de asistencia y mi porcentaje (E5-05, E5-06) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — | — |
+| Evaluaciones y ponderaciones: crear, consultar, editar y eliminar (E6-01 a E6-05) | — | — | — | — | Sí, de sus secciones | — | — | — |
+| Ingresar notas oficiales (E6-06) | — | — | — | — | Sí, de sus secciones | — | — | — |
+| Ingresar notas pendientes de validación (E6-08) | — | — | — | — | — | — | Sí, de sus secciones y si la universidad usa roles de apoyo | — |
+| Consultar, aprobar y rechazar notas pendientes (E6-09 a E6-11) | — | — | — | — | Sí, de sus secciones | — | — | — |
+| Consultar el libro de notas (E6-07) | — | — | — | — | Sí, de sus secciones | — | — | — |
+| Consultar mis notas oficiales y mi promedio (E6-12) | — | — | — | — | — | Sí, las propias | — | — |
+| Consultar el resumen consolidado (E10-01) | Todas | — | — | — | — | — | — | Sus universidades |
+| Filtrar el resumen y los reportes por universidad (E10-02) | Todas | — | — | — | — | — | — | Sus universidades |
+| Filtrar el resumen y los reportes por período (E10-03) | Todas | — | — | — | — | — | — | Sus universidades |
+| Consultar el reporte de desempeño docente (E10-07) | Todas | — | — | — | — | — | — | Sus universidades |
 
 Lo que el SuperAdmin no hace es lo que depende de tener una carrera, una sección o una inscripción propias: "Mi carrera", la planta docente, la asignación de profesores, las inscripciones, el material y la asistencia de una sección y las pantallas del Profesor y del Alumno.
 
 ## Cómo se aplican
 
 - **Rol:** `accounts.permissions.HasRole(Role.X, ...)` deja pasar a quien tenga alguno de esos roles, y siempre al SuperAdmin. `IsSuperAdmin` es para lo que es solo suyo. `organization.permissions` agrega `IsFacultyAdmin`, `IsProgramAdmin` y `CanManagePrograms`, que además exigen que la facultad o la carrera del administrador estén activas.
-- **Universidad:** toda consulta pasa por `accounts.scoping.filter_by_university(queryset, user)`. Cada modelo declara en `university_field` el camino hasta su universidad (por ejemplo `'faculty__university'`). El SuperAdmin ve todo, y una cuenta sin universidad no ve nada.
+- **Universidad:** toda consulta pasa por `accounts.scoping.filter_by_university(queryset, user)`. Cada modelo declara en `university_field` el camino hasta su universidad (por ejemplo `'faculty__university'`). El SuperAdmin ve todo, y una cuenta sin universidad no ve nada. Para el Directorio, que ve varias a la vez, los reportes (E10) usan en su lugar `accounts.scoping.accessible_universities(user)`.
 - **Alcance dentro de la universidad:** cada endpoint filtra además por la facultad del Admin de Facultad, la carrera del Admin de Carrera, las secciones del Profesor o las inscripciones del Alumno.
 - **Respuestas:** un rol sin permiso recibe 403. Un recurso fuera del alcance responde 404, igual que uno que no existe, para no revelar que existe. Una operación sobre algo desactivado responde 409.
 - **Pruebas:** cada endpoint se prueba al menos con el caso que funciona, un rol sin permiso y un usuario de otra universidad (riesgos R1 y R2 de la Entrega 3).

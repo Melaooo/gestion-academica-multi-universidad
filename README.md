@@ -25,6 +25,9 @@ backend/
   academics/         Períodos, cursos y secciones
   syllabus/          Syllabus y planificación
   grades/            Evaluaciones, ponderaciones y notas
+  materials/         Material de la sección
+  attendance/        Asistencia
+  reports/           Reportes y métricas (área Directorio)
 
 frontend/
   DESIGN.md          Sistema de diseño
@@ -39,6 +42,9 @@ frontend/
       assignments/   Reservada; las asignaciones quedaron en academics/
       syllabus/      Syllabus, cronograma y aprobación
       grades/        Evaluaciones, ponderaciones y notas
+      materials/     Material de la sección
+      attendance/    Asistencia
+      reports/       Reportes y métricas, área Directorio
 
 docs/                Documentación del proyecto
 ```
@@ -63,11 +69,12 @@ Al iniciar, también se cargan los datos de prueba. Lo que crees se mantiene, pe
 docker compose exec backend python manage.py loaddata demo
 ```
 
-Son cuentas exclusivamente de demostración, con contraseñas públicas: no se usan con datos reales. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`. Las cuentas de universidad entran por `/login`, y el SuperAdmin por `/superadmin/login`. En Render, el SuperAdmin de prueba queda desactivado y se entra con el del servicio ([docs/deploy-render.md](docs/deploy-render.md#credenciales-de-demostración)).
+Son cuentas exclusivamente de demostración, con contraseñas públicas: no se usan con datos reales. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`. Las cuentas de universidad entran por `/login`, el SuperAdmin por `/superadmin/login` y el Directorio por `/directorio/login`. En Render, el SuperAdmin de prueba queda desactivado y se entra con el del servicio ([docs/deploy-render.md](docs/deploy-render.md#credenciales-de-demostración)).
 
 | Cuenta | Rol | Contraseña |
 |---|---|---|
 | `superadmin@example.com` | SuperAdmin (solo en desarrollo) | `super-admin` |
+| `directorio@example.com` | Directorio, con acceso a la Universidad de Prueba | `directorio-prueba` |
 | `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
 | `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `decano-prueba` |
 | `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |

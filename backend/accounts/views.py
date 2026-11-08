@@ -44,6 +44,10 @@ def session_data(user):
     # Solo el Admin de Carrera tiene carrera (E1-21).
     program_role = user.role_assignments.select_related('program').filter(program__isnull=False).first()
     program = program_role and program_role.program
+    # Solo el Directorio tiene varias universidades, en vez de una sola (E10).
+    directorio_universities = (
+        list(user.directorio_universities.values('id', 'name')) if user.has_role(Role.DIRECTORIO) else None
+    )
     return {
         'authenticated': True,
         'user': {
@@ -59,6 +63,7 @@ def session_data(user):
             },
             'faculty': faculty and {'id': faculty.pk, 'name': faculty.name},
             'program': program and {'id': program.pk, 'name': program.name, 'faculty_id': program.faculty_id},
+            'universities': directorio_universities,
         },
     }
 
@@ -84,6 +89,22 @@ def superadmin_login(request):
 @permission_classes([AllowAny])
 def superadmin_logout(request):
     """Cierra la sesión (E1-02). Responde 204 aunque no hubiera una sesión iniciada."""
+    logout(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def directorio_login(request):
+    """Inicia la sesión de un Directorio (E10). No pertenece a ninguna universidad."""
+    return _login(request, can_enter=lambda user: user.has_role(Role.DIRECTORIO))
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def directorio_logout(request):
+    """Cierra la sesión del Directorio. Responde 204 aunque no hubiera una sesión iniciada."""
     logout(request)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
