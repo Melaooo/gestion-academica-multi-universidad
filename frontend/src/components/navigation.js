@@ -7,7 +7,7 @@ import { ROLE_NAMES, isDirectorio, isInstitutional, isSuperadmin } from "../feat
 const PROGRAM_ADMIN_PATHS = ["/coordinacion", "/cursos", "/secciones", "/mi-carrera"];
 const PROFESSOR_PATHS = ["/mis-cursos", "/mis-secciones"];
 const SUPPORT_PATHS = ["/secciones-de-apoyo"];
-const UNIVERSITY_PATHS = ["/mi-universidad", "/facultades", "/usuarios", "/periodos"];
+const UNIVERSITY_PATHS = ["/mi-universidad", "/facultades", "/usuarios", "/periodos", "/reportes/rendimiento"];
 const FACULTY_PATHS = ["/mi-facultad", "/reportes/notas"];
 
 function startsWithAny(pathname, paths) {
@@ -110,7 +110,7 @@ export function panelFor(session, pathname) {
           { label: "Facultades", to: "/facultades" },
           { label: "Usuarios", to: "/usuarios" },
           { label: "Períodos", to: "/periodos" },
-          { label: "Reportes", disabled: true },
+          { label: "Reportes", to: "/reportes/rendimiento" },
           { label: "Configuración", disabled: true },
         ],
       };

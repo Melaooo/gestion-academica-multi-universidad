@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import admin_views, views
+from . import admin_views, university_views, views
 
 urlpatterns = [
     # Directorio (E10-01 a E10-03 y E10-07).
@@ -13,4 +13,8 @@ urlpatterns = [
     path('faculty/courses/', admin_views.faculty_courses),
     path('faculty/courses/<int:pk>/grade-report/', admin_views.faculty_course_grade_report),
     path('faculty/sections/<int:pk>/grade-report/', admin_views.faculty_section_grade_report),
+    # Admin de Universidad (E10-05).
+    path('university/periods/', university_views.university_periods),
+    path('university/faculties/performance/', university_views.faculty_performance),
+    path('university/faculties/<int:pk>/courses/performance/', university_views.faculty_course_performance),
 ]

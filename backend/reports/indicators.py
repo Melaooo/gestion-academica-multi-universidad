@@ -2,10 +2,10 @@ from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 
-from django.db.models import Count
+from django.db.models import Count, F, Q
 
 from academics.models import Enrollment, Section
-from attendance.models import AttendanceRecord
+from attendance.models import AttendanceRecord, AttendanceStatus
 from attendance.services import attendance_percentage
 from grades.models import Grade
 from grades.serializers import evaluation_data
@@ -20,6 +20,9 @@ PASSING_GRADE = Decimal('4.0')
 # ponderaciones que no suman 100 % en su sección.
 NO_GRADES = 'no_grades'
 INVALID_WEIGHTS = 'invalid_weights'
+
+# Razón por la que un grupo no tiene porcentaje de asistencia: ninguna marca registrada (punto 24).
+NO_ATTENDANCE = 'no_attendance'
 
 
 def professor_sections(universities, period=None):
@@ -117,6 +120,50 @@ def section_enrollment_averages(section):
     return results
 
 
+def enrollment_averages_by_section(sections):
+    """
+    Lo mismo que `section_enrollment_averages`, para varias secciones a la vez: `{id de la sección:
+    [EnrollmentAverage, ...]}`. Pide las inscripciones y las notas de todas con una sola consulta
+    cada una, en vez de dos por sección, así que sirve a los reportes que recorren todas las
+    secciones de una universidad. Da los mismos resultados (hay una prueba que los compara).
+
+    `sections` es una lista de secciones con sus evaluaciones ya cargadas
+    (`prefetch_related('evaluations')`). Las inscripciones de cada sección salen en el orden de la
+    consulta, no necesariamente el de `section_enrollment_averages`.
+    """
+    section_ids = [section.pk for section in sections]
+    official = defaultdict(lambda: defaultdict(dict))
+    grades = Grade.objects.filter(
+        status=Grade.Status.OFFICIAL, evaluation__section__in=section_ids, enrollment__is_active=True
+    ).values_list('evaluation__section_id', 'enrollment_id', 'evaluation_id', 'value')
+    for section_id, enrollment_id, evaluation_id, value in grades:
+        official[section_id][enrollment_id][evaluation_id] = value
+
+    enrollment_ids = defaultdict(list)
+    enrollments = Enrollment.objects.filter(section__in=section_ids, is_active=True).values_list('section_id', 'pk')
+    for section_id, enrollment_id in enrollments:
+        enrollment_ids[section_id].append(enrollment_id)
+
+    results = {}
+    for section in sections:
+        evaluations = list(section.evaluations.all())
+        weights_valid = weights_summary(evaluations)['valid']
+        results[section.pk] = []
+        for enrollment_id in enrollment_ids[section.pk]:
+            grades_of_enrollment = official[section.pk].get(enrollment_id, {})
+            average, evaluated = compute_average(evaluations, grades_of_enrollment)
+            if average is not None:
+                reason = None
+            elif not weights_valid:
+                reason = INVALID_WEIGHTS
+            else:
+                reason = NO_GRADES
+            results[section.pk].append(
+                EnrollmentAverage(section, enrollment_id, grades_of_enrollment, average, evaluated, reason)
+            )
+    return results
+
+
 def _enrollment_averages(sections):
     """
     Pares `(section, average)` de las inscripciones activas de `sections` que tienen promedio, para
@@ -153,7 +200,7 @@ def indicator(value, reason=None):
 def _no_average_reason(results):
     """
     La razón de que un grupo no tenga ningún promedio (punto 4), a partir de sus `EnrollmentAverage`:
-    `INVALID_WEIGHTS` si todas las inscripciones excluidas lo están por ponderaciones inválidas, y 
+    `INVALID_WEIGHTS` si todas las inscripciones excluidas lo están por ponderaciones inválidas, y
     `NO_GRADES` en cualquier otro caso, también si el grupo no tiene inscripciones.
     """
     excluded = [result.reason for result in results if result.average is None]
@@ -209,7 +256,7 @@ def group_summary(results):
             'min': str(min(averages)),
             'max': str(max(averages)),
             'average_progress': quantize_percentage(sum(result.evaluated for result in with_average) / count),
-        }        
+        }
     else:
         values = dict.fromkeys(names)
 
@@ -271,6 +318,39 @@ def attendance_rate(sections):
     rows = AttendanceRecord.objects.filter(class_session__section__in=sections).values('status').annotate(total=Count('id'))
     counts = {row['status']: row['total'] for row in rows}
     return attendance_percentage(present=counts.get('present', 0), absent=counts.get('absent', 0), excused=counts.get('excused', 0))
+
+
+def attendance_rates(sections, group_field):
+    """
+    Porcentaje de asistencia de `sections` agrupado según `group_field`, el camino desde una marca
+    de asistencia hasta lo que se agrupa (por ejemplo `class_session__section__course_id`). Usa el
+    mismo criterio que el resto del proyecto (`attendance.services.attendance_percentage`: E5-04,
+    E5-06 y el Directorio, E10-01 y E10-07): presentes sobre todas las marcas, y Justificado cuenta
+    como falta. Así una misma sección muestra el mismo porcentaje en todos los reportes. Se aparta
+    del punto 13 del acuerdo de indicadores, que contaba el justificado como asistencia. Se suman
+    las marcas de todas las secciones del grupo, sin promediar por alumno ni por sección
+    (punto 12), y solo cuentan las marcas de inscripciones activas (punto 15).
+
+    Devuelve un diccionario `{valor del grupo: indicador}` con el porcentaje entero de 0 a 100, como
+    texto (ver `indicator`). Un grupo sin ninguna marca no aparece en el diccionario: quien lo
+    usa debe completar esos casos con `indicator(None, NO_ATTENDANCE)`. Hace una sola consulta,
+    con un `Count` por cada tipo de marca (punto 23).
+    """
+    rows = (
+        AttendanceRecord.objects.filter(class_session__section__in=sections, enrollment__is_active=True)
+        .order_by()
+        .values(group=F(group_field))
+        .annotate(
+            present=Count('id', filter=Q(status=AttendanceStatus.PRESENT)),
+            excused=Count('id', filter=Q(status=AttendanceStatus.EXCUSED)),
+            absent=Count('id', filter=Q(status=AttendanceStatus.ABSENT)),
+        )
+    )
+    rates = {}
+    for row in rows:
+        percentage = attendance_percentage(present=row['present'], absent=row['absent'], excused=row['excused'])
+        rates[row['group']] = indicator(None if percentage is None else str(percentage), NO_ATTENDANCE)
+    return rates
 
 
 def professor_report(sections):

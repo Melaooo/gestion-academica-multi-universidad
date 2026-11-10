@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, y de la E10 lo construido para el Directorio
+# Casos de uso: historias de usuario de E1 a E6, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -1395,7 +1395,7 @@ Como Alumno, quiero descargar un material de mi curso, para utilizarlo fuera de 
 El profesor registra la asistencia de cada clase de su sección, la consulta, corrige sus marcas y ve la situación acumulada de cada alumno, en lugar de llevarla en planillas. El alumno consulta sus marcas y su porcentaje.
 
 - Una clase es una fecha de la sección, y cada alumno inscrito tiene en ella una marca: Presente, Ausente o Justificado.
-- El porcentaje de un alumno son sus presentes sobre las clases en que tiene marca, como entero. Justificado cuenta como ausencia: solo Presente es asistencia (E5-04, E5-06 y la Épica 10).
+- El porcentaje de un alumno son sus presentes sobre las clases en que tiene marca, como entero. Justificado cuenta como ausencia: solo Presente es asistencia (E5-04, E5-06 y los reportes de la Épica 10, incluido el de rendimiento por facultad, E10-05).
 - La asistencia es de la sección, no del profesor: si la sección cambia de profesor (E2-22), el nuevo sigue con ella.
 - La registra, la corrige y la consulta el profesor de la sección; el alumno inscrito ve solo lo suyo. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#asistencia).
 
@@ -1752,7 +1752,7 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ## Épica 10: Reportes y métricas
 
-Hasta ahora solo tiene código el rol Directorio (E10-01 a E10-03 y E10-07); el resto de la épica sigue en [Historias pendientes](#historias-pendientes).
+Tiene código el rol Directorio (E10-01 a E10-03 y E10-07), el Admin de Facultad (E10-04) y el Admin de Universidad (E10-05); el resto de la épica sigue en [Historias pendientes](#historias-pendientes).
 
 ### E10-01 · Consultar resumen consolidado
 
@@ -1813,6 +1813,64 @@ Como Directorio, quiero filtrar los indicadores por período académico, para an
 
 **Agregado en la implementación:** el filtro de período no afecta la estructura institucional del resumen (`universities_count`, `faculties_count`, `programs_count`), porque una facultad o una carrera no tienen período: solo afecta los indicadores académicos (secciones, profesores, alumnos, nota y asistencia).
 
+### E10-04 · Reporte de notas por curso
+
+Como Admin de Facultad, quiero consultar un reporte de notas de un curso, para revisar su rendimiento académico.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar un reporte de notas de un curso o sección dentro de su facultad.
+2. El reporte muestra las notas oficiales por alumno y evaluación, junto con los promedios calculados.
+3. No se incluyen notas pendientes de validación como notas oficiales.
+4. El Admin de Facultad no puede consultar por este reporte cursos fuera de su facultad.
+
+**En la aplicación**
+
+- Pantallas `/reportes/notas` (los cursos de su facultad), `/reportes/notas/cursos/<id>` (el reporte del curso) y `/reportes/notas/cursos/<id>/secciones/<id>` (el detalle de una sección, con cada alumno).
+- API: `GET /api/reports/faculty/courses/`, `GET /api/reports/faculty/periods/`, `GET /api/reports/faculty/courses/<id>/grade-report/` y `GET /api/reports/faculty/sections/<id>/grade-report/`. Los dos reportes aceptan `?period=<id>`: un id que no es un número entero responde 400, y uno que no es de la universidad deja el reporte sin secciones.
+- Criterio 1: el reporte del curso trae el resumen de todo el curso y una tarjeta por sección; el detalle de una sección trae su resumen y a cada alumno.
+- Criterio 2: por alumno, su nota oficial en cada evaluación y su promedio, calculado con `grades.services.compute_average` (el mismo del libro de notas y de «mis notas»). Por evaluación, promedio, mínimo, máximo y porcentaje de alumnos con nota.
+- Criterio 3: solo cuentan las notas oficiales. Las pendientes se cuentan aparte: el reporte del curso avisa cuántas hay y que no entran a ningún promedio. Las rechazadas no aparecen.
+- Criterio 4: un curso o una sección de otra facultad, o de otra universidad, responde 404, igual que uno que no existe.
+- Solo el Admin de Facultad entra (y el SuperAdmin, que ve todo); cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación**
+
+- **Resumen del grupo** (curso o sección): promedio, aprobación, avance medio, nota mínima y máxima, y cuántas inscripciones quedan fuera por no tener promedio, con la razón: `no_grades` (sin notas oficiales) o `invalid_weights` (ponderaciones que no suman 100 %). Cada indicador llega como `{"value", "reason"}`: con valor, `reason` es `null`; sin valor, `value` es `null`.
+- **Los promedios son «a la fecha»:** cuentan las notas oficiales ya registradas, no son finales. El avance medio es el porcentaje de la ponderación que ya está evaluada, e indica qué tan firme es el promedio.
+- **Aprobación:** aprueba el promedio redondeado a un decimal, con la mitad hacia arriba, que llega a 4,0 (3,95 aprueba; 3,94 no). Por eso el resumen se muestra con un decimal; la lista de alumnos sigue a dos decimales, igual que el libro de notas, y la pantalla lo explica en una nota.
+- Un curso sin evaluaciones muestra «las ponderaciones no suman 100 %», porque el backend lo cuenta como `invalid_weights`.
+
+### E10-05 · Reporte de rendimiento por facultad
+
+Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cursos de mi universidad, para identificar áreas que requieren atención.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede consultar indicadores de rendimiento agrupados por facultad dentro de su universidad.
+2. El reporte utiliza datos académicos disponibles, incluyendo notas y asistencia.
+3. La vista permite comparar las facultades o sus cursos mediante los mismos indicadores.
+4. No se muestran datos de universidades fuera del alcance del administrador.
+
+**En la aplicación**
+
+- Pantallas `/reportes/rendimiento` (una fila por facultad) y `/reportes/rendimiento/facultades/<id>` (una fila por curso de esa facultad). Se llega desde «Reportes» en el panel del Admin de Universidad.
+- API: `GET /api/reports/university/faculties/performance/`, `GET /api/reports/university/faculties/<id>/courses/performance/` y `GET /api/reports/university/periods/`. Los dos reportes aceptan `?period=<id>`.
+- Criterio 1: una fila por cada facultad activa de su universidad. Una facultad sin datos aparece igual, con la razón de cada indicador.
+- Criterio 2: promedio, aprobación, nota mínima, nota máxima y avance medio, calculados como en E10-04 (solo notas oficiales), y el porcentaje de asistencia, calculado como en el resto del proyecto.
+- Criterio 3: la tabla de facultades y la de cursos de una facultad tienen exactamente las mismas columnas, y se pueden ordenar por cualquiera de ellas. Los que no tienen valor quedan siempre al final.
+- Criterio 4: el Admin de Universidad siempre ve la suya; si envía `?university=`, se ignora. Una facultad de otra universidad, desactivada o que no existe responde 404.
+- Solo el Admin de Universidad entra; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación**
+
+- **Asistencia:** presentes sobre todas las marcas del grupo, como entero (`attendance.services.attendance_percentage`). Se suman las marcas de todas las secciones, sin promediar por alumno ni por sección. Es el mismo criterio de E5-04, E5-06 y el Directorio: **Justificado cuenta como ausencia**, así una misma sección muestra el mismo porcentaje en todos los reportes. Cuenta solo las marcas de inscripciones vigentes.
+- **Período por defecto:** al abrir el reporte se muestra el período activo más cercano a hoy (el que contiene la fecha actual o, si ninguno, el que empieza o termina más cerca); también se puede elegir otro o «Todos los períodos». El período viaja en la URL (`?period=12` o `?period=all`) y se conserva al pasar de las facultades a sus cursos.
+- **Qué cuenta:** las secciones de las facultades activas, con todas sus carreras, cursos, secciones y períodos, aunque estén desactivados. Una facultad desactivada no aparece.
+- **Cursos de una facultad:** solo salen los que tienen alguna sección en el período elegido; uno sin secciones no tiene nada que comparar.
+- **SuperAdmin:** la API lo acepta si indica la universidad con `?university=<id>` (sin ese parámetro responde 400), para no mezclar universidades. Las pantallas no tienen ese selector, así que no entra a ellas.
+- Las notas pendientes no se muestran en este reporte: solo se cuentan por evaluación y por curso, como en E10-04.
+
 ### E10-07 · Reporte de desempeño docente
 
 Como Directorio, quiero consultar indicadores académicos asociados a los profesores, para analizar el desempeño docente usando los datos disponibles en el sistema.
@@ -1848,4 +1906,4 @@ Todavía no tienen código aprobado. Sus historias completas están en el Anexo 
 | **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
-| **E10 · Reportes y métricas** (3 de 7; E10-01, E10-02, E10-03 y E10-07 ya tienen código, ver [arriba](#épica-10-reportes-y-métricas)) | E10-04 Reporte de notas por curso · E10-05 Reporte de rendimiento por facultad · E10-06 Reporte de rendimiento por carrera |
+| **E10 · Reportes y métricas** (1 de 7; E10-01 a E10-05 y E10-07 ya tienen código, ver [arriba](#épica-10-reportes-y-métricas)) | E10-06 Reporte de rendimiento por carrera |

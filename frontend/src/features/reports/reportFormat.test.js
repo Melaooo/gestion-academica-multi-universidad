@@ -21,6 +21,7 @@ describe("reportFormat (E10-04)", () => {
     it("explica por qué falta cada indicador", () => {
         expect(reasonText("no_grades")).toBe("Sin notas oficiales registradas.");
         expect(reasonText("invalid_weights")).toBe("Las ponderaciones no suman 100 %.");
+        expect(reasonText("no_attendance")).toBe("Sin asistencias registradas.");
     });
 
     it("no se rompe con una razón desconocida", () => {

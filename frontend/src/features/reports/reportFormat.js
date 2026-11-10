@@ -5,6 +5,7 @@
 const REASON_TEXT = {
     no_grades: "Sin notas oficiales registradas.",
     invalid_weights: "Las ponderaciones no suman 100 %.",
+    no_attendance: "Sin asistencias registradas.",
 };
 
 export function reasonText(reason) {

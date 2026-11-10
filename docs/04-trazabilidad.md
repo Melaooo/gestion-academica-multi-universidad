@@ -135,6 +135,8 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E10-01 Consultar resumen consolidado | `/directorio/login`, `/directorio` | `POST accounts/directorio/login/`, `GET accounts/session/`, `GET reports/summary/` | #76 | Terminado |
 | E10-02 Filtrar métricas por universidad | `/directorio`, `/directorio/profesores` | `GET reports/universities/`, `?university=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
 | E10-03 Filtrar métricas por período | `/directorio`, `/directorio/profesores` | `GET reports/periods/`, `?period=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
+| E10-04 Reporte de notas por curso | `/reportes/notas`, `/reportes/notas/cursos/<id>`, `/reportes/notas/cursos/<id>/secciones/<id>` | `GET reports/faculty/courses/`, `GET reports/faculty/periods/`, `GET reports/faculty/courses/<id>/grade-report/`, `GET reports/faculty/sections/<id>/grade-report/` | #77 | En revisión |
+| E10-05 Reporte de rendimiento por facultad | `/reportes/rendimiento`, `/reportes/rendimiento/facultades/<id>` | `GET reports/university/periods/`, `GET reports/university/faculties/performance/`, `GET reports/university/faculties/<id>/courses/performance/` | — | En desarrollo |
 | E10-07 Reporte de desempeño docente | `/directorio/profesores` | `GET reports/professors/` | #76 | Terminado |
 
 PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`) y #59 (rediseño del frontend según el sistema de diseño del Figma).
@@ -207,6 +209,11 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/directorio/login` | Directorio | E10-01 |
 | `/directorio` (índice, resumen consolidado) | Directorio | E10-01, E10-02, E10-03 |
 | `/directorio/profesores` | Directorio | E10-02, E10-03, E10-07 |
+| `/reportes/notas` | Admin de Facultad | E10-04 |
+| `/reportes/notas/cursos/<id>` | Admin de Facultad | E10-04 |
+| `/reportes/notas/cursos/<id>/secciones/<id>` | Admin de Facultad | E10-04 |
+| `/reportes/rendimiento` | Admin de Universidad | E10-05 |
+| `/reportes/rendimiento/facultades/<id>` | Admin de Universidad | E10-05 |
 
 Rutas técnicas, sin pantalla de usuario: `/api/health/` (lo usa Render para saber si el servicio está arriba), `/api/accounts/session/` (estado de la sesión y cookie CSRF, que usan E1-01, E1-10 y E10-01) y `/admin/` (admin de Django, solo para desarrollo; hoy es la única forma de otorgarle acceso a un Directorio).
 
@@ -248,6 +255,8 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | El alumno ve sus presentes, ausentes y justificados además de su porcentaje | E5-06 | — |
 | Login y logout propios del Directorio: no tiene universidad, así que no puede usar `/login` ni `/superadmin/login` | E10-01, [02-roles-y-permisos.md](02-roles-y-permisos.md) | — |
 | El nombre de cada profesor en el reporte de desempeño docente usa su `full_name` (o el correo, si no tiene perfil) | E10-07 | — |
+| Resumen de notas del curso y de cada sección (promedio, aprobación a la fecha, avance medio, mínimo y máximo) además de la lista de alumnos | E10-04 | — |
+| Selector de período con el período activo más cercano a hoy por defecto, y orden por columna, en el reporte de rendimiento | E10-05 | — |
 
 Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 
@@ -260,10 +269,8 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 | Barra de navegación (SuperAdmin) | Cuenta | Sin historia; para los demás usuarios lleva a cambiar la contraseña (E1-29) |
 | Barra de navegación (todos) | Calendario, Bandeja, Ayuda | Sin historia |
 | Panel del SuperAdmin | Reportes | E10 |
-| Panel del Admin de Universidad | Reportes | E10 |
 | Panel del Admin de Universidad | Configuración | Sin historia; la configuración de la universidad está en "Mi universidad" (E1-05 y E1-09) |
 | Panel del Admin de Facultad | Actas, Auditoría | E7 |
-| Panel del Admin de Facultad | Reportes | E10 |
 | Panel del Admin de Facultad | Profesores, Configuración | Sin historia |
 | Panel del Admin de Carrera | Reportes | E10 |
 | Panel del Admin de Carrera | Profesores, Configuración | Sin historia; la planta docente está en "Mi carrera" (E2-09) |

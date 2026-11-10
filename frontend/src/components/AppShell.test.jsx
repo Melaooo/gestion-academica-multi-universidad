@@ -59,7 +59,9 @@ describe("AppShell (marco del Figma)", () => {
     expect(within(panel).getByText("Universidad")).toBeTruthy();
     expect(within(panel).getByRole("link", { name: "Facultades" }).className).toContain("is-active");
     expect(within(panel).getByRole("link", { name: "Usuarios" }).className).not.toContain("is-active");
-    expect(within(panel).getByText("Reportes").className).toContain("is-disabled");
+    // Reportes lleva al rendimiento por facultad (E10-05); Configuración aún no existe.
+    expect(within(panel).getByRole("link", { name: "Reportes" }).className).not.toContain("is-active");
+    expect(within(panel).getByText("Configuración").className).toContain("is-disabled");
   });
 
   it("pone el título y el breadcrumb de la pantalla en la topbar", () => {
