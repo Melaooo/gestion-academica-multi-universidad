@@ -8,7 +8,7 @@ const PROGRAM_ADMIN_PATHS = ["/coordinacion", "/cursos", "/secciones", "/mi-carr
 const PROFESSOR_PATHS = ["/mis-cursos", "/mis-secciones"];
 const SUPPORT_PATHS = ["/secciones-de-apoyo"];
 const UNIVERSITY_PATHS = ["/mi-universidad", "/facultades", "/usuarios", "/periodos"];
-const FACULTY_PATHS = ["/mi-facultad"];
+const FACULTY_PATHS = ["/mi-facultad", "/reportes/notas"];
 
 function startsWithAny(pathname, paths) {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -124,7 +124,7 @@ export function panelFor(session, pathname) {
           { label: "Profesores", disabled: true },
           { label: "Actas", disabled: true },
           { label: "Auditoría", disabled: true },
-          { label: "Reportes", disabled: true },
+          { label: "Reportes", to: "/reportes/notas" },
           { label: "Configuración", disabled: true },
         ],
       };

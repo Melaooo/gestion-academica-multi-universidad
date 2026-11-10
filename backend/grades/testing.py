@@ -23,10 +23,10 @@ class GradesApiMixin:
         self.section = self.new_section(1, self.profe)
         self.client.force_login(self.profe)
 
-    def registered(self, name, role=Role.STUDENT, rut=None, university=None):
+    def registered(self, name, role=Role.STUDENT, rut=None, university=None, faculty=None):
         university = university or self.prueba
         user = User.objects.create_user(f'{name}@{university.domain}', PASSWORD, university=university)
-        RoleAssignment.objects.create(user=user, role=role)
+        RoleAssignment.objects.create(user=user, role=role, faculty=faculty)
         UserProfile.objects.create(
             user=user,
             full_name=name.title(),

@@ -1,5 +1,4 @@
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from academics.models import AcademicPeriod, Section
@@ -8,29 +7,13 @@ from accounts.permissions import HasRole
 from accounts.scoping import accessible_universities
 
 from . import indicators
-
-NOT_AN_INTEGER = 'Debe ser un número entero.'
-
-
-def _int_param(request, name):
-    """
-    El valor de `?name=` como entero, o None si no viene. Uno que no es un número entero
-    responde 400; uno que no corresponde a nada visible simplemente no filtra nada, como el
-    resto del proyecto (ver academics.views.sections).
-    """
-    value = request.query_params.get(name)
-    if value is None:
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise ValidationError({name: [NOT_AN_INTEGER]})
+from .params import int_param
 
 
 def _scoped_universities(request):
     """Universidades accesibles del Directorio, acotadas a `?university=<id>` si viene (E10-02)."""
     universities_qs = accessible_universities(request.user)
-    university_id = _int_param(request, 'university')
+    university_id = int_param(request, 'university')
     if university_id is not None:
         universities_qs = universities_qs.filter(pk=university_id)
     return universities_qs
@@ -43,7 +26,7 @@ def _resolve_period(request, universities_qs):
     silenciosamente, sino que lo trate como "sin datos"). `(period, found)`: `found` es True tanto
     si no se pidió ningún período como si el pedido calzó.
     """
-    period_id = _int_param(request, 'period')
+    period_id = int_param(request, 'period')
     if period_id is None:
         return None, True
     period = AcademicPeriod.objects.filter(pk=period_id, university__in=universities_qs).first()

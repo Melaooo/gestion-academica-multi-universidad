@@ -12,6 +12,8 @@ from institutions.models import University
 from organization.models import Faculty, Program
 from user_management.models import UserProfile
 
+from . import indicators
+
 PROFESSORS_URL = '/api/reports/professors/'
 UNIVERSITIES_URL = '/api/reports/universities/'
 PERIODS_URL = '/api/reports/periods/'
@@ -327,3 +329,323 @@ class SummaryTests(ReportsScenario, TestCase):
         self.client.force_login(self.directorio)
         response = self.client.get(SUMMARY_URL, {'period': 'abc'})
         self.assertEqual(response.status_code, 400)
+
+
+class SectionEnrollmentAveragesTests(ReportsScenario, TestCase):
+    """El promedio por inscripción que comparten todos los reportes (acuerdo común de indicadores)."""
+
+    def results(self, section=None):
+        results = indicators.section_enrollment_averages(section or self.section_a)
+        return {result.enrollment_id: result for result in results}
+
+    def add_enrollment(self, name, section=None):
+        student = add_user(self.prueba, name, Role.STUDENT)
+        return Enrollment.objects.create(section=section or self.section_a, student=student)
+
+    def test_una_inscripcion_con_notas_oficiales_tiene_promedio_y_evaluado(self):
+        ana = self.results()[self.ana_enrollment.pk]
+
+        self.assertEqual(ana.average, Decimal('6.00'))
+        self.assertEqual(ana.evaluated, Decimal('100.00'))
+        self.assertIsNone(ana.reason)
+        evaluation = Evaluation.objects.get(section=self.section_a)
+        self.assertEqual(ana.grades, {evaluation.pk: Decimal('6.0')})
+        self.assertEqual(ana.section, self.section_a)
+
+    def test_incluye_las_inscripciones_sin_notas_con_la_razon_no_grades(self):
+        cata = self.add_enrollment('cata')
+
+        result = self.results()[cata.pk]
+
+        self.assertIsNone(result.average)
+        self.assertEqual(result.evaluated, Decimal(0))
+        self.assertEqual(result.reason, indicators.NO_GRADES)
+        self.assertEqual(result.grades, {})
+
+    def test_una_nota_pendiente_o_rechazada_no_cuenta(self):
+        cata = self.add_enrollment('cata')
+        dani = self.add_enrollment('dani')
+        grade(cata, '7.0', Grade.Status.PENDING, self.profe_a)
+        grade(dani, '7.0', Grade.Status.REJECTED, self.profe_a)
+
+        results = self.results()
+
+        for enrollment in (cata, dani):
+            self.assertIsNone(results[enrollment.pk].average)
+            self.assertEqual(results[enrollment.pk].reason, indicators.NO_GRADES)
+            self.assertEqual(results[enrollment.pk].grades, {})
+
+    def test_con_ponderaciones_invalidas_ninguna_inscripcion_tiene_promedio(self):
+        Evaluation.objects.filter(section=self.section_a).update(weight=Decimal('40.00'))
+        cata = self.add_enrollment('cata')
+
+        results = self.results()
+
+        # Aunque Ana y Beto tengan notas, y Cata no, la razón es la de la sección.
+        for enrollment in (self.ana_enrollment, self.beto_enrollment, cata):
+            self.assertIsNone(results[enrollment.pk].average)
+            self.assertEqual(results[enrollment.pk].reason, indicators.INVALID_WEIGHTS)
+
+    def test_una_seccion_sin_evaluaciones_tiene_ponderaciones_invalidas(self):
+        enrollment = self.add_enrollment('cata', section=self.section_b)
+
+        result = self.results(self.section_b)[enrollment.pk]
+
+        self.assertIsNone(result.average)
+        self.assertEqual(result.reason, indicators.INVALID_WEIGHTS)
+
+    def test_solo_cuentan_las_inscripciones_activas(self):
+        Enrollment.objects.filter(pk=self.beto_enrollment.pk).update(is_active=False)
+
+        results = self.results()
+
+        self.assertEqual(set(results), {self.ana_enrollment.pk})
+
+    def test_el_promedio_de_un_grupo_agrupa_los_promedios_de_las_inscripciones(self):
+        # Ana (6,00) y Beto (4,00); Cata no tiene notas y queda fuera del promedio.
+        self.add_enrollment('cata')
+
+        self.assertEqual(indicators.grade_average(Section.objects.filter(pk=self.section_a.pk)), '5.0')
+
+
+class RoundAverageTests(TestCase):
+    def test_redondea_a_un_decimal_hacia_arriba_en_la_mitad(self):
+        self.assertEqual(indicators.round_average(Decimal('3.95')), Decimal('4.0'))
+        self.assertEqual(indicators.round_average(Decimal('3.94')), Decimal('3.9'))
+
+    def test_siempre_lleva_un_decimal(self):
+        self.assertEqual(str(indicators.round_average(Decimal('5'))), '5.0')
+        self.assertEqual(str(indicators.round_average(Decimal('5.60'))), '5.6')
+
+    def test_la_nota_minima_para_aprobar_es_cuatro(self):
+        self.assertEqual(indicators.PASSING_GRADE, Decimal('4.0'))
+
+
+def result(average=None, reason=None, evaluated=Decimal(0)):
+    """Una `EnrollmentAverage` mínima, sin base de datos, para probar cómo se agrupan."""
+    return indicators.EnrollmentAverage(None, 1, {}, average, evaluated, reason)
+
+
+class IndicatorTests(TestCase):
+    """El formato {"value", "reason"} de todos los indicadores (punto 24) y la razón de «sin promedio»."""
+
+    def test_con_valor_la_razon_es_null_aunque_se_pase_una(self):
+        self.assertEqual(
+            indicators.indicator(Decimal('5.00'), indicators.NO_GRADES),
+            {'value': Decimal('5.00'), 'reason': None}
+        )
+
+    def test_sin_valor_lleva_la_razon(self):
+        self.assertEqual(
+            indicators.indicator(None, indicators.NO_GRADES),
+            {'value': None, 'reason': indicators.NO_GRADES}
+        )
+
+    def test_un_cero_es_un_valor_y_no_lleva_razon(self):
+        self.assertEqual(indicators.indicator(Decimal(0), indicators.NO_GRADES), {'value': Decimal(0), 'reason': None})
+
+    def test_sin_promedio_por_ponderaciones_si_todas_las_excluidas_las_tienen_invalidas(self):
+        results = [result(reason=indicators.INVALID_WEIGHTS), result(reason=indicators.INVALID_WEIGHTS)]
+
+        self.assertEqual(indicators._no_average_reason(results), indicators.INVALID_WEIGHTS)
+
+    def test_sin_promedio_por_notas_si_las_razones_estan_mezcladas(self):
+        results = [result(reason=indicators.INVALID_WEIGHTS), result(reason=indicators.NO_GRADES)]
+
+        self.assertEqual(indicators._no_average_reason(results), indicators.NO_GRADES)
+
+    def test_sin_promedio_por_notas_si_ninguna_inscripcion_tiene_ponderaciones_invalidas(self):
+        self.assertEqual(indicators._no_average_reason([result(reason=indicators.NO_GRADES)]), indicators.NO_GRADES)
+
+    def test_un_grupo_sin_inscripciones_queda_sin_promedio_por_notas(self):
+        self.assertEqual(indicators._no_average_reason([]), indicators.NO_GRADES)
+
+
+class GroupSummaryTests(TestCase):
+    """El resumen de notas de un grupo de inscripciones (puntos 3 a 7)."""
+
+    def test_resume_un_grupo_con_promedios(self):
+        results = [
+            result(Decimal('6.0'), evaluated=Decimal('100.00')),
+            result(Decimal('4.0'), evaluated=Decimal('100.00')),
+            result(Decimal('3.0'), evaluated=Decimal('40.00')),
+        ]
+
+        summary = indicators.group_summary(results)
+
+        # Promedio de promedios: (6 + 4 + 3) / 3 = 4,33, que se muestra como 4,3. Aprueban 2 de 3.
+        # Avance: (100 + 100 + 40) / 3 = 80.
+        self.assertEqual(summary['average'], {'value': '4.3', 'reason': None})
+        self.assertEqual(summary['passing_rate'], {'value': '66.7', 'reason': None})
+        self.assertEqual(summary['min'], {'value': '3.0', 'reason': None})
+        self.assertEqual(summary['max'], {'value': '6.0', 'reason': None})
+        self.assertEqual(summary['average_progress'], {'value': '80.0', 'reason': None})
+        self.assertEqual(
+            summary['enrollments'],
+            {'total': 3, 'with_average': 3, 'without_average': {'no_grades': 0, 'invalid_weights': 0}},
+        )
+
+    def test_aprueba_con_el_promedio_redondeado_a_un_decimal(self):
+        # 3,95 queda en 4,0 y aprueba; 3,94 queda en 3,9 y no. Aprueban 3 de 4.
+        results = [result(Decimal('3.94')), result(Decimal('3.95')), result(Decimal('3.99')), result(Decimal('4.00'))]
+
+        self.assertEqual(indicators.group_summary(results)['passing_rate']['value'], '75.0')
+
+    def test_el_promedio_redondea_la_mitad_hacia_arriba(self):
+        results = [result(Decimal('4.0')), result(Decimal('4.1'))]
+
+        # (4,0 + 4,1) / 2 = 4,05 exacto.
+        self.assertEqual(indicators.group_summary(results)['average']['value'], '4.1')
+
+    def test_las_inscripciones_sin_promedio_quedan_fuera_y_se_cuentan_por_razon(self):
+        results = [
+            result(Decimal('5.0'), evaluated=Decimal('100.00')),
+            result(reason=indicators.NO_GRADES),
+            result(reason=indicators.NO_GRADES),
+            result(reason=indicators.INVALID_WEIGHTS),
+        ]
+
+        summary = indicators.group_summary(results)
+
+        self.assertEqual(summary['average']['value'], '5.0')
+        self.assertEqual(summary['average_progress']['value'], '100.0')
+        self.assertEqual(
+            summary['enrollments'],
+            {'total': 4, 'with_average': 1, 'without_average': {'no_grades': 2, 'invalid_weights': 1}}
+        )
+
+    def test_sin_ningun_promedio_los_indicadores_llevan_la_razon(self):
+        results = [result(reason=indicators.INVALID_WEIGHTS), result(reason=indicators.INVALID_WEIGHTS)]
+
+        summary = indicators.group_summary(results)
+
+        for name in ('average', 'passing_rate', 'min', 'max', 'average_progress'):
+            self.assertEqual(summary[name], {'value': None, 'reason': indicators.INVALID_WEIGHTS})
+        self.assertEqual(
+            summary['enrollments'],
+            {'total': 2, 'with_average': 0, 'without_average': {'no_grades': 0, 'invalid_weights': 2}}
+        )
+
+    def test_un_grupo_sin_inscripciones_queda_sin_notas(self):
+        summary = indicators.group_summary([])
+
+        for name in ('average', 'passing_rate', 'min', 'max', 'average_progress'):
+            self.assertEqual(summary[name], {'value': None, 'reason': indicators.NO_GRADES})
+        self.assertEqual(
+            summary['enrollments'],
+            {'total': 0, 'with_average': 0, 'without_average': {'no_grades': 0, 'invalid_weights': 0}}
+        )
+
+
+class IsPassingTests(TestCase):
+    def test_aprueba_desde_3_95_porque_se_redondea_a_un_decimal(self):
+        for average in ('3.95', '3.99', '4.00', '6.50'):
+            self.assertTrue(indicators.is_passing(Decimal(average)), average)
+
+    def test_no_aprueba_bajo_3_95(self):
+        for average in ('3.94', '3.90', '1.00'):
+            self.assertFalse(indicators.is_passing(Decimal(average)), average)
+
+    def test_la_mitad_se_redondea_hacia_arriba_incluso_con_mas_decimales(self):
+        self.assertFalse(indicators.is_passing(Decimal('3.949')))
+        self.assertTrue(indicators.is_passing(Decimal('3.951')))
+
+
+class QuantizePercentageTests(TestCase):
+    def test_siempre_lleva_un_decimal(self):
+        self.assertEqual(indicators.quantize_percentage(Decimal(80)), '80.0')
+        self.assertEqual(indicators.quantize_percentage(Decimal('100')), '100.0')
+
+    def test_redondea_la_mitad_hacia_arriba(self):
+        self.assertEqual(indicators.quantize_percentage(Decimal('66.65')), '66.7')
+        self.assertEqual(indicators.quantize_percentage(Decimal('66.64')), '66.6')
+
+
+class EvaluationIndicatorsTests(ReportsScenario, TestCase):
+    """Los indicadores de cada evaluación de una sección (puntos 8 a 10)."""
+
+    def by_name(self, section=None):
+        items = indicators.evaluation_indicators(section or self.section_a)
+        return {item['evaluation']['name']: item for item in items}
+
+    def add_evaluation(self, name='Examen', section=None):
+        return Evaluation.objects.create(section=section or self.section_a, name=name)
+
+    def add_grade(self, evaluation, enrollment, value, status=Grade.Status.OFFICIAL):
+        return Grade.objects.create(
+            evaluation=evaluation, enrollment=enrollment, value=value, status=status, entered_by=self.profe_a
+        )
+
+    def test_resume_una_evaluacion_con_notas_oficiales(self):
+        control = self.by_name()['Control 1']
+
+        self.assertEqual(control['evaluation']['weight'], '100.00')
+        self.assertIsNone(control['evaluation']['date'])
+        self.assertEqual(control['average'], {'value': '5.0', 'reason': None})
+        self.assertEqual(control['min'], {'value': '4.0', 'reason': None})
+        self.assertEqual(control['max'], {'value': '6.0', 'reason': None})
+        self.assertEqual(control['official_rate'], {'value': '100.0', 'reason': None})
+        self.assertEqual(control['pending_rate'], {'value': '0.0', 'reason': None})
+        self.assertEqual(control['counts'], {'enrollments': 2, 'official': 2, 'pending': 0})
+
+    def test_el_promedio_de_la_evaluacion_se_redondea_a_un_decimal(self):
+        quiz = self.add_evaluation('Quiz')
+        self.add_grade(quiz, self.ana_enrollment, '4.0')
+        self.add_grade(quiz, self.beto_enrollment, '4.5')
+
+        # (4,0 + 4,5) / 2 = 4,25, que pasa a 4,3.
+        self.assertEqual(self.by_name()['Quiz']['average']['value'], '4.3')
+
+    def test_las_pendientes_se_cuentan_aparte_y_no_entran_a_las_notas(self):
+        examen = self.add_evaluation()
+        self.add_grade(examen, self.ana_enrollment, '7.0')
+        self.add_grade(examen, self.beto_enrollment, '2.0', Grade.Status.PENDING)
+
+        item = self.by_name()['Examen']
+
+        self.assertEqual(item['average']['value'], '7.0')
+        self.assertEqual(item['min']['value'], '7.0')
+        self.assertEqual(item['max']['value'], '7.0')
+        self.assertEqual(item['official_rate']['value'], '50.0')
+        self.assertEqual(item['pending_rate']['value'], '50.0')
+    def test_una_nota_rechazada_no_cuenta_en_ninguno(self):
+        examen = self.add_evaluation()
+        self.add_grade(examen, self.ana_enrollment, '7.0')
+        self.add_grade(examen, self.beto_enrollment, '2.0', Grade.Status.REJECTED)
+
+        item = self.by_name()['Examen']
+
+        self.assertEqual(item['official_rate']['value'], '50.0')
+        self.assertEqual(item['pending_rate']['value'], '0.0')
+        self.assertEqual(item['counts'], {'enrollments': 2, 'official': 1, 'pending': 0})
+
+    def test_una_evaluacion_sin_notas_lleva_la_razon_y_un_cero_por_ciento(self):
+        self.add_evaluation()
+        item = self.by_name()['Examen']
+
+        for name in ('average', 'min', 'max'):
+            self.assertEqual(item[name], {'value': None, 'reason': indicators.NO_GRADES})
+        # Hay inscripciones y ninguna rindió: 0 % es un valor, no una falta de dato.
+        self.assertEqual(item['official_rate'], {'value': '0.0', 'reason': None})
+        self.assertEqual(item['pending_rate'], {'value': '0.0', 'reason': None})
+
+    def test_solo_cuentan_las_inscripciones_activas(self):
+        Enrollment.objects.filter(pk=self.beto_enrollment.pk).update(is_active=False)
+
+        control = self.by_name()['Control 1']
+
+        self.assertEqual(control['average']['value'], '6.0')
+        self.assertEqual(control['official_rate']['value'], '100.0')
+        self.assertEqual(control['counts'], {'enrollments': 1, 'official': 1, 'pending': 0})
+
+    def test_sin_inscripciones_los_porcentajes_llevan_la_razon(self):
+        self.add_evaluation('Control 1', section=self.section_b)
+
+        item = self.by_name(self.section_b)['Control 1']
+
+        self.assertEqual(item['official_rate'], {'value': None, 'reason': indicators.NO_GRADES})
+        self.assertEqual(item['pending_rate'], {'value': None, 'reason': indicators.NO_GRADES})
+        self.assertEqual(item['counts'], {'enrollments': 0, 'official': 0, 'pending': 0})
+
+    def test_una_seccion_sin_evaluaciones_no_devuelve_nada(self):
+        self.assertEqual(indicators.evaluation_indicators(self.section_b), [])

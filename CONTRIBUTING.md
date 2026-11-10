@@ -60,7 +60,7 @@ El ámbito es el nombre de la carpeta que cambia: una app de `backend/` o una fe
 | `materials` | `backend/materials/`, `frontend/src/features/materials/` | Material del curso |
 | `attendance` | `backend/attendance/`, `frontend/src/features/attendance/` | Asistencia |
 | `platform` | `frontend/src/features/platform/` | Área SuperAdmin: universidades y sus administradores |
-| `reports` | `backend/reports/`, `frontend/src/features/reports/` | Reportes y métricas, área Directorio |
+| `reports` | `backend/reports/`, `frontend/src/features/reports/` | Reportes y métricas, áreas del Directorio y del Admin de Facultad |
 | `users` | `frontend/src/features/users/` | Administradores y usuarios |
 | `assignments` | `frontend/src/features/assignments/` | Asignaciones de profesores, ayudantes y correctores |
 | `config` | `backend/config/` | Configuración de Django y URLs generales |
