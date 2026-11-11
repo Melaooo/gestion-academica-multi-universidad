@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
+from django.db.models.signals import post_save
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -1124,6 +1125,19 @@ class UpdateAcademicPeriodApiTests(TestCase):
         self.period.refresh_from_db()
         self.assertEqual(self.period.grades_deadline, date(2026, 12, 31))
         self.assertEqual(self.period.start_date, date(2026, 8, 1))
+
+    def test_si_falla_algo_que_reacciona_al_guardar_el_periodo_no_cambia(self):
+        def falla(sender, **kwargs):
+            raise RuntimeError('falla al reaccionar al cambio')
+
+        post_save.connect(falla, sender=AcademicPeriod)
+        self.addCleanup(post_save.disconnect, falla, sender=AcademicPeriod)
+
+        with self.assertRaises(RuntimeError):
+            self.edit(grades_deadline='2026-12-31')
+
+        self.period.refresh_from_db()
+        self.assertEqual(self.period.grades_deadline, date(2026, 12, 15))
 
     def test_rechaza_un_cierre_de_notas_fuera_del_periodo(self):
         response = self.edit(grades_deadline='2027-01-10')

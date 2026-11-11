@@ -1,0 +1,78 @@
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from grades.models import Grade
+from grades.services import save_grades
+
+from .models import PENDING_REQUEST_EXISTS, SAME_VALUE, ExceptionRequest, ExceptionStatus
+
+GRADE_NOT_OFFICIAL = 'Solo se puede pedir una excepción para una nota oficial.'
+
+
+class ExceptionConflict(Exception):
+    """
+    La operación no corresponde al estado de la nota o de la solicitud.
+
+    Lleva el mensaje en español; las vistas lo responden con un 409. Los permisos no se revisan
+    aquí: de eso se encargan las vistas.
+    """
+
+
+def request_exception(grade, proposed_value, justification, user):
+    """
+    Pide una excepción para cambiar una nota oficial (E7-06). La solicitud queda pendiente para el
+    Admin de Facultad, a nombre de `user` y con la nota que había al pedirla; la nota oficial no
+    cambia. Devuelve la solicitud.
+
+    Lanza ExceptionConflict si la nota no es oficial o si ya tiene una solicitud pendiente. Una nota
+    propuesta igual a la actual es un dato inválido y no un conflicto: lanza ValidationError en el
+    campo 'proposed_value'. El estado va antes que el dato, y los dos se revisan con la nota bloqueada.
+    """
+    with transaction.atomic():
+        # Con la nota bloqueada, dos solicitudes para la misma nota se revisan una después de la otra.
+        grade = Grade.objects.select_for_update().get(pk=grade.pk)
+        if grade.status != Grade.Status.OFFICIAL:
+            raise ExceptionConflict(GRADE_NOT_OFFICIAL)
+        if grade.exception_requests.filter(status=ExceptionStatus.PENDING).exists():
+            raise ExceptionConflict(PENDING_REQUEST_EXISTS)
+        if proposed_value == grade.value:
+            raise ValidationError({'proposed_value': [SAME_VALUE]})
+        return ExceptionRequest.objects.create(
+            grade=grade,
+            previous_value=grade.value,
+            proposed_value=proposed_value,
+            justification=justification,
+            requested_by=user,
+        )
+
+
+def apply_pending_requests(period):
+    """
+    Aplica las solicitudes pendientes de las secciones del período cuando su acta se reabre (E7-06):
+    con el acta abierta el profesor ya cambia la nota sin pedir permiso, así que la solicitud pierde
+    sentido. La nota toma el valor propuesto, oficial y a nombre de quien pidió la excepción, como si
+    la hubiera ingresado (E6-06), y la solicitud queda Aplicada, con la fecha y sin nadie que la haya
+    resuelto. Las ya resueltas no se tocan.
+
+    Corre dentro de la transacción de quien guarda el período (signals.apply_requests_on_reopen): si
+    algo falla, el período tampoco cambia.
+    """
+    with transaction.atomic():
+        pending = (
+            ExceptionRequest.objects.select_for_update(of=('self',))
+            .filter(status=ExceptionStatus.PENDING, grade__evaluation__section__academic_period=period)
+            .select_related('grade__evaluation', 'grade__enrollment', 'requested_by')
+        )
+        now = timezone.now()
+        for exception_request in pending:
+            grade = exception_request.grade
+            save_grades(
+                grade.evaluation,
+                [(grade.enrollment, exception_request.proposed_value)],
+                exception_request.requested_by,
+                Grade.Status.OFFICIAL,
+            )
+            exception_request.status = ExceptionStatus.APPLIED
+            exception_request.reviewed_at = now
+            exception_request.save(update_fields=['status', 'reviewed_at'])

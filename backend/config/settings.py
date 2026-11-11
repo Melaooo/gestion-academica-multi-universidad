@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'materials',
     'attendance',
     'reports',
+    'exceptions',
 ]
 
 MIDDLEWARE = [

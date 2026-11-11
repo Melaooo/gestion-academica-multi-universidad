@@ -72,6 +72,9 @@ describe("MySectionsPage (E2-20)", () => {
     expect(screen.getByRole("link", { name: "Libro de notas de ICC4204 · sección 2" }).getAttribute("href")).toBe(
       "/mis-secciones/5/libro-de-notas",
     );
+    expect(screen.getByRole("link", { name: "Excepciones de ICC4204 · sección 2" }).getAttribute("href")).toBe(
+      "/mis-secciones/5/excepciones",
+    );
   });
 
   it("marca como desactivada una sección desactivada", async () => {

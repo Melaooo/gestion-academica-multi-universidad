@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6 y el Directorio de la Épica 10, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6, el cierre de actas y la solicitud de excepción (E7-04 a E7-06) y el Directorio de la Épica 10, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -159,6 +159,21 @@ Por pedido del cliente, E7-05 pasó de un cierre manual del Admin de Facultad a 
 - **Cuándo se cierra:** al terminar el día de la fecha de cierre de notas del período, en la hora de Chile. Se usa la fecha, sin hora.
 - **Cómo se calcula:** por fecha, al consultar. No hay tarea programada ni estado guardado: el plan gratis de Render duerme el servicio, y una tarea podría no correr a tiempo. Por eso, si la fecha se atrasa, el acta se reabre.
 - **Qué bloquea:** con el acta cerrada no se puede cambiar nada de las notas, y lo que quedó, queda. No se ingresan notas, no se revisan las pendientes y no se cambian evaluaciones ni ponderaciones, porque todo eso altera el promedio. Una nota pendiente al cierre sigue pendiente y no cuenta. La asistencia y el material no se bloquean.
+
+## Excepciones de notas
+
+El Informe 4 respondió la Q2 de la Entrega 2: con el acta cerrada, el profesor pide una excepción para cambiar una nota y el Admin de Facultad la aprueba o la rechaza (E7-06 a E7-10). Las tarjetas no dicen qué notas admiten una excepción ni cuántas solicitudes puede tener una nota. Para E7-06 se definió:
+
+- **Qué nota:** solo una nota oficial. Las pendientes y las rechazadas de un ayudante o corrector no admiten excepción: las resuelve el profesor (E6-09 a E6-11).
+- **Nota propuesta:** en la escala de 1,0 a 7,0 con un decimal, y distinta de la nota oficial. La justificación es obligatoria.
+- **Una solicitud pendiente por nota:** mientras haya una, no se pide otra para la misma nota (409). Cuando se resuelve se puede pedir otra, y las resueltas se conservan.
+- **La nota no cambia:** pedir la excepción no toca la nota oficial. La solicitud guarda la nota que había al pedirla, para que el Admin de Facultad vea el cambio completo (E7-08); la nota cambia solo si la aprueba (E7-09).
+- **Quién:** el profesor responsable de la sección, mientras la cuenta tenga el rol Profesor, y solo para notas de alumnos inscritos. El SuperAdmin no tiene secciones propias, así que no pide excepciones.
+- **Lo desactivado:** una sección desactivada no recibe solicitudes (409), igual que no recibe notas. Sus notas se siguen consultando.
+- **Dónde:** en una pantalla de cada sección, a la que se entra desde "Excepciones" en `/mis-secciones`, junto al libro de notas. Muestra solo las notas oficiales, que son las que admiten una excepción.
+- **App propia:** las solicitudes están en la app `exceptions`, que usa las notas de `grades` sin que `grades` dependa de ella.
+- **Acta cerrada:** la excepción solo se pide con el acta cerrada (E7-05), que además bloquea el ingreso normal de notas. Con el acta abierta responde 409, porque la nota todavía se cambia por el flujo normal.
+- **Si el acta se reabre:** ninguna tarjeta define qué pasa con una solicitud pendiente cuando el Admin de Universidad atrasa la fecha de cierre (E2-03) y el acta se reabre. Se decidió en la revisión del PR #81 que se aplica sola: con el acta abierta el profesor ya cambia la nota sin pedir permiso, y si quedara pendiente, el ingreso de notas (E6-06) podría cambiar la nota y aprobarla después (E7-09) pisaría ese cambio. La nota toma el valor propuesto, oficial y a nombre de quien pidió la excepción, como si la hubiera ingresado, y la solicitud pasa a **Aplicada**, un estado propio, porque nadie la aprobó ni la rechazó. Lo hace una señal de `exceptions` sobre el período, en la misma transacción que lo guarda (por eso la edición del período quedó en una transacción): si algo falla, el acta no se reabre. Solo actúa si el acta pasa de cerrada a abierta, y no con `loaddata`. Mientras el acta esté abierta no se piden excepciones nuevas.
 
 ## Reportes y el Directorio (Épica 10)
 

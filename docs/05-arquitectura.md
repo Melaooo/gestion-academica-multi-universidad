@@ -57,6 +57,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
 | `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad y curso del Admin de Universidad, filtrables por período | E10-01 a E10-05, E10-07 |
+| `exceptions` | `/api/exceptions/` | Solicitudes de excepción para cambiar una nota oficial después del cierre del acta | E7-06 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -72,6 +73,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
 | `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
+| `features/exceptions` | Excepciones de una sección: el profesor pide cambiar una nota oficial, con la nota propuesta y una justificación |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 | `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente; reporte de notas por curso y sección (Admin de Facultad); reporte de rendimiento por facultad y por curso (Admin de Universidad) |
 
@@ -118,6 +120,8 @@ erDiagram
     Enrollment ||--o{ AttendanceRecord : "asistencia del alumno"
     AttendanceRecord ||--o{ AttendanceEvent : "correcciones"
     User ||--o{ AttendanceEvent : "quién"
+    Grade ||--o{ ExceptionRequest : "solicitudes de excepción"
+    User ||--o{ ExceptionRequest : "pedida y resuelta por"
 
     University {
         string name
@@ -227,6 +231,15 @@ erDiagram
         string new_status
         datetime created_at
     }
+    ExceptionRequest {
+        decimal previous_value
+        decimal proposed_value
+        string justification
+        string status
+        string rejection_reason
+        datetime requested_at
+        datetime reviewed_at
+    }
 ```
 
 El SuperAdmin y el Directorio no tienen una universidad propia (`User.university` es `null` para los dos). El Directorio, a diferencia del SuperAdmin, no ve todas las universidades: `User.directorio_universities` (M2M, "universidades del Directorio" en el diagrama) guarda a cuáles tiene acceso.
@@ -236,6 +249,8 @@ El SuperAdmin y el Directorio no tienen una universidad propia (`User.university
 `Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). Al reemplazar el archivo, quién lo publicó y cuándo no cambian; `replaced_by` y `replaced_at` dicen quién lo reemplazó y cuándo. `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
 
 `ClassSession` es una clase de la sección en una fecha, con quién la registró y cuándo. `AttendanceRecord` es la marca de un alumno en esa clase: Presente, Ausente o Justificado. Cuelga de la inscripción, como la nota, así que se conserva si el alumno se desinscribe. `AttendanceEvent` registra cada corrección de una marca (E5-03), con la marca anterior, la nueva, quién y cuándo.
+
+`ExceptionRequest` es la solicitud de un profesor para cambiar una nota oficial (E7-06 a E7-10). Guarda la nota que había al pedirla (`previous_value`), la propuesta, la justificación, su estado (Pendiente, Aprobada, Rechazada o Aplicada) y el motivo si se rechaza, con quién la pidió y quién la resolvió, y cuándo. Cuelga de la nota, y las resueltas se conservan. Una señal de `exceptions` sobre `AcademicPeriod` aplica las pendientes cuando el acta del período se reabre, en la misma transacción que guarda el período; `academics` no depende de `exceptions`.
 
 Reglas que garantiza la base de datos, además de las validaciones de la API:
 
@@ -248,6 +263,7 @@ Reglas que garantiza la base de datos, además de las validaciones de la API:
 - Un curso o una sección tiene a lo más una propuesta abierta y una versión vigente, y una propuesta rechazada siempre tiene motivo.
 - El nombre de un material no se repite en su sección, sin distinguir mayúsculas.
 - Una sección tiene a lo más una clase por fecha, y un alumno tiene una sola marca por clase.
+- Una nota tiene a lo más una solicitud de excepción pendiente. Las dos notas de una solicitud están entre 1,0 y 7,0 y son distintas, toda solicitud tiene justificación y una rechazada siempre tiene motivo.
 - Las relaciones usan `PROTECT`: no se borra nada que tenga datos asociados. Por eso eliminar solo funciona con lo que no tiene nada asociado, y lo demás se desactiva ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#eliminar-o-desactivar)).
 
 ## API

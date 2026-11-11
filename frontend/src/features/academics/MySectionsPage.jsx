@@ -107,6 +107,13 @@ export default function MySectionsPage() {
                 >
                   Libro de notas
                 </Button>
+                <Button
+                  variant="ghost"
+                  to={`/mis-secciones/${section.id}/excepciones`}
+                  aria-label={`Excepciones de ${sectionLabel(section)}`}
+                >
+                  Excepciones
+                </Button>
               </div>
             </Card>
           ))}

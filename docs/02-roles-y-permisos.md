@@ -10,7 +10,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Admin de Universidad | Configura su universidad: datos, roles de apoyo, facultades, usuarios y períodos académicos. Compara el rendimiento de sus facultades y cursos (E10-05). | Su universidad | E1, E2, E10 |
 | Admin de Facultad | Administra las carreras de su facultad y a sus Admins de Carrera. Consulta el estado de las actas de su facultad (E7-04) y las notas de sus cursos (E10-04). Más adelante las audita. | Su facultad | E1, E7, E10 |
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
-| Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas. Más adelante, anuncios. | Las secciones donde es responsable | E2 a E8 |
+| Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial. Más adelante, anuncios. | Las secciones donde es responsable | E2 a E8 |
 | Ayudante y Corrector | Apoyan la sección. El ayudante consulta el material y, si la universidad usa roles de apoyo, lo sube, reemplaza y elimina (E4-01 a E4-04). Ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08). | Las secciones donde fueron asignados | E2, E4, E6 |
 | Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. Más adelante, anuncios e historial. | Las secciones donde está inscrito | E3 a E6, E8, E9 |
 | Directorio | Consulta el resumen consolidado y los indicadores de sus universidades. Se agrega con la Épica 10. | Sus universidades | E10 |
@@ -29,7 +29,7 @@ Los nueve están implementados en `accounts.models.Role`. El Directorio no perte
 
 ## Permisos implementados
 
-Cubren E1 a E6, y de la Épica 10 las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05).
+Cubren E1 a E6, la solicitud de excepción (E7-06) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -66,6 +66,7 @@ Cubren E1 a E6, y de la Épica 10 las historias del Directorio (E10-01, E10-02, 
 | Consultar, aprobar y rechazar notas pendientes (E6-09 a E6-11) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar el libro de notas (E6-07) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar mis notas oficiales y mi promedio (E6-12) | — | — | — | — | — | Sí, las propias | — | — |
+| Pedir una excepción para cambiar una nota oficial, con el acta cerrada (E7-06) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar el resumen consolidado (E10-01) | Todas | — | — | — | — | — | — | Sus universidades |
 | Filtrar el resumen y los reportes por universidad (E10-02) | Todas | — | — | — | — | — | — | Sus universidades |
 | Filtrar el resumen y los reportes por período (E10-03) | Todas | — | — | — | — | — | — | Sus universidades |

@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-06, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -26,6 +26,7 @@ Salvo los inicios de sesión, todas las pantallas van dentro de un marco común:
 - [Épica 4: Material del curso](#épica-4-material-del-curso)
 - [Épica 5: Asistencia](#épica-5-asistencia)
 - [Épica 6: Registro de notas](#épica-6-registro-de-notas)
+- [Épica 7: Auditoría y cierre de actas](#épica-7-auditoría-y-cierre-de-actas)
 - [Épica 10: Reportes y métricas](#épica-10-reportes-y-métricas)
 - [Historias pendientes](#historias-pendientes)
 
@@ -1752,6 +1753,12 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ## Épica 7: Auditoría y cierre de actas
 
+El acta de una sección se cierra sola al pasar la fecha de cierre de notas del período. Después del cierre, una nota solo cambia con una excepción: el profesor la pide y el Admin de Facultad la aprueba o la rechaza. Por ahora están el estado y el cierre del acta (E7-04 y E7-05) y la solicitud de excepción (E7-06). Siguen pendientes el historial de cambios y la auditoría (E7-01 a E7-03), y lo que sigue a la solicitud (E7-07 a E7-10).
+
+- Una solicitud de excepción es para una nota oficial. Guarda la nota que había al pedirla, la nota propuesta, la justificación, quién la pidió y cuándo. Su estado es **Pendiente**, **Aprobada**, **Rechazada** o **Aplicada**: una rechazada lleva su motivo, y una aplicada es la que se aplicó sola porque el acta se reabrió mientras estaba pendiente.
+- Una nota tiene a lo más una solicitud pendiente; las resueltas se conservan.
+- La pide el profesor de la sección y la resuelve el Admin de Facultad. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#excepciones-de-notas).
+
 ### E7-04 · Consultar estado del acta
 
 Como Admin de Facultad, quiero consultar si un acta está abierta o cerrada, para saber qué operaciones están permitidas.
@@ -1787,7 +1794,30 @@ Como Admin de Universidad, quiero que el acta de cada sección se cierre automá
 - Las pantallas de notas siguen disponibles para consultar, con el aviso «El acta de la sección está cerrada.».
 - Si el Admin de Universidad atrasa la fecha de cierre (E2-03), el acta se reabre.
 - La asistencia y el material no se bloquean: la tarjeta solo se refiere a las notas.
-- El flujo de excepción es de E7-06 a E7-10, pendiente.
+- El flujo de excepción es de E7-06 a E7-10; por ahora el profesor pide la excepción (E7-06) y el resto está pendiente.
+
+### E7-06 · Solicitar excepción
+
+Como Profesor, quiero solicitar una excepción para modificar una nota de un acta cerrada, para corregir un error fuera de plazo.
+
+**Criterios de aceptación**
+
+1. Con el acta cerrada, el profesor puede solicitar una excepción para modificar una nota específica de su sección.
+2. La solicitud identifica la nota propuesta y exige una justificación.
+3. La nota oficial no cambia mientras la solicitud está pendiente.
+4. La solicitud queda disponible para revisión del Admin de Facultad.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/excepciones`, desde "Excepciones" en cada sección de `/mis-secciones`: las notas oficiales de los alumnos inscritos, con su evaluación y su alumno. API: `GET /api/exceptions/my-sections/<id>/grades/`.
+- "Pedir excepción" en una nota abre un formulario con la nota propuesta y la justificación. API: `POST /api/exceptions/my-sections/<id>/requests/`, con la nota, la nota propuesta y la justificación.
+- Solo se pide con el acta cerrada (criterio 1, E7-05). Con el acta abierta, la API responde 409 y la pantalla avisa que las notas todavía se cambian en «Evaluaciones», sin ofrecer pedir.
+- La nota propuesta va de 1,0 a 7,0 con un decimal y debe ser distinta de la oficial, y la justificación es obligatoria (400 en `proposed_value` o `justification`). La pantalla revisa lo mismo antes de enviar (criterio 2).
+- La solicitud queda Pendiente, con la nota que había al pedirla, y la nota oficial no cambia (criterio 3): como el acta está cerrada, tampoco se cambia por el ingreso de notas. La fila muestra la solicitud pendiente y la nota que propone, y ya no ofrece pedir otra. Una nota que no es oficial, o que ya tiene una solicitud pendiente, responde 409; la pantalla muestra el aviso y recarga la lista.
+- Si el acta se reabre con la solicitud pendiente, porque el Admin de Universidad atrasó la fecha de cierre (E2-03), la solicitud se aplica sola: la nota toma el valor propuesto, oficial y a nombre de quien la pidió, y la solicitud queda Aplicada, sin nadie que la haya resuelto. Con el acta abierta el profesor ya cambia la nota sin pedir permiso; así el ingreso de notas no deja atrás la solicitud, ni aprobarla después (E7-09) pisa una nota nueva. Atrasar la fecha sin que el acta se reabra no cambia nada.
+- Solo se pide para la nota de un alumno inscrito en la sección; otra nota responde 400 en `grade`. Una sección desactivada se consulta, pero no recibe solicitudes (409): la pantalla lo avisa y no ofrece pedir.
+- Un profesor sin la sección asignada, o de otra universidad, recibe 404, igual que el SuperAdmin, que no tiene secciones propias. El alumno, el ayudante y el corrector reciben 403.
+- Criterio 4: la solicitud queda guardada como Pendiente para el Admin de Facultad, que la revisará en la pantalla de E7-08, todavía no implementada.
 
 ---
 
@@ -1944,7 +1974,7 @@ Todavía no tienen código aprobado. Sus historias completas están en el Anexo 
 
 | Épica | Historias |
 |---|---|
-| **E7 · Auditoría y cierre de actas** (8 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
+| **E7 · Auditoría y cierre de actas** (7 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
 | **E10 · Reportes y métricas** (1 de 7; E10-01 a E10-05 y E10-07 ya tienen código, ver [arriba](#épica-10-reportes-y-métricas)) | E10-06 Reporte de rendimiento por carrera |

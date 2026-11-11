@@ -141,7 +141,10 @@ def period_detail(request, pk):
     changes_term = data.get('year', period.year) != period.year or data.get('term', period.term) != period.term
     if changes_term and period.sections.exists():
         return Response({'detail': PERIOD_HAS_SECTIONS}, status=status.HTTP_409_CONFLICT)
-    serializer.save()
+    # En una transacción: lo que reacciona al guardar el período (sus señales, como la de las
+    # excepciones cuando se reabre el acta) queda en la misma, y si falla, el período no cambia.
+    with transaction.atomic():
+        serializer.save()
     return Response(serializer.data)
 
 
