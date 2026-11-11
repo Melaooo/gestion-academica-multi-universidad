@@ -420,6 +420,20 @@ describe("SectionEvaluationsPage (E6-01 a E6-05)", () => {
     );
   });
 
+  it("con el acta cerrada muestra las evaluaciones pero no ofrece cambiarlas (E7-05)", async () => {
+    apiFetch.mockResolvedValueOnce(structure({ section: { record_closed: true } }));
+
+    renderPage();
+
+    expect(await screen.findByText("El acta de la sección está cerrada.")).toBeTruthy();
+    expect(within(evaluationsTable()).getByText("Control 1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Editar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Eliminar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Crear evaluación" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Guardar ponderaciones" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ver notas de Control 1" })).toBeTruthy();
+  });
+
   it("muestra el aviso de la API si la sección se desactivó mientras se creaba", async () => {
     apiFetch
       .mockResolvedValueOnce(structure())

@@ -128,6 +128,13 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E6-11 Rechazar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/reject/` | #66 | Terminado |
 | E6-12 Consultar mis notas | `/mis-notas` | `GET grades/my-grades/` | #67 | Terminado |
 
+### Épica 7
+
+| Historia | Pantalla | API | PR | Tablero |
+|---|---|---|---|---|
+| E7-04 Consultar estado del acta | `/actas` | `GET grades/records/` | Por abrir | En desarrollo |
+| E7-05 Cerrar acta | Aviso en las pantallas de notas | 409 en los cambios de `grades/` con el acta cerrada | Por abrir | En desarrollo |
+
 ### Épica 10
 
 | Historia | Pantalla | API | PR | Tablero |
@@ -196,6 +203,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-secciones/<id>/libro-de-notas` | Profesor | E6-07 |
 | `/mis-secciones/<id>/notas-pendientes` | Profesor | E6-09, E6-10, E6-11 |
 | `/mis-notas` | Alumno | E6-12 |
+| `/actas` | Admin de Facultad | E7-04 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |
@@ -270,7 +278,7 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 | Barra de navegación (todos) | Calendario, Bandeja, Ayuda | Sin historia |
 | Panel del SuperAdmin | Reportes | E10 |
 | Panel del Admin de Universidad | Configuración | Sin historia; la configuración de la universidad está en "Mi universidad" (E1-05 y E1-09) |
-| Panel del Admin de Facultad | Actas, Auditoría | E7 |
+| Panel del Admin de Facultad | Auditoría | E7 |
 | Panel del Admin de Facultad | Profesores, Configuración | Sin historia |
 | Panel del Admin de Carrera | Reportes | E10 |
 | Panel del Admin de Carrera | Profesores, Configuración | Sin historia; la planta docente está en "Mi carrera" (E2-09) |

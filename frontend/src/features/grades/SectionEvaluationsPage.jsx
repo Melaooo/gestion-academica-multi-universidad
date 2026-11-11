@@ -7,6 +7,7 @@ import { Button, Card, DataTable, EmptyState, ErrorBlock, LoadingRows, Notice, P
 import useConfirmation from "../academics/useConfirmation";
 import EvaluationForm from "./EvaluationForm";
 import { formatDate, formatPercent } from "./format";
+import ReadOnlyNotice, { isEditable } from "./ReadOnlyNotice";
 import WeightsEditor from "./WeightsEditor";
 
 import "./grades.css";
@@ -161,7 +162,7 @@ export default function SectionEvaluationsPage() {
   }
 
   const { section, evaluations, weights } = data;
-  const active = section.is_active;
+  const active = isEditable(section);
   const count = evaluations.length;
 
   const columns = [
@@ -225,11 +226,9 @@ export default function SectionEvaluationsPage() {
 
   return (
     <div className="sga-page">
-      {!active && (
-        <Notice tone="warning" title="La sección está desactivada.">
-          Puedes consultar sus evaluaciones, pero no crearlas, editarlas, eliminarlas ni cambiar sus ponderaciones.
-        </Notice>
-      )}
+      <ReadOnlyNotice section={section}>
+        Puedes consultar sus evaluaciones, pero no crearlas, editarlas, eliminarlas ni cambiar sus ponderaciones.
+      </ReadOnlyNotice>
       {error && <Notice tone="danger">{error}</Notice>}
       {success && <Notice tone="success">{success}</Notice>}
       {count > 0 &&

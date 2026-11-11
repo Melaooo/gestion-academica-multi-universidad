@@ -6,6 +6,7 @@ import { usePageTitle } from "../../components/AppShell";
 import { Button, Card, ErrorBlock, LoadingRows, Notice, PageActions, StatusChip } from "../../components/ui";
 import { formatGrade, scaleMessage } from "./gradeEntry";
 import GradeSheet from "./GradeSheet";
+import ReadOnlyNotice, { isEditable } from "./ReadOnlyNotice";
 
 const STATUS = {
   official: { tone: "success", label: "Oficial" },
@@ -31,7 +32,7 @@ function GradeStatus({ grade }) {
 
 // Notas de una evaluación del Profesor (E6-06): un campo por alumno inscrito. Lo que guarda
 // queda oficial y reemplaza la nota pendiente o rechazada de un ayudante o corrector. En una
-// sección desactivada se consultan, pero no se cambian (la API responde 409). Si la sección
+// sección desactivada o con el acta cerrada se consultan, pero no se cambian (la API responde 409). Si la sección
 // o la evaluación no son suyas, la API responde 404.
 export default function GradeEntryPage() {
   const { sectionId, evaluationId } = useParams();
@@ -77,7 +78,7 @@ export default function GradeEntryPage() {
       setSuccess(`Se guardaron ${grades.length} ${grades.length === 1 ? "nota" : "notas"} como oficiales.`);
       setSaved((n) => n + 1);
     } catch (err) {
-      // 409: la sección se desactivó mientras tanto; la recarga la deja de solo lectura.
+      // 409: la sección se desactivó o el acta se cerró mientras tanto; la recarga la deja de solo lectura.
       if (err.status === 409) apiFetch(url).then(setData, () => {});
       throw err;
     }
@@ -121,7 +122,7 @@ export default function GradeEntryPage() {
   }
 
   const { section, evaluation, scale, students } = data;
-  const active = section.is_active;
+  const active = isEditable(section);
   const rows = students.map(({ enrollment, student, grade }) => ({
     enrollment,
     student,
@@ -147,9 +148,7 @@ export default function GradeEntryPage() {
           reemplaza.
         </Notice>
       ) : (
-        <Notice tone="warning" title="La sección está desactivada.">
-          Puedes consultar sus notas, pero no ingresarlas ni cambiarlas.
-        </Notice>
+        <ReadOnlyNotice section={section}>Puedes consultar sus notas, pero no ingresarlas ni cambiarlas.</ReadOnlyNotice>
       )}
       <div aria-live="polite">
         {success && (

@@ -143,6 +143,7 @@ class EvaluationsApiTests(GradesApiMixin, TestCase):
                 'id': self.section.pk,
                 'number': 1,
                 'is_active': True,
+                'record_closed': False,
                 'course': {'code': 'ICC4204', 'name': self.course.name},
                 'period': {'code': '2026-20'},
             },

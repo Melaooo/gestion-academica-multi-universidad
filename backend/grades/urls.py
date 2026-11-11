@@ -12,6 +12,7 @@ urlpatterns = [
     path('my-sections/<int:pk>/pending-grades/<int:grade_pk>/approve/', views.approve_grade),
     path('my-sections/<int:pk>/pending-grades/<int:grade_pk>/reject/', views.reject_grade),
     path('my-grades/', views.my_grades),
+    path('records/', views.records),
     path('my-support-sections/<int:pk>/grades/', views.support_grades),
     path('my-support-sections/<int:pk>/evaluations/<int:evaluation_pk>/grades/', views.support_evaluation_grades),
 ]

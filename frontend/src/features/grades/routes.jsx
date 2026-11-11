@@ -3,6 +3,7 @@ import GradeEntryPage from "./GradeEntryPage";
 import GradebookPage from "./GradebookPage";
 import MyGradesPage from "./MyGradesPage";
 import PendingGradesPage from "./PendingGradesPage";
+import RecordsPage from "./RecordsPage";
 import SectionEvaluationsPage from "./SectionEvaluationsPage";
 import SupportGradesPage from "./SupportGradesPage";
 
@@ -29,5 +30,10 @@ export const gradesRoutes = [
   {
     element: <OrgGuard roles={["student"]} allowSuperadmin={false} />,
     children: [{ path: "mis-notas", element: <MyGradesPage /> }],
+  },
+  // El estado de las actas de su facultad (E7-04), solo del Admin de Facultad.
+  {
+    element: <OrgGuard roles={["faculty_admin"]} allowSuperadmin={false} />,
+    children: [{ path: "actas", element: <RecordsPage /> }],
   },
 ];

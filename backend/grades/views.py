@@ -11,6 +11,7 @@ from academics.views import SECTION_INACTIVE, SECTION_NOT_FOUND, _taught_section
 from accounts.models import Role
 from accounts.permissions import HasRole
 from accounts.scoping import filter_by_university
+from organization.permissions import IsFacultyAdmin
 from organization.views import _get_or_404
 from user_management.services import SUPPORT_ROLES_DISABLED
 
@@ -30,6 +31,7 @@ GRADE_NOT_FOUND = 'La nota no existe.'
 GRADE_NOT_PENDING = 'La nota ya no está pendiente de validación.'
 GRADE_ALREADY_OFFICIAL = 'La nota de {student} ya fue validada por el profesor y no se puede cambiar.'
 GRADE_ENTERED_BY_OTHER = 'La nota de {student} ya la ingresó otra persona y no se puede cambiar.'
+RECORD_CLOSED = 'El acta de la sección está cerrada: sus notas y evaluaciones ya no se pueden cambiar.'
 
 
 def _own_section(request, pk):
@@ -43,6 +45,7 @@ def _section_data(section):
         'id': section.pk,
         'number': section.number,
         'is_active': section.is_active,
+        'record_closed': section.academic_period.grades_closed,
         'course': {'code': section.course.code, 'name': section.course.name},
         'period': {'code': section.academic_period.code},
     }
@@ -73,6 +76,8 @@ def evaluations(request, pk):
 
     if not section.is_active:
         return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if section.academic_period.grades_closed:
+        return Response({'detail': RECORD_CLOSED}, status=status.HTTP_409_CONFLICT)
     serializer = EvaluationSerializer(data=request.data, context={'section': section})
     serializer.is_valid(raise_exception=True)
     try:
@@ -97,6 +102,8 @@ def evaluation_detail(request, pk, evaluation_pk):
     evaluation = _get_or_404(section.evaluations.all(), EVALUATION_NOT_FOUND, pk=evaluation_pk)
     if not section.is_active:
         return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if section.academic_period.grades_closed:
+        return Response({'detail': RECORD_CLOSED}, status=status.HTTP_409_CONFLICT)
 
     if request.method == 'DELETE':
         try:
@@ -125,6 +132,8 @@ def weights(request, pk):
     section = _own_section(request, pk)
     if not section.is_active:
         return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if section.academic_period.grades_closed:
+        return Response({'detail': RECORD_CLOSED}, status=status.HTTP_409_CONFLICT)
 
     with transaction.atomic():
         # Se valida contra las evaluaciones ya bloqueadas, así una creada mientras tanto (por
@@ -175,6 +184,8 @@ def evaluation_grades(request, pk, evaluation_pk):
     if request.method == 'PUT':
         if not section.is_active:
             return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+        if section.academic_period.grades_closed:
+            return Response({'detail': RECORD_CLOSED}, status=status.HTTP_409_CONFLICT)
         serializer = GradesSerializer(data=request.data, context={'section': section})
         serializer.is_valid(raise_exception=True)
         save_grades(evaluation, serializer.validated_data['grades'], request.user, Grade.Status.OFFICIAL)
@@ -224,6 +235,8 @@ def _review_grade(request, pk, grade_pk, new_status):
     grade = _get_or_404(grades, GRADE_NOT_FOUND, pk=grade_pk)
     if not section.is_active:
         return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if section.academic_period.grades_closed:
+        return Response({'detail': RECORD_CLOSED}, status=status.HTTP_409_CONFLICT)
 
     # Una sola consulta decide si la nota seguía pendiente: dos revisiones a la vez no se pisan.
     updated = Grade.objects.filter(pk=grade.pk, status=Grade.Status.PENDING).update(
@@ -316,6 +329,8 @@ def support_evaluation_grades(request, pk, evaluation_pk):
         return Response({'detail': SUPPORT_ROLES_DISABLED}, status=status.HTTP_409_CONFLICT)
     if not section.is_active:
         return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    if section.academic_period.grades_closed:
+        return Response({'detail': RECORD_CLOSED}, status=status.HTTP_409_CONFLICT)
 
     serializer = GradesSerializer(data=request.data, context={'section': section})
     serializer.is_valid(raise_exception=True)
@@ -433,3 +448,30 @@ def my_grades(request):
             }
         )
     return Response({'scale': {'min': str(MIN_GRADE), 'max': str(MAX_GRADE)}, 'sections': sections})
+
+
+@api_view(['GET'])
+@permission_classes([IsFacultyAdmin])
+def records(request):
+    """
+    El estado del acta de las secciones de la facultad del Admin de Facultad (E7-04), de la más nueva
+    a la más antigua. Solo trae las de su facultad: no hay forma de pedir las de otra. Con el acta
+    cerrada (E7-05), las notas de la sección ya no se pueden cambiar.
+    """
+    faculty = request.user.role_assignments.get(role=Role.FACULTY_ADMIN).faculty
+    sections = (
+        Section.objects.filter(course__program__faculty=faculty)
+        .select_related('course__program', 'academic_period', 'professor__profile')
+        .order_by('-academic_period__year', '-academic_period__term', 'course__code', 'number')
+    )
+    return Response(
+        [
+            {
+                **_section_data(section),
+                'program': section.course.program.name,
+                'grades_deadline': section.academic_period.grades_deadline,
+                'professor': section.professor and user_data(section.professor),
+            }
+            for section in sections
+        ]
+    )

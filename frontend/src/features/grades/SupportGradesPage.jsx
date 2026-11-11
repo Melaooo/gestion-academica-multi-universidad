@@ -6,6 +6,7 @@ import { usePageTitle } from "../../components/AppShell";
 import { Button, Card, EmptyState, ErrorBlock, LoadingRows, Notice, PageActions, Select, StatusChip } from "../../components/ui";
 import { formatGrade, scaleMessage } from "./gradeEntry";
 import GradeSheet from "./GradeSheet";
+import ReadOnlyNotice, { isEditable } from "./ReadOnlyNotice";
 
 import "./gradeEntry.css";
 
@@ -130,7 +131,7 @@ export default function SupportGradesPage() {
   }
 
   const { enabled, section, scale, evaluations, students, grades } = data;
-  const editable = enabled && section.is_active;
+  const editable = enabled && isEditable(section);
   // La evaluación elegida, o la primera si no hay elección (o ya no existe).
   const evaluation = evaluations.find((item) => item.id === selected) ?? evaluations[0] ?? null;
 
@@ -171,10 +172,8 @@ export default function SupportGradesPage() {
           Puedes consultar las notas que ingresaste, pero no ingresar ni cambiar notas.
         </Notice>
       )}
-      {enabled && !section.is_active && (
-        <Notice tone="warning" title="La sección está desactivada.">
-          Puedes consultar las notas que ingresaste, pero no ingresar ni cambiar notas.
-        </Notice>
+      {enabled && (
+        <ReadOnlyNotice section={section}>Puedes consultar las notas que ingresaste, pero no ingresar ni cambiar notas.</ReadOnlyNotice>
       )}
       <Notice tone="info" title="Las notas quedan pendientes hasta que el profesor las apruebe.">
         Mientras tanto, los alumnos no las ven y no entran a su promedio.

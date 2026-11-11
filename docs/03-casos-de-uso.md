@@ -1750,6 +1750,47 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ---
 
+## Épica 7: Auditoría y cierre de actas
+
+### E7-04 · Consultar estado del acta
+
+Como Admin de Facultad, quiero consultar si un acta está abierta o cerrada, para saber qué operaciones están permitidas.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar si el acta de una sección está abierta o cerrada.
+2. El estado mostrado corresponde al último cierre realizado sobre la sección.
+3. Una sección con acta cerrada se identifica claramente como bloqueada para modificaciones normales de notas.
+4. La consulta solo incluye secciones dentro del alcance de la facultad.
+
+**En la aplicación**
+
+- Pantalla `/actas`, con buscador y filtro por estado. API: `GET /api/grades/records/`. Solo para el Admin de Facultad; a cualquier otro rol le responde 403.
+- Una sección cerrada dice «Cerrada» y «Notas bloqueadas». El estado se calcula por fecha al consultar, así que siempre corresponde al último cierre.
+- Solo trae las secciones de su facultad; no hay forma de pedir las de otra.
+
+### E7-05 · Cerrar acta
+
+Como Admin de Universidad, quiero que el acta de cada sección se cierre automáticamente al vencer la fecha límite del período de mi universidad, para impedir modificaciones ordinarias posteriores sin intervención manual.
+
+**Criterios de aceptación**
+
+1. Al vencer la fecha límite de cierre de notas del período configurada por el Admin de Universidad, el sistema cierra automáticamente el acta de la sección, sin intervención manual del Admin de Facultad.
+2. Al cerrar el acta, la sección queda marcada como cerrada.
+3. Con el acta cerrada, no se pueden modificar notas mediante el flujo normal.
+4. Las modificaciones posteriores solo pueden realizarse mediante el flujo de excepción.
+
+**En la aplicación**
+
+- El acta se cierra al terminar el día de la fecha de cierre de notas, en la hora de Chile: se usa la fecha, sin hora. El estado se calcula al consultar (`AcademicPeriod.grades_closed`), sin tareas programadas ni un campo guardado.
+- Con el acta cerrada no se puede cambiar nada, y lo que quedó, queda: no se ingresan notas (profesor, ayudante ni corrector), no se aprueban ni rechazan las pendientes, y no se crean, editan ni eliminan evaluaciones ni se cambian ponderaciones. La API responde 409. Una nota pendiente al cierre sigue pendiente y no cuenta en el promedio.
+- Las pantallas de notas siguen disponibles para consultar, con el aviso «El acta de la sección está cerrada.».
+- Si el Admin de Universidad atrasa la fecha de cierre (E2-03), el acta se reabre.
+- La asistencia y el material no se bloquean: la tarjeta solo se refiere a las notas.
+- El flujo de excepción es de E7-06 a E7-10, pendiente.
+
+---
+
 ## Épica 10: Reportes y métricas
 
 Tiene código el rol Directorio (E10-01 a E10-03 y E10-07), el Admin de Facultad (E10-04) y el Admin de Universidad (E10-05); el resto de la épica sigue en [Historias pendientes](#historias-pendientes).
@@ -1903,7 +1944,7 @@ Todavía no tienen código aprobado. Sus historias completas están en el Anexo 
 
 | Épica | Historias |
 |---|---|
-| **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
+| **E7 · Auditoría y cierre de actas** (8 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
 | **E10 · Reportes y métricas** (1 de 7; E10-01 a E10-05 y E10-07 ya tienen código, ver [arriba](#épica-10-reportes-y-métricas)) | E10-06 Reporte de rendimiento por carrera |

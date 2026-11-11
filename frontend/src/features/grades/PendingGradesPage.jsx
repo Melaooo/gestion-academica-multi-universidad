@@ -6,6 +6,7 @@ import { usePageTitle } from "../../components/AppShell";
 import { Button, Card, DataTable, EmptyState, ErrorBlock, LoadingRows, Notice, PageActions } from "../../components/ui";
 import useConfirmation from "../academics/useConfirmation";
 import { formatGrade } from "./gradeEntry";
+import ReadOnlyNotice, { isEditable } from "./ReadOnlyNotice";
 
 import "./gradeEntry.css";
 
@@ -148,7 +149,7 @@ export default function PendingGradesPage() {
   }
 
   const { section, pending } = data;
-  const active = section.is_active;
+  const active = isEditable(section);
   const count = pending.length;
 
   const columns = [
@@ -206,11 +207,7 @@ export default function PendingGradesPage() {
 
   return (
     <div className="sga-page">
-      {!active && (
-        <Notice tone="warning" title="La sección está desactivada.">
-          Puedes consultar sus notas pendientes, pero no aprobarlas ni rechazarlas.
-        </Notice>
-      )}
+      <ReadOnlyNotice section={section}>Puedes consultar sus notas pendientes, pero no aprobarlas ni rechazarlas.</ReadOnlyNotice>
       {/* Siempre montado: los lectores de pantalla anuncian el resultado de cada revisión. */}
       <div aria-live="polite">
         {error && <Notice tone="danger">{error}</Notice>}

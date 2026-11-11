@@ -237,6 +237,17 @@ describe("GradeEntryPage (E6-06)", () => {
     expect(screen.queryByRole("button", { name: "Guardar notas" })).toBeNull();
   });
 
+  it("con el acta cerrada muestra las notas pero no deja cambiarlas (E7-05)", async () => {
+    apiFetch.mockResolvedValueOnce(sheet({ section: { record_closed: true } }));
+
+    renderPage();
+
+    expect(await screen.findByText("El acta de la sección está cerrada.")).toBeTruthy();
+    expect(gradeInput("Ana Pérez").value).toBe("6,0");
+    expect(gradeInput("Ana Pérez").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Guardar notas" })).toBeNull();
+  });
+
   it("avisa cuando la sección no tiene alumnos inscritos", async () => {
     apiFetch.mockResolvedValueOnce(sheet({ students: [] }));
 

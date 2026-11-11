@@ -150,7 +150,15 @@ La Épica 6 dejaba abiertos qué es una ponderación válida y cómo se calcula 
 - **Promedio:** es ponderado y se calcula al consultar, sobre lo ya evaluado: se divide por la suma de las ponderaciones de las evaluaciones que tienen nota oficial. Con todas las notas, esa suma es 100 %. Se muestra con dos decimales y junto al porcentaje evaluado. No se calcula si las ponderaciones no suman 100 % ni mientras el alumno no tenga ninguna nota ponderada.
 - **Libro de notas (E6-07):** muestra las notas pendientes y rechazadas distinguidas por su estado; solo las oficiales cuentan en el promedio.
 - **Mis notas (E6-12):** el alumno ve solo sus notas oficiales. Las pendientes y las rechazadas no aparecen, ni siquiera como notas sin valor.
-- **Fecha de cierre de notas:** el período la guarda, pero las historias de la Épica 6 no la exigen, así que todavía no bloquea el ingreso de notas. La usará el cierre de actas (E7).
+- **Fecha de cierre de notas:** las historias de la Épica 6 no la exigen. La usa el cierre de actas (ver [Cierre de actas](#cierre-de-actas)).
+
+## Cierre de actas
+
+Por pedido del cliente, E7-05 pasó de un cierre manual del Admin de Facultad a uno automático. Se definió:
+
+- **Cuándo se cierra:** al terminar el día de la fecha de cierre de notas del período, en la hora de Chile. Se usa la fecha, sin hora.
+- **Cómo se calcula:** por fecha, al consultar. No hay tarea programada ni estado guardado: el plan gratis de Render duerme el servicio, y una tarea podría no correr a tiempo. Por eso, si la fecha se atrasa, el acta se reabre.
+- **Qué bloquea:** con el acta cerrada no se puede cambiar nada de las notas, y lo que quedó, queda. No se ingresan notas, no se revisan las pendientes y no se cambian evaluaciones ni ponderaciones, porque todo eso altera el promedio. Una nota pendiente al cierre sigue pendiente y no cuenta. La asistencia y el material no se bloquean.
 
 ## Reportes y el Directorio (Épica 10)
 

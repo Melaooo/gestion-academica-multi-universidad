@@ -6,6 +6,7 @@ import { usePageTitle } from "../../components/AppShell";
 import { Button, Card, EmptyState, ErrorBlock, LoadingRows, Notice, PageActions, StatusChip } from "../../components/ui";
 import { formatPercent } from "./format";
 import { formatAverage, formatGrade } from "./gradeFormat";
+import ReadOnlyNotice from "./ReadOnlyNotice";
 
 import "./grades.css";
 
@@ -117,11 +118,7 @@ export default function GradebookPage() {
 
   return (
     <div className="sga-page">
-      {!section.is_active && (
-        <Notice tone="warning" title="La sección está desactivada.">
-          Puedes consultar su libro de notas, pero ya no admite cambios.
-        </Notice>
-      )}
+      <ReadOnlyNotice section={section}>Puedes consultar su libro de notas, pero ya no admite cambios.</ReadOnlyNotice>
       {evaluations.length > 0 && !weights.valid && (
         <Notice
           tone="warning"

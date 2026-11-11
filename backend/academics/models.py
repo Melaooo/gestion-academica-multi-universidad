@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 # Cupo máximo de una sección (E2-11)
@@ -63,6 +64,15 @@ class AcademicPeriod(models.Model):
     @property
     def code(self):
         return f'{self.year}-{self.term}'
+
+    @property
+    def grades_closed(self):
+        """
+        Si las actas de las secciones del período están cerradas (E7-04 y E7-05). Se cierran solas al
+        terminar el día de la fecha de cierre de notas, en la hora de Chile: se calcula al consultar,
+        así que no hay nada que ejecutar ni guardar. Si esa fecha se atrasa, las actas se reabren.
+        """
+        return timezone.localdate() > self.grades_deadline
 
     def __str__(self):
         return self.code

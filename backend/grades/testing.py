@@ -1,3 +1,6 @@
+from datetime import date, timedelta
+from unittest.mock import patch
+
 from rest_framework.test import APIClient
 
 from academics.models import Section
@@ -14,6 +17,13 @@ class GradesApiMixin:
     """
 
     def setUp(self):
+        # El acta depende de la fecha de hoy: las pruebas fijan el día para no vencer con el tiempo.
+        # Ojo: el parche reemplaza `django.utils.timezone.localdate` en todo el proceso mientras dura
+        # cada prueba, no solo en academics.models. Todo código que llame a localdate() durante
+        # estas pruebas recibe este día; si una prueba necesita la fecha real, que no use este mixin.
+        today = patch('academics.models.timezone.localdate', return_value=date(2026, 9, 1))
+        self.today = today.start()
+        self.addCleanup(today.stop)
         self.client = APIClient()
         self.prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
         self.program = create_program(self.prueba, name='Ingeniería Civil')
@@ -40,3 +50,7 @@ class GradesApiMixin:
         return Section.objects.create(
             course=self.course, academic_period=self.period, number=number, capacity=40, professor=professor, **fields
         )
+
+    def close_record(self):
+        """Deja el día siguiente a la fecha de cierre de notas: el acta queda cerrada."""
+        self.today.return_value = self.period.grades_deadline + timedelta(days=1)

@@ -48,7 +48,7 @@ Los roles de esta tabla son los de la entrevista. En el producto, el Director y 
 | | Comunicación dirigida a un curso o grupo, sin mensajería uno a uno. | Los anuncios son por sección (E8, pendiente). No hay mensajería entre personas. |
 | Lógica de negocio | El syllabus estandarizado necesita aprobación previa del Coordinador para cambiarse. | Implementado: el Admin de Carrera aprueba o rechaza cada propuesta y cada cambio (E3-06 a E3-12). |
 | | Toda modificación de notas deja un registro inmutable con una justificación obligatoria. | Pendiente (E7-01 y E7-02). |
-| | Pasada la fecha límite, las notas solo se modifican con una aprobación excepcional. | El período guarda la fecha de cierre de notas (E2-01). El bloqueo y la excepción son de la Épica 7, pendiente. |
+| | Pasada la fecha límite, las notas solo se modifican con una aprobación excepcional. | Bloqueo implementado: al pasar la fecha de cierre de notas del período, el acta se cierra sola (E7-05). La excepción (E7-06 a E7-10), pendiente. |
 | Implementación y datos | Solo los datos personales definidos: nombre completo, correo, nacionalidad, RUT y dirección. | Implementado (E1-25). |
 | | Sin migración masiva de datos anteriores. | No hay migración ni carga masiva. |
 
@@ -60,7 +60,7 @@ El alcance definido en la Entrega 2 es una aplicación web con el flujo completo
 |---|---|---|---|
 | Creación y mantenimiento de cursos | Flujo completo, con la validación del syllabus desde el inicio | E2, E3 | Implementado |
 | Materiales y syllabus | Material agrupado por curso; syllabus estandarizado siempre accesible | E3, E4 | Implementado; el material es de cada sección, no del curso ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso)) |
-| Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Notas (E6) y asistencia (E5) implementadas; la auditoría y el cierre de actas (E7), pendientes |
+| Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Notas (E6) y asistencia (E5) implementadas; el cierre de actas y su consulta (E7-04 y E7-05) implementados; la auditoría y las excepciones, pendientes |
 | Historial y anuncios | Historial de las secciones cursadas; anuncios por curso o sección | E8, E9 | Pendiente |
 | Roles y multi-tenancy | Roles con visibilidad por facultad; cada universidad en su propio entorno; traspaso de una sección a otro profesor | E1, E2 | Implementado |
 | Reportes | Notas, rendimiento de cursos y desempeño de profesores, prioridad alta para el cliente | E10 | Pendiente |
