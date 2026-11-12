@@ -14,19 +14,26 @@ import {
   StatusChip,
 } from "../../components/ui";
 import { formatGrade } from "../grades/gradeEntry";
-import { getSectionGrades } from "./api";
+import { getSectionGrades, getSectionRequests } from "./api";
 import ExceptionRequestForm from "./ExceptionRequestForm";
+import ExceptionRequestsCard from "./ExceptionRequestsCard";
 import { gradeLabel } from "./format";
 
 import "./exceptions.css";
 
-// Excepciones de una sección del Profesor (E7-06): sus notas oficiales, para pedir que el Admin de
-// Facultad autorice cambiar una, con la nota propuesta y una justificación. Solo se pide con el
-// acta cerrada (E7-05): con el acta abierta las notas se cambian en «Evaluaciones», y la página lo
-// avisa sin ofrecer pedir. Mientras la solicitud está pendiente la nota oficial no cambia: la fila
-// la muestra pendiente y ya no ofrece pedir otra. Si la API rechaza la solicitud por el estado del
-// acta o de la nota (409) o porque la sección ya no es del profesor (404), se muestra su aviso y la
-// lista se recarga.
+// Las notas oficiales de la sección y sus solicitudes de excepción, que se piden juntas.
+async function loadSection(sectionId) {
+  const [sheet, requests] = await Promise.all([getSectionGrades(sectionId), getSectionRequests(sectionId)]);
+  return { ...sheet, requests };
+}
+
+// Excepciones de una sección del Profesor (E7-06 y E7-07): sus notas oficiales, para pedir que el
+// Admin de Facultad autorice cambiar una, con la nota propuesta y una justificación, y debajo las
+// solicitudes ya enviadas con su estado. Solo se pide con el acta cerrada (E7-05): con el acta
+// abierta las notas se cambian en «Evaluaciones», y la página lo avisa sin ofrecer pedir. Mientras la
+// solicitud está pendiente la nota oficial no cambia: la fila la muestra pendiente y ya no ofrece
+// pedir otra. Si la API rechaza la solicitud por el estado del acta o de la nota (409) o porque la
+// sección ya no es del profesor (404), se muestra su aviso y la página se recarga.
 export default function SectionExceptionsPage() {
   const { sectionId } = useParams();
   const [data, setData] = useState(null);
@@ -47,7 +54,7 @@ export default function SectionExceptionsPage() {
   ]);
 
   useEffect(() => {
-    getSectionGrades(sectionId)
+    loadSection(sectionId)
       .then((loaded) => {
         setData(loaded);
         setLoadError(null);
@@ -81,6 +88,7 @@ export default function SectionExceptionsPage() {
     setData({
       ...data,
       grades: data.grades.map((grade) => (grade.id === selected.id ? { ...grade, pending_request: pending } : grade)),
+      requests: [exceptionRequest, ...data.requests],
     });
     setSuccess(
       `Se envió la solicitud para la nota de ${gradeLabel(selected)}. Queda pendiente para el Admin de Facultad y la nota oficial no cambia mientras tanto.`,
@@ -93,7 +101,7 @@ export default function SectionExceptionsPage() {
     setSelected(null);
     setError(message);
     try {
-      setData(await getSectionGrades(sectionId));
+      setData(await loadSection(sectionId));
     } catch {
       // Se conserva la lista anterior; el aviso ya explica qué pasó.
     }
@@ -115,7 +123,7 @@ export default function SectionExceptionsPage() {
           <Notice tone="danger">{loadError.message}</Notice>
         ) : (
           <ErrorBlock
-            message="No se pudieron cargar las notas de la sección."
+            message="No se pudieron cargar las notas y las solicitudes de la sección."
             onRetry={() => {
               setLoadError(null);
               setAttempt((n) => n + 1);
@@ -201,7 +209,7 @@ export default function SectionExceptionsPage() {
     <div className="sga-page">
       {!section.is_active ? (
         <Notice tone="warning" title="La sección está desactivada.">
-          Puedes consultar sus notas oficiales, pero no pedir excepciones.
+          Puedes consultar sus notas oficiales y sus solicitudes, pero no pedir excepciones.
         </Notice>
       ) : (
         !section.record_closed && (
@@ -244,6 +252,7 @@ export default function SectionExceptionsPage() {
           <DataTable columns={columns} rows={grades} caption="Notas oficiales de la sección" />
         )}
       </Card>
+      <ExceptionRequestsCard requests={data.requests} />
       {back}
     </div>
   );

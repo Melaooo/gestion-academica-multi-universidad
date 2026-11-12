@@ -34,12 +34,43 @@ const ANA = officialGrade(1, CONTROL, "Ana Pérez", "5.0");
 const BRUNO = officialGrade(2, CONTROL, "Bruno Soto", "3.5", { id: 40, proposed_value: "4.0" });
 const CARLA = officialGrade(3, { id: 2, name: "Examen" }, "Carla Rojas", "6.8");
 
+const PROFESSOR = { id: 9, email: "profe@prueba.cl", full_name: "Pablo Muñoz" };
+const FACULTY_ADMIN = { id: 8, email: "decana@prueba.cl", full_name: "Delia Fuentes" };
+
 function sheet({ section = {}, grades = [ANA, BRUNO, CARLA] } = {}) {
   return { section: { ...SECTION, ...section }, scale: { min: "1.0", max: "7.0" }, grades };
 }
 
+// Una solicitud para `grade` como la manda la API, pendiente salvo que `fields` diga otra cosa.
+// 01:30 UTC del 2 de noviembre es todavía el 1 de noviembre en Chile.
+function exceptionRequest(id, grade, fields = {}) {
+  return {
+    id,
+    grade: { id: grade.id, evaluation: grade.evaluation, enrollment: grade.enrollment, student: grade.student },
+    previous_value: grade.value,
+    proposed_value: "4.0",
+    justification: "Hubo un error al digitar la nota.",
+    status: "pending",
+    rejection_reason: "",
+    requested_by: PROFESSOR,
+    requested_at: "2026-11-02T01:30:00Z",
+    reviewed_by: null,
+    reviewed_at: null,
+    ...fields,
+  };
+}
+
+function resolved(id, grade, fields) {
+  return exceptionRequest(id, grade, { reviewed_by: FACULTY_ADMIN, reviewed_at: "2026-11-03T15:00:00-03:00", ...fields });
+}
+
 function apiError(status, data) {
   return Object.assign(new Error(String(status)), { status, data });
+}
+
+// La página pide juntas las notas y las solicitudes, en ese orden.
+function mockLoad(grades = sheet(), requests = []) {
+  apiFetch.mockResolvedValueOnce(grades).mockResolvedValueOnce(requests);
 }
 
 function renderPage() {
@@ -58,6 +89,10 @@ function renderPage() {
 
 function table() {
   return screen.getByRole("table", { name: "Notas oficiales de la sección" });
+}
+
+function requestsTable() {
+  return screen.getByRole("table", { name: "Solicitudes de excepción de la sección" });
 }
 
 function requestButton(label) {
@@ -82,7 +117,7 @@ afterEach(() => {
 
 describe("SectionExceptionsPage (E7-06)", () => {
   it("lista las notas oficiales con su evaluación, alumno y nota, y la solicitud pendiente de cada una", async () => {
-    apiFetch.mockResolvedValueOnce(sheet());
+    mockLoad();
 
     renderPage();
 
@@ -105,7 +140,8 @@ describe("SectionExceptionsPage (E7-06)", () => {
   });
 
   it("pide una excepción con la nota propuesta y la justificación, y la fila queda pendiente", async () => {
-    apiFetch.mockResolvedValueOnce(sheet()).mockResolvedValueOnce({ id: 41, proposed_value: "6.5", status: "pending" });
+    mockLoad();
+    apiFetch.mockResolvedValueOnce(exceptionRequest(41, ANA, { proposed_value: "6.5" }));
 
     renderPage();
     await openForm();
@@ -131,7 +167,7 @@ describe("SectionExceptionsPage (E7-06)", () => {
   });
 
   it("revisa la nota propuesta y la justificación antes de enviar", async () => {
-    apiFetch.mockResolvedValueOnce(sheet());
+    mockLoad();
 
     renderPage();
     await openForm();
@@ -149,13 +185,12 @@ describe("SectionExceptionsPage (E7-06)", () => {
     fireEvent.change(screen.getByLabelText("Nota propuesta"), { target: { value: "5" } });
     fireEvent.click(send);
     expect(await screen.findByText("La nota propuesta debe ser distinta de la nota actual.")).toBeTruthy();
-    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 
   it("muestra en su campo el error de la API y conserva lo escrito", async () => {
-    apiFetch
-      .mockResolvedValueOnce(sheet())
-      .mockRejectedValueOnce(apiError(400, { proposed_value: ["La nota propuesta debe ser distinta de la nota actual."] }));
+    mockLoad();
+    apiFetch.mockRejectedValueOnce(apiError(400, { proposed_value: ["La nota propuesta debe ser distinta de la nota actual."] }));
 
     renderPage();
     await fillAndSend();
@@ -167,7 +202,8 @@ describe("SectionExceptionsPage (E7-06)", () => {
   });
 
   it("avisa en el formulario si la nota ya no es de un alumno inscrito", async () => {
-    apiFetch.mockResolvedValueOnce(sheet()).mockRejectedValueOnce(apiError(400, { grade: ["La nota no existe."] }));
+    mockLoad();
+    apiFetch.mockRejectedValueOnce(apiError(400, { grade: ["La nota no existe."] }));
 
     renderPage();
     await fillAndSend();
@@ -176,12 +212,11 @@ describe("SectionExceptionsPage (E7-06)", () => {
     expect(screen.getByLabelText("Justificación").value).toBe("Hubo un error al digitar la nota.");
   });
 
-  it("si la nota ya no admite la solicitud, muestra el aviso de la API y recarga la lista", async () => {
+  it("si la nota ya no admite la solicitud, muestra el aviso de la API y recarga las notas y las solicitudes", async () => {
     const pendingAna = { ...ANA, pending_request: { id: 50, proposed_value: "6.0" } };
-    apiFetch
-      .mockResolvedValueOnce(sheet())
-      .mockRejectedValueOnce(apiError(409, { detail: "Esta nota ya tiene una solicitud de excepción pendiente." }))
-      .mockResolvedValueOnce(sheet({ grades: [pendingAna, BRUNO, CARLA] }));
+    mockLoad();
+    apiFetch.mockRejectedValueOnce(apiError(409, { detail: "Esta nota ya tiene una solicitud de excepción pendiente." }));
+    mockLoad(sheet({ grades: [pendingAna, BRUNO, CARLA] }), [exceptionRequest(50, ANA, { proposed_value: "6.0" })]);
 
     renderPage();
     await fillAndSend();
@@ -190,12 +225,13 @@ describe("SectionExceptionsPage (E7-06)", () => {
     expect(message.closest('[role="alert"]')).toBeTruthy();
     expect(screen.queryByLabelText("Nota propuesta")).toBeNull();
     await waitFor(() => expect(within(table()).getAllByRole("row")[1].textContent).toContain("Propone 6,0"));
-    expect(apiFetch).toHaveBeenLastCalledWith(GRADES_URL);
-    expect(apiFetch).toHaveBeenCalledTimes(3);
+    expect(within(requestsTable()).getAllByRole("row")[1].textContent).toContain("Ana Pérez");
+    expect(apiFetch.mock.calls.slice(3)).toEqual([[GRADES_URL], [REQUESTS_URL]]);
   });
 
   it("muestra el error si no se puede enviar y conserva lo escrito", async () => {
-    apiFetch.mockResolvedValueOnce(sheet()).mockRejectedValueOnce(apiError(500, null));
+    mockLoad();
+    apiFetch.mockRejectedValueOnce(apiError(500, null));
 
     renderPage();
     await fillAndSend();
@@ -206,19 +242,19 @@ describe("SectionExceptionsPage (E7-06)", () => {
   });
 
   it("cancelar cierra el formulario sin enviar y devuelve el foco al botón de la nota", async () => {
-    apiFetch.mockResolvedValueOnce(sheet());
+    mockLoad();
 
     renderPage();
     await openForm();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
     expect(screen.queryByLabelText("Nota propuesta")).toBeNull();
-    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(apiFetch).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(document.activeElement).toBe(requestButton("Control 1 de Ana Pérez")));
   });
 
   it("en una sección desactivada muestra las notas sin ofrecer pedir excepciones", async () => {
-    apiFetch.mockResolvedValueOnce(sheet({ section: { is_active: false } }));
+    mockLoad(sheet({ section: { is_active: false } }));
 
     renderPage();
 
@@ -228,7 +264,7 @@ describe("SectionExceptionsPage (E7-06)", () => {
   });
 
   it("con el acta abierta muestra las notas y avisa que la excepción se pide después del cierre", async () => {
-    apiFetch.mockResolvedValueOnce(sheet({ section: { record_closed: false } }));
+    mockLoad(sheet({ section: { record_closed: false } }));
 
     renderPage();
 
@@ -240,16 +276,17 @@ describe("SectionExceptionsPage (E7-06)", () => {
   });
 
   it("avisa cuando la sección todavía no tiene notas oficiales", async () => {
-    apiFetch.mockResolvedValueOnce(sheet({ grades: [] }));
+    mockLoad(sheet({ grades: [] }));
 
     renderPage();
 
     expect(await screen.findByText("La sección todavía no tiene notas oficiales.")).toBeTruthy();
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("table", { name: "Notas oficiales de la sección" })).toBeNull();
   });
 
   it("avisa que la sección no existe cuando no es del profesor", async () => {
-    apiFetch.mockRejectedValueOnce(apiError(404, { detail: "La sección no existe." }));
+    const notFound = apiError(404, { detail: "La sección no existe." });
+    apiFetch.mockRejectedValueOnce(notFound).mockRejectedValueOnce(notFound);
 
     renderPage();
 
@@ -258,13 +295,96 @@ describe("SectionExceptionsPage (E7-06)", () => {
   });
 
   it("muestra un error si falla la carga y deja reintentar", async () => {
-    apiFetch.mockRejectedValueOnce(apiError(500, null)).mockResolvedValueOnce(sheet());
+    apiFetch.mockRejectedValueOnce(apiError(500, null)).mockResolvedValueOnce([]);
+    mockLoad();
 
     renderPage();
 
-    expect(await screen.findByText("No se pudieron cargar las notas de la sección.")).toBeTruthy();
+    expect(await screen.findByText("No se pudieron cargar las notas y las solicitudes de la sección.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
 
     expect(await screen.findByText("ICC4204 · sección 2")).toBeTruthy();
+  });
+});
+
+describe("SectionExceptionsPage (E7-07)", () => {
+  it("muestra las solicitudes con su estado, cuándo y quién las pidió y resolvió, y el motivo de la rechazada", async () => {
+    mockLoad(sheet(), [
+      exceptionRequest(40, BRUNO),
+      resolved(39, CARLA, { proposed_value: "7.0", status: "approved" }),
+      resolved(38, ANA, { proposed_value: "6.0", status: "rejected", rejection_reason: "La nota está bien ingresada." }),
+    ]);
+
+    renderPage();
+
+    const requests = await screen.findByRole("table", { name: "Solicitudes de excepción de la sección" });
+    const [header, pending, approved, rejected] = within(requests).getAllByRole("row");
+    expect(apiFetch).toHaveBeenCalledWith(REQUESTS_URL);
+    expect(screen.getByText("3 solicitudes · 1 pendiente")).toBeTruthy();
+    for (const column of ["Evaluación", "Alumno", "Cambio", "Justificación", "Pedida", "Estado"]) {
+      expect(within(header).getByRole("columnheader", { name: column })).toBeTruthy();
+    }
+    for (const text of ["Control 1", "Bruno Soto", "3,5", "4,0", "Hubo un error al digitar la nota.", "01-11-2026", "Pablo Muñoz", "Pendiente"]) {
+      expect(pending.textContent).toContain(text);
+    }
+    expect(pending.textContent).not.toContain("Resuelta");
+    for (const text of ["Examen", "Carla Rojas", "6,8", "7,0", "Aprobada", "Resuelta el 03-11-2026 por Delia Fuentes"]) {
+      expect(approved.textContent).toContain(text);
+    }
+    expect(approved.textContent).not.toContain("Motivo");
+    for (const text of ["Ana Pérez", "Rechazada", "Motivo: La nota está bien ingresada.", "Resuelta el 03-11-2026 por Delia Fuentes"]) {
+      expect(rejected.textContent).toContain(text);
+    }
+  });
+
+  it("una solicitud aplicada al reabrirse el acta dice cuándo se aplicó, sin quien la resolvió", async () => {
+    mockLoad(sheet(), [
+      exceptionRequest(42, ANA, { proposed_value: "6.0", status: "applied", reviewed_at: "2026-11-20T10:00:00-03:00" }),
+    ]);
+
+    renderPage();
+
+    const requests = await screen.findByRole("table", { name: "Solicitudes de excepción de la sección" });
+    const [, applied] = within(requests).getAllByRole("row");
+    for (const text of ["Ana Pérez", "5,0", "6,0", "Aplicada", "Aplicada el 20-11-2026, al reabrirse el acta"]) {
+      expect(applied.textContent).toContain(text);
+    }
+    expect(applied.textContent).not.toContain("Resuelta");
+    expect(screen.getByText("1 solicitud")).toBeTruthy();
+  });
+
+  it("la solicitud recién enviada aparece primera, pendiente", async () => {
+    mockLoad(sheet(), [exceptionRequest(40, BRUNO)]);
+    apiFetch.mockResolvedValueOnce(exceptionRequest(41, ANA, { proposed_value: "6.5" }));
+
+    renderPage();
+    await fillAndSend();
+
+    await screen.findByText(/^Se envió la solicitud/);
+    const [, sent, previous] = within(requestsTable()).getAllByRole("row");
+    for (const text of ["Ana Pérez", "5,0", "6,5", "Pendiente"]) {
+      expect(sent.textContent).toContain(text);
+    }
+    expect(previous.textContent).toContain("Bruno Soto");
+    expect(screen.getByText("2 solicitudes · 2 pendientes")).toBeTruthy();
+  });
+
+  it("en una sección desactivada se siguen consultando las solicitudes", async () => {
+    mockLoad(sheet({ section: { is_active: false } }), [exceptionRequest(40, BRUNO)]);
+
+    renderPage();
+
+    expect(await screen.findByText("La sección está desactivada.")).toBeTruthy();
+    expect(within(requestsTable()).getByText("Bruno Soto")).toBeTruthy();
+  });
+
+  it("avisa cuando la sección todavía no tiene solicitudes", async () => {
+    mockLoad();
+
+    renderPage();
+
+    expect(await screen.findByText("Todavía no se han pedido excepciones en esta sección.")).toBeTruthy();
+    expect(screen.getByText("0 solicitudes")).toBeTruthy();
+    expect(screen.queryByRole("table", { name: "Solicitudes de excepción de la sección" })).toBeNull();
   });
 });

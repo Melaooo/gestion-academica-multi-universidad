@@ -66,17 +66,33 @@ def section_grades(request, pk):
     )
 
 
-@api_view(['POST'])
+@api_view(['GET', 'POST'])
 @permission_classes([HasRole(Role.PROFESSOR)])
 def section_requests(request, pk):
     """
-    Con el acta cerrada, el profesor pide una excepción para cambiar una nota oficial de su sección
-    (E7-06), con la nota propuesta y una justificación. La solicitud queda pendiente para el Admin de
-    Facultad y la nota oficial no cambia. Una sección que el profesor no tiene asignada responde 404;
-    una sección desactivada, un acta abierta, una nota que no es oficial o una que ya tiene una
-    solicitud pendiente responden 409.
+    Consulta las solicitudes de excepción de una sección del profesor (E7-07) o pide una para cambiar
+    una nota oficial (E7-06). Una sección que el profesor no tiene asignada responde 404.
+
+    GET las lista de la más reciente a la más antigua, con su estado y, si fue rechazada, el motivo.
+    Una sección desactivada se sigue consultando, y no cuentan los alumnos que ya no están inscritos.
+    Las solicitudes son de la sección: al traspasarla (E2-22), el profesor nuevo las ve y el anterior
+    deja de verlas.
+
+    POST pide la excepción con el acta cerrada, con la nota propuesta y una justificación. La
+    solicitud queda pendiente para el Admin de Facultad y la nota oficial no cambia. Una sección
+    desactivada, un acta abierta, una nota que no es oficial o una que ya tiene una solicitud
+    pendiente responden 409.
     """
     section = _own_section(request, pk)
+
+    if request.method == 'GET':
+        exception_requests = ExceptionRequest.objects.filter(
+            grade__evaluation__section=section, grade__enrollment__is_active=True
+        ).select_related(
+            'grade__evaluation', 'grade__enrollment__student__profile', 'requested_by__profile', 'reviewed_by__profile'
+        )
+        return Response([exception_request_data(exception_request) for exception_request in exception_requests])
+
     if not section.is_active:
         return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
     # Con el acta abierta, la nota se cambia por el flujo normal (E6-06): no hay nada que exceptuar.

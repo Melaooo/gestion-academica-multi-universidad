@@ -57,7 +57,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
 | `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad y curso del Admin de Universidad, filtrables por período | E10-01 a E10-05, E10-07 |
-| `exceptions` | `/api/exceptions/` | Solicitudes de excepción para cambiar una nota oficial después del cierre del acta | E7-06 |
+| `exceptions` | `/api/exceptions/` | Solicitudes de excepción para cambiar una nota oficial después del cierre del acta | E7-06, E7-07 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -73,7 +73,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
 | `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
-| `features/exceptions` | Excepciones de una sección: el profesor pide cambiar una nota oficial, con la nota propuesta y una justificación |
+| `features/exceptions` | Excepciones de una sección: el profesor pide cambiar una nota oficial, con la nota propuesta y una justificación, y consulta el estado de sus solicitudes |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 | `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente; reporte de notas por curso y sección (Admin de Facultad); reporte de rendimiento por facultad y por curso (Admin de Universidad) |
 

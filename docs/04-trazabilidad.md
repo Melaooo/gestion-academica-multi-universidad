@@ -135,6 +135,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E7-04 Consultar estado del acta | `/actas` | `GET grades/records/` | Por abrir | En desarrollo |
 | E7-05 Cerrar acta | Aviso en las pantallas de notas | 409 en los cambios de `grades/` con el acta cerrada | Por abrir | En desarrollo |
 | E7-06 Solicitar excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/grades/`, `POST exceptions/my-sections/<id>/requests/` | #81 | Terminado |
+| E7-07 Consultar estado de excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/requests/` | #82 | Terminado |
 
 ### Épica 10
 
@@ -203,7 +204,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-secciones/<id>/evaluaciones/<id>/notas` | Profesor | E6-06 |
 | `/mis-secciones/<id>/libro-de-notas` | Profesor | E6-07 |
 | `/mis-secciones/<id>/notas-pendientes` | Profesor | E6-09, E6-10, E6-11 |
-| `/mis-secciones/<id>/excepciones` | Profesor | E7-06 |
+| `/mis-secciones/<id>/excepciones` | Profesor | E7-06, E7-07 |
 | `/mis-notas` | Alumno | E6-12 |
 | `/actas` | Admin de Facultad | E7-04 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |

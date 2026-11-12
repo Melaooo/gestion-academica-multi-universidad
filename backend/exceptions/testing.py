@@ -30,6 +30,10 @@ class ExceptionsScenario(GradesApiMixin):
             entered_by=self.profe,
         )
 
+    def faculty_admin(self, name='decana'):
+        """El Admin de Facultad de la carrera del curso, que es quien resuelve las solicitudes."""
+        return self.registered(name, Role.FACULTY_ADMIN, faculty=self.program.faculty)
+
     def exception_request(self, proposed='6.0', grade=None, save=True, **fields):
         """
         Una solicitud del profesor para `grade` (por defecto, la nota de ana) con la nota propuesta.

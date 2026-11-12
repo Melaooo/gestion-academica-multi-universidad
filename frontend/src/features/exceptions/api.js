@@ -14,6 +14,15 @@ export function getSectionGrades(sectionId) {
   return apiFetch(`${BASE}/my-sections/${sectionId}/grades/`);
 }
 
+// Las solicitudes de excepción de una sección del profesor (E7-07), de la más reciente a la más
+// antigua, cada una como la responde requestException. `status` es pending, approved, rejected o
+// applied; una resuelta trae `reviewed_at` y quién la resolvió en `reviewed_by`, salvo una aplicada,
+// que se aplicó sola al reabrirse el acta y lo trae en null. Una rechazada trae su
+// `rejection_reason`. No vienen los alumnos que ya no están inscritos.
+export function getSectionRequests(sectionId) {
+  return apiFetch(`${BASE}/my-sections/${sectionId}/requests/`);
+}
+
 // Pide una excepción (E7-06) con { grade, proposed_value, justification }. Responde la solicitud,
 // pendiente: { id, grade: { id, evaluation, enrollment, student }, previous_value, proposed_value,
 // justification, status, rejection_reason, requested_by, requested_at, reviewed_by, reviewed_at }.

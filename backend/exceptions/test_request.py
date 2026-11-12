@@ -1,4 +1,5 @@
 from django.test import TestCase
+from django.utils import timezone
 
 from academics.models import Enrollment, Section
 from academics.views import SECTION_INACTIVE, SECTION_NOT_FOUND
@@ -287,3 +288,134 @@ class RequestExceptionApiTests(ExceptionsScenario, TestCase):
         self.client.force_login(self.ana)
 
         self.assertEqual(self.post().status_code, 403)
+
+
+class SectionRequestsApiTests(ExceptionsScenario, TestCase):
+    """El estado de las solicitudes de excepción de la sección (E7-07)."""
+
+    def setUp(self):
+        super().setUp()
+        self.decana = self.faculty_admin()
+
+    def get(self):
+        return self.client.get(requests_url(self.section))
+
+    def resolved(self, status, grade=None, **fields):
+        """Una solicitud del profesor que el Admin de Facultad ya resolvió con `status`."""
+        return self.exception_request(
+            grade=grade, status=status, reviewed_by=self.decana, reviewed_at=timezone.now(), **fields
+        )
+
+    def test_lista_las_solicitudes_de_la_mas_reciente_a_la_mas_antigua_con_su_estado(self):
+        rechazada = self.resolved(ExceptionStatus.REJECTED, rejection_reason='La nota está bien ingresada.')
+        beto = Enrollment.objects.create(section=self.section, student=self.registered('beto', Role.STUDENT))
+        aprobada = self.resolved(ExceptionStatus.APPROVED, grade=self.official_grade(beto, '3.0'))
+        pendiente = self.exception_request('6.5')
+
+        body = self.get().json()
+
+        self.assertEqual(
+            [(item['id'], item['status']) for item in body],
+            [(pendiente.pk, 'pending'), (aprobada.pk, 'approved'), (rechazada.pk, 'rejected')],
+        )
+
+    def test_trae_la_nota_el_alumno_y_quien_la_pidio(self):
+        self.exception_request('6.5')
+
+        [pendiente] = self.get().json()
+
+        self.assertEqual(
+            pendiente['grade'],
+            {
+                'id': self.ana_grade.pk,
+                'evaluation': {'id': self.control.pk, 'name': 'Control 1'},
+                'enrollment': self.ana_enrollment.pk,
+                'student': {'id': self.ana.pk, 'email': 'ana@prueba.cl', 'full_name': 'Ana'},
+            },
+        )
+        self.assertEqual(
+            (pendiente['previous_value'], pendiente['proposed_value'], pendiente['justification']),
+            ('5.0', '6.5', JUSTIFICATION),
+        )
+        self.assertEqual(pendiente['requested_by']['email'], 'profe@prueba.cl')
+        self.assertEqual(
+            (pendiente['rejection_reason'], pendiente['reviewed_by'], pendiente['reviewed_at']), ('', None, None)
+        )
+
+    def test_una_solicitud_rechazada_trae_el_motivo_y_quien_la_resolvio(self):
+        self.resolved(ExceptionStatus.REJECTED, rejection_reason='La nota está bien ingresada.')
+
+        [rechazada] = self.get().json()
+
+        self.assertEqual(
+            (rechazada['status'], rechazada['rejection_reason']), ('rejected', 'La nota está bien ingresada.')
+        )
+        self.assertEqual(rechazada['reviewed_by']['email'], 'decana@prueba.cl')
+        self.assertIsNotNone(rechazada['reviewed_at'])
+
+    def test_una_solicitud_aplicada_al_reabrirse_el_acta_trae_la_fecha_sin_quien_la_resolvio(self):
+        self.exception_request(status=ExceptionStatus.APPLIED, reviewed_at=timezone.now())
+
+        [aplicada] = self.get().json()
+
+        self.assertEqual((aplicada['status'], aplicada['reviewed_by']), ('applied', None))
+        self.assertIsNotNone(aplicada['reviewed_at'])
+
+    def test_no_trae_las_de_otra_seccion_ni_las_de_alumnos_que_ya_no_estan_inscritos(self):
+        otra = self.new_section(2, self.profe)
+        carla = Enrollment.objects.create(section=otra, student=self.registered('carla', Role.STUDENT))
+        control_otra = Evaluation.objects.create(section=otra, name='Control 1')
+        self.exception_request(grade=self.official_grade(carla, '4.0', evaluation=control_otra))
+        beto = Enrollment.objects.create(section=self.section, student=self.registered('beto', Role.STUDENT))
+        self.exception_request(grade=self.official_grade(beto, '3.0'))
+        Enrollment.objects.filter(pk=beto.pk).update(is_active=False)
+        de_ana = self.exception_request()
+
+        body = self.get().json()
+
+        self.assertEqual([item['id'] for item in body], [de_ana.pk])
+
+    def test_en_una_seccion_desactivada_se_siguen_consultando(self):
+        exception_request = self.exception_request()
+        Section.objects.filter(pk=self.section.pk).update(is_active=False)
+
+        response = self.get()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.json()], [exception_request.pk])
+
+    def test_despues_de_un_traspaso_las_ve_el_profesor_nuevo_y_ya_no_el_anterior(self):
+        exception_request = self.exception_request()
+        nueva = self.registered('nueva', Role.PROFESSOR)
+        Section.objects.filter(pk=self.section.pk).update(professor=nueva)
+
+        self.assertEqual(self.get().status_code, 404)
+        self.client.force_login(nueva)
+        self.assertEqual([item['id'] for item in self.get().json()], [exception_request.pk])
+
+    def test_una_seccion_de_otro_profesor_responde_como_si_no_existiera(self):
+        self.exception_request()
+        self.client.force_login(self.registered('otro', Role.PROFESSOR))
+
+        response = self.get()
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': SECTION_NOT_FOUND})
+
+    def test_un_profesor_de_otra_universidad_no_llega_a_la_seccion(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(self.registered('intruso', Role.PROFESSOR, university=otra))
+
+        self.assertEqual(self.get().status_code, 404)
+
+    def test_el_superadmin_no_tiene_secciones_propias(self):
+        self.login_as_superadmin()
+
+        self.assertEqual(self.get().status_code, 404)
+
+    def test_solo_un_profesor_consulta_las_solicitudes(self):
+        for user in [self.ana, self.decana]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.get().status_code, 403)
