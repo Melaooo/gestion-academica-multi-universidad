@@ -34,11 +34,12 @@ from .serializers import (
     SectionSerializer,
     SectionSupportSerializer,
     TeachingStaffMemberSerializer,
+    group_by_period,
     my_section_data,
     support_data,
     user_data,
 )
-from .services import create_sections
+from .services import create_sections, student_history
 
 # Mismos mensajes que organization: lo desactivado no admite nuevas operaciones.
 UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
@@ -666,6 +667,17 @@ def my_sections(request):
         .annotate(student_count=Count('enrollments', filter=Q(enrollments__is_active=True)))
     )
     return Response([my_section_data(section) for section in sections])
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.STUDENT)])
+def my_history(request):
+    """
+    El historial académico del alumno (E9-01): sus secciones con el acta cerrada, agrupadas
+    por período, del más reciente al más antiguo. Es siempre el del usuario de la sesión;
+    no recibe un id, así que no se puede pedir el de otro. Sin historial responde [].
+    """
+    return Response(group_by_period(student_history(request.user)))
 
 
 def _own_section(request, pk):

@@ -4,6 +4,7 @@ import CourseDetailPage from "./CourseDetailPage";
 import CoursesPage from "./CoursesPage";
 import EditCoursePage from "./EditCoursePage";
 import EditPeriodPage from "./EditPeriodPage";
+import MyHistoryPage from "./MyHistoryPage";
 import MySectionsPage from "./MySectionsPage";
 import MySupportSectionsPage from "./MySupportSectionsPage";
 import NewCoursePage from "./NewCoursePage";
@@ -62,5 +63,10 @@ export const academicsRoutes = [
   {
     element: <OrgGuard roles={["teaching_assistant", "grader"]} allowSuperadmin={false} />,
     children: [{ path: "secciones-de-apoyo", element: <MySupportSectionsPage /> }],
+  },
+  // El historial académico propio del Alumno (E9-01): la API responde 403 a otro rol.
+  {
+    element: <OrgGuard roles={["student"]} allowSuperadmin={false} />,
+    children: [{ path: "mi-historial", element: <MyHistoryPage /> }],
   },
 ];

@@ -19,6 +19,7 @@ urlpatterns = [
     path('sections/<int:pk>/deactivate/', views.deactivate_section),
     path('sections/<int:pk>/activate/', views.activate_section),
     path('my-sections/', views.my_sections),
+    path('my-history/', views.my_history),
     path('sections/<int:pk>/professor/', views.section_professor),
     path('sections/<int:pk>/transfer/', views.transfer_section),
     path('sections/<int:pk>/students/', views.section_students),

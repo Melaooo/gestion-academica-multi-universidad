@@ -392,6 +392,36 @@ def my_section_data(section):
     }
 
 
+def history_period_data(period):
+    """El período de una fila del historial (E9-01)."""
+    return {'id': period.pk, 'code': period.code, 'year': period.year, 'term': period.term}
+
+
+def history_section_data(section):
+    """Una sección cursada: el curso y el número de sección (E9-01)."""
+    return {
+        'id': section.pk,
+        'number': section.number,
+        'course': {'id': section.course_id, 'code': section.course.code, 'name': section.course.name},
+    }
+
+
+def group_by_period(enrollments):
+    """
+    Agrupa las inscripciones por período: [{'period': {...}, 'sections': [{...}, ...]}, ...].
+
+    Se apoya en que `enrollments` llega ordenado por período (lo hace student_history);
+    con otro orden quedarían períodos repetidos.
+    """
+    periods = []
+    for enrollment in enrollments:
+        period = enrollment.section.academic_period
+        if not periods or periods[-1]['period']['id'] != period.id:
+            periods.append({'period': history_period_data(period), 'sections': []})
+        periods[-1]['sections'].append(history_section_data(enrollment.section))
+    return periods
+
+
 def support_data(member):
     """Un ayudante o corrector asignado a una sección (E2-18): la asignación, su rol y el usuario."""
     return {'id': member.pk, 'role': member.role, 'user': user_data(member.user)}
