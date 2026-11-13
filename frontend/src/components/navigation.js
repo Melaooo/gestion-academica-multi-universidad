@@ -97,7 +97,8 @@ export function panelFor(session, pathname) {
           { label: "Panel", to: "/superadmin", end: true },
           { label: "Universidades", to: "/superadmin/universidades" },
           { label: "Facultades", to: "/facultades" },
-          { label: "Reportes", disabled: true },
+          { label: "Rendimiento por facultad", to: "/reportes/rendimiento" },
+          { label: "Rendimiento por carrera", to: "/reportes/carreras" },
         ],
       };
     case "university_admin":

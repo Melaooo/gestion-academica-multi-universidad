@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
@@ -8,9 +8,12 @@ import SectionOverview from "./SectionOverview";
 import StudentGradesTable from "./StudentGradesTable";
 
 // Detalle de una sección en el reporte de notas del Admin de Facultad (E10-04): su resumen y los
-// indicadores de sus evaluaciones, y abajo cada alumno por separado con sus notas oficiales.
+// indicadores de sus evaluaciones, y abajo cada alumno por separado con sus notas oficiales. Una
+// sección es de un solo período, así que aquí no hay selector; el `?period=` de la URL solo se
+// devuelve al curso y a la lista, para que conserven el período elegido.
 export default function SectionGradeReportPage() {
   const { courseId, sectionId } = useParams();
+  const { search } = useLocation();
 
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -25,11 +28,11 @@ export default function SectionGradeReportPage() {
       .catch(setError);
   }, [sectionId, attempt]);
 
-  const courseLink = `/reportes/notas/cursos/${courseId}`;
+  const courseLink = `/reportes/notas/cursos/${courseId}${search}`;
 
   usePageTitle(data ? `Sección ${data.section.number} · ${data.section.course.code}` : "Reporte de sección", [
     { label: "Inicio", to: "/inicio" },
-    { label: "Reportes de notas", to: "/reportes/notas" },
+    { label: "Reportes de notas", to: `/reportes/notas${search}` },
     { label: data?.section.course.code ?? "Curso", to: courseLink },
     { label: data ? `Sección ${data.section.number}` : "Sección" },
   ]);

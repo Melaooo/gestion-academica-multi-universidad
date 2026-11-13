@@ -132,8 +132,21 @@ describe("navigation (rol, rail y panel por ruta)", () => {
   it("al SuperAdmin le muestra la administración de la plataforma", () => {
     const sa = session(["superadmin"]);
     expect(roleFor(sa, "/superadmin/universidades")).toBe("superadmin");
-    expect(panelFor(sa, "/superadmin").items.map((item) => item.label)).toEqual(["Panel", "Universidades", "Facultades", "Reportes"]);
+    expect(panelFor(sa, "/superadmin").items.map((item) => item.label)).toEqual([
+      "Panel",
+      "Universidades",
+      "Facultades",
+      "Rendimiento por facultad",
+      "Rendimiento por carrera",
+    ]);
     expect(railFor(sa, "/superadmin").find((item) => item.label === "Panel").to).toBe("/superadmin");
+    // En los reportes de rendimiento sigue con su propio panel: la ruta es del Admin de Universidad,
+    // pero el SuperAdmin entra con su rol.
+    expect(roleFor(sa, "/reportes/rendimiento")).toBe("superadmin");
+    expect(panelFor(sa, "/reportes/carreras").items.find((item) => item.label === "Rendimiento por carrera")).toEqual({
+      label: "Rendimiento por carrera",
+      to: "/reportes/carreras",
+    });
   });
 
   it("al alumno le muestra sus notas como parte de sus cursos", () => {

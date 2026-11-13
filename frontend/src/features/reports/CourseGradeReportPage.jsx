@@ -5,11 +5,14 @@ import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
 import { Button, Card, EmptyState, ErrorBlock, LoadingRows, Notice, PageActions } from "../../components/ui";
 import GradeSummary from "./GradeSummary";
+import ScopeFilters from "./ScopeFilters";
 import SectionOverview from "./SectionOverview";
+import { usePeriodFilter } from "./usePeriodFilter";
 
-// Una tarjeta por sección con los indicadores de sus evaluaciones y un enlace a su detalle. El resumen
-// de notas de la sección (promedio, aprobación…) no va aquí: está en el detalle.
-function SectionCard({ courseId, overview }) {
+// Una tarjeta por sección con los indicadores de sus evaluaciones y un enlace a su detalle, que conserva
+// el período elegido (`linkQuery`). El resumen de notas de la sección (promedio, aprobación…) no va
+// aquí: está en el detalle.
+function SectionCard({ courseId, overview, linkQuery }) {
   const { section, summary, evaluations } = overview;
   const meta = [
     `período ${section.period.code}`,
@@ -22,7 +25,7 @@ function SectionCard({ courseId, overview }) {
       title={`Sección ${section.number}`}
       meta={meta}
       actions={
-        <Button variant="secondary" to={`/reportes/notas/cursos/${courseId}/secciones/${section.id}`}>
+        <Button variant="secondary" to={`/reportes/notas/cursos/${courseId}/secciones/${section.id}${linkQuery}`}>
           Ver detalle
         </Button>
       }
@@ -43,32 +46,53 @@ function PendingNotice({ count }) {
 }
 
 // Reporte de notas de un curso para el Admin de Facultad (E10-04): arriba el resumen de todo el curso
-// y abajo una tarjeta por sección. Cada alumno se ve en el detalle de su sección.
+// y abajo una tarjeta por sección del período elegido (punto 17), que viaja en la URL desde la lista
+// de cursos y se conserva al entrar a una sección. Cada alumno se ve en el detalle de su sección.
 export default function CourseGradeReportPage() {
   const { courseId } = useParams();
+  const { periods, period, setPeriod, apiQuery, linkQuery, loadError, retry, attempt } = usePeriodFilter("faculty");
 
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    apiFetch(`/api/reports/faculty/courses/${courseId}/grade-report/`)
+    // Sin saber el período (los períodos aún no llegan) no se piden datos: serían los del período equivocado.
+    if (period === null) return undefined;
+
+    // Si el usuario cambia el período antes de que llegue la respuesta, la anterior se descarta.
+    let current = true;
+    apiFetch(`/api/reports/faculty/courses/${courseId}/grade-report/${apiQuery}`)
       .then((loaded) => {
+        if (!current) return;
         setData(loaded);
         setError(null);
       })
-      .catch(setError);
-  }, [courseId, attempt]);
+      .catch((failure) => {
+        if (current) setError(failure);
+      });
+    return () => {
+      current = false;
+    };
+  }, [courseId, period, apiQuery, attempt]);
+
+  const listLink = `/reportes/notas${linkQuery}`;
 
   usePageTitle(data ? `Reporte · ${data.course.code}` : "Reporte de notas", [
     { label: "Inicio", to: "/inicio" },
-    { label: "Reportes de notas", to: "/reportes/notas" },
+    { label: "Reportes de notas", to: listLink },
     { label: data?.course.code ?? "Reporte" },
   ]);
 
-  if (error) {
-    const notAllowed = error.status === 403;
-    const notFound = error.status === 404;
+  function reload() {
+    setError(null);
+    retry();
+  }
+
+  const failure = loadError ?? error;
+
+  if (failure) {
+    const notAllowed = failure.status === 403;
+    const notFound = failure.status === 404;
 
     return (
       <div className="sga-page">
@@ -81,21 +105,15 @@ export default function CourseGradeReportPage() {
                   ? "El curso no existe o no pertenece a tu facultad."
                   : "No se pudo cargar el reporte de notas."
             }
-            onRetry={
-              notAllowed || notFound
-                ? undefined
-                : () => {
-                    setError(null);
-                    setAttempt((current) => current + 1);
-                  }
-            }
+            onRetry={notAllowed || notFound ? undefined : reload}
           />
         </Card>
       </div>
     );
   }
 
-  if (!data) {
+  // Los datos de otro curso (se llegó aquí desde otro, con el componente aún montado) no se muestran.
+  if (!data || String(data.course.id) !== courseId) {
     return (
       <div className="sga-page">
         <Card title="Reporte de notas">
@@ -109,8 +127,13 @@ export default function CourseGradeReportPage() {
 
   return (
     <div className="sga-page">
+      <ScopeFilters periods={periods} period={period ?? ""} onPeriodChange={setPeriod} allowAll={false} />
       <Card title={`${course.code} · ${course.name}`} meta={`${course.program.name} · ${course.faculty.name}`}>
-        {sections.length === 0 && <EmptyState>Este curso todavía no tiene secciones.</EmptyState>}
+        {sections.length === 0 && (
+          <EmptyState>
+            {period ? "Este curso no tiene secciones en el período elegido." : "Este curso todavía no tiene secciones."}
+          </EmptyState>
+        )}
       </Card>
 
       {sections.length > 0 && (
@@ -126,11 +149,11 @@ export default function CourseGradeReportPage() {
       )}
 
       {sections.map((overview) => (
-        <SectionCard key={overview.section.id} courseId={courseId} overview={overview} />
+        <SectionCard key={overview.section.id} courseId={courseId} overview={overview} linkQuery={linkQuery} />
       ))}
 
       <PageActions>
-        <Button variant="secondary" size="lg" icon="arrow-left" to="/reportes/notas">
+        <Button variant="secondary" size="lg" icon="arrow-left" to={listLink}>
           Volver a reportes
         </Button>
       </PageActions>

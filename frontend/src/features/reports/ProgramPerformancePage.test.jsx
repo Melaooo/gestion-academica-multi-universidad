@@ -4,7 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
 import { breadcrumb, pageTitle, TestLayout } from "../academics/testUtils";
-import { PERIODS, PERIODS_URL, PROGRAMS_BODY, PROGRAMS_URL } from "./performanceFixtures";
+import {
+  PERIODS,
+  PERIODS_URL,
+  PROGRAMS_BODY,
+  PROGRAMS_URL,
+  SUPERADMIN_SESSION,
+  UNIVERSITIES,
+  UNIVERSITIES_URL,
+  UNIVERSITY_ADMIN_SESSION,
+} from "./performanceFixtures";
 import ProgramPerformancePage from "./ProgramPerformancePage";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
@@ -22,8 +31,7 @@ function mockApi({ programs = PROGRAMS_BODY } = {}) {
   });
 }
 
-function renderPage({ path = "/reportes/carreras", shell = false } = {}) {
-  const session = { authenticated: true, user: { email: "rector@prueba.cl", roles: ["university_admin"] } };
+function renderPage({ path = "/reportes/carreras", shell = false, session = UNIVERSITY_ADMIN_SESSION } = {}) {
   const router = createMemoryRouter(
     [
       {
@@ -162,5 +170,53 @@ describe("ProgramPerformancePage (E10-06)", () => {
 
     expect(await screen.findByText("No tienes autorización para consultar este reporte.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+  });
+});
+
+// El SuperAdmin elige la universidad: los períodos y el reporte se piden con `?university=`.
+function mockSuperadminApi() {
+  apiFetch.mockImplementation((url) => {
+    if (url === UNIVERSITIES_URL) return Promise.resolve(UNIVERSITIES);
+    if (url.startsWith(PERIODS_URL)) return Promise.resolve(PERIODS);
+    if (url.startsWith(PROGRAMS_URL)) {
+      return Promise.resolve({ ...PROGRAMS_BODY, university: { id: 2, name: "Universidad del Norte" } });
+    }
+    return Promise.reject(new Error(`URL inesperada: ${url}`));
+  });
+}
+
+describe("ProgramPerformancePage: SuperAdmin", () => {
+  it("el Admin de Universidad no ve el selector de universidad", async () => {
+    mockApi();
+
+    renderPage();
+
+    await table();
+    expect(screen.queryByLabelText("Universidad")).toBeNull();
+  });
+
+  it("sin universidad elegida solo ve los filtros y no pide el reporte", async () => {
+    mockSuperadminApi();
+
+    renderPage({ session: SUPERADMIN_SESSION });
+
+    await screen.findByLabelText("Universidad");
+    expect(screen.getByLabelText("Período").disabled).toBe(true);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(requestedReports()).toEqual([]);
+  });
+
+  it("al elegir una universidad pide su reporte y la conserva en los enlaces", async () => {
+    mockSuperadminApi();
+
+    const router = renderPage({ session: SUPERADMIN_SESSION });
+
+    fireEvent.change(await screen.findByLabelText("Universidad"), { target: { value: "2" } });
+
+    await table();
+    expect(requestedReports()).toEqual([`${PROGRAMS_URL}?university=2&period=12`]);
+    expect(router.state.location.search).toBe("?university=2");
+    const [link] = within(await table()).getAllByRole("link");
+    expect(link.getAttribute("href")).toMatch(/\?university=2&period=12$/);
   });
 });

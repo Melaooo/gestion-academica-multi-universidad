@@ -1919,15 +1919,16 @@ Como Admin de Facultad, quiero consultar un reporte de notas de un curso, para r
 **En la aplicación**
 
 - Pantallas `/reportes/notas` (los cursos de su facultad), `/reportes/notas/cursos/<id>` (el reporte del curso) y `/reportes/notas/cursos/<id>/secciones/<id>` (el detalle de una sección, con cada alumno).
-- API: `GET /api/reports/faculty/courses/`, `GET /api/reports/faculty/periods/`, `GET /api/reports/faculty/courses/<id>/grade-report/` y `GET /api/reports/faculty/sections/<id>/grade-report/`. Los dos reportes aceptan `?period=<id>`: un id que no es un número entero responde 400, y uno que no es de la universidad deja el reporte sin secciones.
+- API: `GET /api/reports/faculty/courses/`, `GET /api/reports/faculty/periods/`, `GET /api/reports/faculty/courses/<id>/grade-report/` y `GET /api/reports/faculty/sections/<id>/grade-report/`. La lista de cursos y el reporte del curso aceptan `?period=<id>`: un id que no es un número entero responde 400, y uno que no es de la universidad deja la lista vacía o el reporte sin secciones. `periods/` devuelve solo los períodos con alguna sección de un curso de la facultad, más el período por defecto, marcado con `is_default`.
 - Criterio 1: el reporte del curso trae el resumen de todo el curso y una tarjeta por sección; el detalle de una sección trae su resumen y a cada alumno.
 - Criterio 2: por alumno, su nota oficial en cada evaluación y su promedio, calculado con `grades.services.compute_average` (el mismo del libro de notas y de «mis notas»). Por evaluación, promedio, mínimo, máximo y porcentaje de alumnos con nota.
 - Criterio 3: solo cuentan las notas oficiales. Las pendientes se cuentan aparte: el reporte del curso avisa cuántas hay y que no entran a ningún promedio. Las rechazadas no aparecen.
 - Criterio 4: un curso o una sección de otra facultad, o de otra universidad, responde 404, igual que uno que no existe.
-- Solo el Admin de Facultad entra (y el SuperAdmin, que ve todo); cualquier otro rol, o sin sesión, recibe 403.
+- Solo el Admin de Facultad entra, con su facultad activa; cualquier otro rol, o sin sesión, recibe 403. También el SuperAdmin, que no administra ninguna facultad.
 
 **Agregado en la implementación**
 
+- **Período:** la lista de cursos y el reporte del curso se acotan a un período, con un selector que ofrece los períodos con alguna sección de un curso de la facultad más el período por defecto (el activo más cercano a hoy, el mismo criterio de E10-05), que es el que se muestra al abrir. No hay opción «Todos los períodos». En la lista solo salen los cursos con alguna sección en el período elegido. El período viaja en la URL (`?period=12`) y se conserva al abrir un curso o una sección y al volver.
 - **Resumen del grupo** (curso o sección): promedio, aprobación, avance medio, nota mínima y máxima, y cuántas inscripciones quedan fuera por no tener promedio, con la razón: `no_grades` (sin notas oficiales) o `invalid_weights` (ponderaciones que no suman 100 %). Cada indicador llega como `{"value", "reason"}`: con valor, `reason` es `null`; sin valor, `value` es `null`.
 - **Los promedios son «a la fecha»:** cuentan las notas oficiales ya registradas, no son finales. El avance medio es el porcentaje de la ponderación que ya está evaluada, e indica qué tan firme es el promedio.
 - **Aprobación:** aprueba el promedio redondeado a un decimal, con la mitad hacia arriba, que llega a 4,0 (3,95 aprueba; 3,94 no). Por eso el resumen se muestra con un decimal; la lista de alumnos sigue a dos decimales, igual que el libro de notas, y la pantalla lo explica en una nota.
@@ -1946,13 +1947,13 @@ Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cu
 
 **En la aplicación**
 
-- Pantallas `/reportes/rendimiento` (una fila por facultad) y `/reportes/rendimiento/facultades/<id>` (una fila por curso de esa facultad). Se llega desde «Rendimiento por facultad» en el panel del Admin de Universidad.
+- Pantallas `/reportes/rendimiento` (una fila por facultad) y `/reportes/rendimiento/facultades/<id>` (una fila por curso de esa facultad). Se llega desde «Rendimiento por facultad» en el panel del Admin de Universidad y en el del SuperAdmin.
 - API: `GET /api/reports/university/faculties/performance/`, `GET /api/reports/university/faculties/<id>/courses/performance/` y `GET /api/reports/university/periods/`. Los dos reportes aceptan `?period=<id>`.
 - Criterio 1: una fila por cada facultad activa de su universidad. Una facultad sin datos aparece igual, con la razón de cada indicador.
 - Criterio 2: promedio, aprobación, nota mínima, nota máxima y avance medio, calculados como en E10-04 (solo notas oficiales), y el porcentaje de asistencia, calculado como en el resto del proyecto.
 - Criterio 3: la tabla de facultades y la de cursos de una facultad tienen exactamente las mismas columnas, y se pueden ordenar por cualquiera de ellas. Los que no tienen valor quedan siempre al final.
 - Criterio 4: el Admin de Universidad siempre ve la suya; si envía `?university=`, se ignora. Una facultad de otra universidad, desactivada o que no existe responde 404.
-- Solo el Admin de Universidad entra; cualquier otro rol, o sin sesión, recibe 403.
+- Solo el Admin de Universidad y el SuperAdmin entran; cualquier otro rol, o sin sesión, recibe 403.
 
 **Agregado en la implementación**
 
@@ -1960,7 +1961,7 @@ Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cu
 - **Período por defecto:** al abrir el reporte se muestra el período activo más cercano a hoy (el que contiene la fecha actual o, si ninguno, el que empieza o termina más cerca); también se puede elegir otro o «Todos los períodos». El período viaja en la URL (`?period=12` o `?period=all`) y se conserva al pasar de las facultades a sus cursos.
 - **Qué cuenta:** las secciones de las facultades activas, con todas sus carreras, cursos, secciones y períodos, aunque estén desactivados. Una facultad desactivada no aparece.
 - **Cursos de una facultad:** solo salen los que tienen alguna sección en el período elegido; uno sin secciones no tiene nada que comparar.
-- **SuperAdmin:** la API lo acepta si indica la universidad con `?university=<id>` (sin ese parámetro responde 400), para no mezclar universidades. Las pantallas no tienen ese selector, así que no entra a ellas.
+- **SuperAdmin:** la API lo acepta si indica la universidad con `?university=<id>` (sin ese parámetro responde 400), para no mezclar universidades. En la pantalla elige la universidad en un selector a la derecha del de período; hasta que elige una no se muestra nada, y después solo los datos de esa universidad, que viaja en la URL (`?university=2`) y se conserva al abrir una facultad. Cambiar la universidad vuelve al período por defecto de la nueva. Llega hasta la tabla por curso, como el Admin de Universidad; el detalle por alumno (E10-04) sigue cerrado para él.
 - Las notas pendientes no se muestran en este reporte: solo se cuentan por evaluación y por curso, como en E10-04.
 
 ### E10-06 · Reporte de rendimiento por carrera
@@ -1989,7 +1990,7 @@ Como Admin de Universidad, quiero consultar indicadores de rendimiento por carre
 - **Cursos de una carrera:** al abrir una carrera se ve la misma tabla por curso de E10-05, sin la columna de carrera. Solo salen los cursos que tienen alguna sección en el período elegido.
 - **Qué cuenta:** las secciones de las carreras activas de facultades activas, con todos sus cursos, secciones y períodos, aunque estén desactivados. Una carrera desactivada, o de una facultad desactivada, no aparece.
 - **Navegación:** el ítem «Reportes» del panel del Admin de Universidad se dividió en «Rendimiento por facultad» (E10-05) y «Rendimiento por carrera» (E10-06).
-- **Igual que en E10-05:** la asistencia (Justificado cuenta como ausencia), el período por defecto que viaja en la URL y se conserva al abrir una carrera, la tabla sin umbrales, las notas pendientes fuera del reporte y el SuperAdmin solo por la API, con `?university=<id>`.
+- **Igual que en E10-05:** la asistencia (Justificado cuenta como ausencia), el período por defecto que viaja en la URL y se conserva al abrir una carrera, la tabla sin umbrales, las notas pendientes fuera del reporte y el SuperAdmin, que elige la universidad en la pantalla (la API se la pide con `?university=<id>`).
 
 ### E10-07 · Reporte de desempeño docente
 

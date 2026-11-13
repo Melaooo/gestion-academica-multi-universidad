@@ -3,18 +3,20 @@ import { useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
-import { Button, Card, ErrorBlock, LoadingRows, Notice, PageActions } from "../../components/ui";
+import { Button, Card, EmptyState, ErrorBlock, LoadingRows, Notice, PageActions } from "../../components/ui";
 import PerformanceTable from "./PerformanceTable";
-import ReportFilters from "./ReportFilters";
+import ScopeFilters from "./ScopeFilters";
 import { usePeriodFilter } from "./usePeriodFilter";
 
 // Reporte de rendimiento por curso de una carrera, para el Admin de Universidad (E10-06): una fila por
 // curso de la carrera con alguna sección en el período, con los mismos indicadores que la tabla de
 // carreras. No lleva columna de carrera porque todos los cursos son de la misma. El período elegido en
-// la pantalla anterior viaja en la URL y se conserva.
+// la pantalla anterior viaja en la URL y se conserva, igual que la universidad del SuperAdmin, que aquí
+// no se puede cambiar: la carrera es de una sola.
 export default function ProgramCoursesPerformancePage() {
   const { programId } = useParams();
-  const { periods, period, setPeriod, apiQuery, linkQuery, loadError, retry, attempt } = usePeriodFilter();
+  const { needsUniversity, periods, period, setPeriod, apiQuery, linkQuery, loadError, retry, attempt } =
+    usePeriodFilter();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -79,6 +81,16 @@ export default function ProgramCoursesPerformancePage() {
     );
   }
 
+  // El SuperAdmin llegó sin universidad (por ejemplo, con un enlace sin `?university=`): se elige en la lista.
+  if (needsUniversity) {
+    return (
+      <div className="sga-page">
+        <EmptyState>Elige primero una universidad en el reporte de rendimiento por carrera.</EmptyState>
+        {backButton}
+      </div>
+    );
+  }
+
   // Los datos de otra carrera (se llegó aquí desde otra, con el componente aún montado) no se muestran.
   if (!data || String(data.program.id) !== programId) {
     return (
@@ -109,7 +121,7 @@ export default function ProgramCoursesPerformancePage() {
 
   return (
     <div className="sga-page">
-      <ReportFilters periods={periods} period={period ?? ""} onPeriodChange={setPeriod} />
+      <ScopeFilters periods={periods} period={period ?? ""} onPeriodChange={setPeriod} />
       <Notice title="Cursos con secciones en el período">
         Solo aparecen los cursos que tienen alguna sección en el período elegido. Los promedios y la
         aprobación son a la fecha y cuentan solo las notas oficiales ya registradas.

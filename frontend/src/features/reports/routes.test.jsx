@@ -41,7 +41,8 @@ afterEach(() => {
 
 describe("rutas del reporte de notas (E10-04)", () => {
   it("el Admin de Facultad entra al listado de cursos", async () => {
-    apiFetch.mockResolvedValueOnce([]);
+    // Sin períodos ni cursos.
+    apiFetch.mockResolvedValue([]);
 
     renderAt("/reportes/notas", sessionOf("faculty_admin"));
 
@@ -93,11 +94,15 @@ describe("rutas del reporte de rendimiento por carrera (E10-06)", () => {
     expect(screen.getByText("Cargando rendimiento por curso")).toBeTruthy();
   });
 
-  it.each(PROGRAM_PATHS)("el SuperAdmin no entra a %s: la pantalla no tiene selector de universidad", (path) => {
-    renderAt(path, sessionOf("superadmin"));
+  it("el SuperAdmin entra a las carreras y a los cursos de una carrera, y elige la universidad", async () => {
+    apiFetch.mockReturnValue(new Promise(() => {}));
 
-    expect(screen.getByText("Pantalla de inicio")).toBeTruthy();
-    expect(apiFetch).not.toHaveBeenCalled();
+    renderAt("/reportes/carreras", sessionOf("superadmin"));
+    expect(apiFetch).toHaveBeenCalledWith("/api/institutions/universities/");
+
+    cleanup();
+    renderAt("/reportes/carreras/3", sessionOf("superadmin"));
+    expect(screen.getByText("Cargando rendimiento por curso")).toBeTruthy();
   });
 
   it.each(PROGRAM_PATHS)("otro rol vuelve al inicio desde %s", (path) => {

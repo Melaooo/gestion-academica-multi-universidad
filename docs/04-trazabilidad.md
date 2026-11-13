@@ -224,10 +224,10 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/reportes/notas` | Admin de Facultad | E10-04 |
 | `/reportes/notas/cursos/<id>` | Admin de Facultad | E10-04 |
 | `/reportes/notas/cursos/<id>/secciones/<id>` | Admin de Facultad | E10-04 |
-| `/reportes/rendimiento` | Admin de Universidad | E10-05 |
-| `/reportes/rendimiento/facultades/<id>` | Admin de Universidad | E10-05 |
-| `/reportes/carreras` | Admin de Universidad | E10-06 |
-| `/reportes/carreras/<id>` | Admin de Universidad | E10-06 |
+| `/reportes/rendimiento` | Admin de Universidad, SuperAdmin | E10-05 |
+| `/reportes/rendimiento/facultades/<id>` | Admin de Universidad, SuperAdmin | E10-05 |
+| `/reportes/carreras` | Admin de Universidad, SuperAdmin | E10-06 |
+| `/reportes/carreras/<id>` | Admin de Universidad, SuperAdmin | E10-06 |
 
 Rutas técnicas, sin pantalla de usuario: `/api/health/` (lo usa Render para saber si el servicio está arriba), `/api/accounts/session/` (estado de la sesión y cookie CSRF, que usan E1-01, E1-10 y E10-01) y `/admin/` (admin de Django, solo para desarrollo; hoy es la única forma de otorgarle acceso a un Directorio).
 
@@ -271,6 +271,8 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | El nombre de cada profesor en el reporte de desempeño docente usa su `full_name` (o el correo, si no tiene perfil) | E10-07 | — |
 | Resumen de notas del curso y de cada sección (promedio, aprobación a la fecha, avance medio, mínimo y máximo) además de la lista de alumnos | E10-04 | — |
 | Selector de período con el período activo más cercano a hoy por defecto, y orden por columna, en los reportes de rendimiento | E10-05, E10-06 | — |
+| Selector de período en el reporte de notas, con los períodos que tienen cursos de la facultad y el activo por defecto | E10-04 | — |
+| Selector de universidad para que el SuperAdmin entre a los reportes de rendimiento | E10-05, E10-06 | — |
 
 Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 
@@ -282,7 +284,6 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 |---|---|---|
 | Barra de navegación (SuperAdmin) | Cuenta | Sin historia; para los demás usuarios lleva a cambiar la contraseña (E1-29) |
 | Barra de navegación (todos) | Calendario, Bandeja, Ayuda | Sin historia |
-| Panel del SuperAdmin | Reportes | E10 |
 | Panel del Admin de Universidad | Configuración | Sin historia; la configuración de la universidad está en "Mi universidad" (E1-05 y E1-09) |
 | Panel del Admin de Facultad | Auditoría | E7 |
 | Panel del Admin de Facultad | Profesores, Configuración | Sin historia |

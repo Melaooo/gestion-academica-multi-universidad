@@ -43,7 +43,7 @@ function apiError(status, data) {
   return Object.assign(new Error(String(status)), { status, data });
 }
 
-function renderPage({ shell = false } = {}) {
+function renderPage({ path = "/reportes/notas/cursos/7/secciones/5", shell = false } = {}) {
   const session = { authenticated: true, user: { email: "decano@prueba.cl", roles: ["faculty_admin"] } };
   const router = createMemoryRouter(
     [
@@ -54,7 +54,7 @@ function renderPage({ shell = false } = {}) {
         ],
       },
     ],
-    { initialEntries: ["/reportes/notas/cursos/7/secciones/5"] },
+    { initialEntries: [path] },
   );
   return render(<RouterProvider router={router} />);
 }
@@ -204,6 +204,27 @@ describe("SectionGradeReportPage (E10-04)", () => {
 
     await screen.findByText("ICC4204 · Sección 1");
     expect(screen.getByRole("link", { name: "Volver al curso" }).getAttribute("href")).toBe("/reportes/notas/cursos/7");
+  });
+
+  it("devuelve al curso y a la lista el período con el que se llegó, sin pedir los períodos", async () => {
+    apiFetch.mockResolvedValueOnce(detail());
+
+    renderPage({ path: "/reportes/notas/cursos/7/secciones/5?period=11", shell: true });
+
+    await screen.findByText("ICC4204 · Sección 1");
+    // El breadcrumb lo declara la pantalla con los datos de la sección, ya cargados.
+    await waitFor(() => expect(pageTitle()).toBe("Sección 1 · ICC4204"));
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Período")).toBeNull();
+    expect(screen.getByRole("link", { name: "Volver al curso" }).getAttribute("href")).toBe(
+      "/reportes/notas/cursos/7?period=11",
+    );
+    expect(within(breadcrumb()).getByRole("link", { name: "ICC4204" }).getAttribute("href")).toBe(
+      "/reportes/notas/cursos/7?period=11",
+    );
+    expect(within(breadcrumb()).getByRole("link", { name: "Reportes de notas" }).getAttribute("href")).toBe(
+      "/reportes/notas?period=11",
+    );
   });
 
   it("muestra el error de carga y reintenta", async () => {

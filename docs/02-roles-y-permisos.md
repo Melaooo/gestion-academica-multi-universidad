@@ -71,7 +71,7 @@ Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E
 | Filtrar el resumen y los reportes por universidad (E10-02) | Todas | — | — | — | — | — | — | Sus universidades |
 | Filtrar el resumen y los reportes por período (E10-03) | Todas | — | — | — | — | — | — | Sus universidades |
 | Consultar el reporte de desempeño docente (E10-07) | Todas | — | — | — | — | — | — | Sus universidades |
-| Consultar el reporte de notas de un curso o sección (E10-04) | Todas | — | Los de su facultad | — | — | — | — | — |
+| Consultar el reporte de notas de un curso o sección (E10-04) | — | — | Los de su facultad | — | — | — | — | — |
 | Comparar el rendimiento de las facultades y sus cursos (E10-05) | La universidad que indique | Su universidad | — | — | — | — | — | — |
 | Comparar el rendimiento de las carreras y sus cursos (E10-06) | La universidad que indique | Su universidad | — | — | — | — | — | — |
 

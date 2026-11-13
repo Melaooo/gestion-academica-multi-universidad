@@ -15,6 +15,7 @@ from organization.views import _get_or_404
 
 from . import indicators
 from .params import int_param
+from .periods import default_period
 
 
 def _faculty_admin_assignment(user):
@@ -132,20 +133,49 @@ def _course_report_data(course):
 @permission_classes([IsFacultyAdmin])
 def faculty_periods(request):
     """
-    Períodos de la universidad del Admin de Facultad, para filtrar sus reportes (E10-04). Como todas las
-    vistas de este módulo, exige `IsFacultyAdmin`: no deja pasar al SuperAdmin ni a quien tiene la
-    facultad desactivada.
+    Períodos que el Admin de Facultad puede elegir en sus reportes (E10-04), del más reciente al más
+    antiguo: los de su universidad con alguna sección de un curso de su facultad, más el período por
+    defecto aunque no tenga ninguna. `is_default` marca ese período, el que se muestra al abrir el
+    reporte: el activo más cercano a hoy entre todos los de la universidad (punto 17), la misma regla
+    de los reportes del Admin de Universidad (ver `periods.default_period`). Si no hay períodos
+    activos, ninguno lo lleva.
+
+    Como todas las vistas de este módulo, exige `IsFacultyAdmin`: no deja pasar al SuperAdmin ni a
+    quien tiene la facultad desactivada.
     """
-    periods = _faculty_admin_periods(request.user)
-    return Response([{'id': p.pk, 'code': p.code, 'university_id': p.university_id} for p in periods])
+    periods = list(_faculty_admin_periods(request.user))
+    default = default_period(periods)
+    with_sections = set(
+        _faculty_admin_sections(request.user).values_list('academic_period_id', flat=True).distinct()
+    )
+    return Response([
+        {
+            'id': period.pk,
+            'code': period.code,
+            'university_id': period.university_id,
+            'is_default': period == default,
+        }
+        for period in periods
+        if period.pk in with_sections or period == default
+    ])
 
 
 @api_view(['GET'])
 @permission_classes([IsFacultyAdmin])
 def faculty_courses(request):
-    """Cursos de la facultad del Admin de Facultad, para elegir cuál reportar (E10-04)."""
-    courses = _faculty_admin_courses(request.user).order_by('code')
-    return Response(CourseSerializer(courses, many=True).data)
+    """
+    Cursos de la facultad del Admin de Facultad, para elegir cuál reportar (E10-04), ordenados por
+    sigla. Con `?period=<id>` quedan solo los que tienen alguna sección en ese período; como en
+    `faculty_course_grade_report`, un id que no es un número entero responde 400, y uno que no es de
+    la universidad del Admin de Facultad deja la lista vacía. Sin `?period=` salen todos.
+    """
+    courses = _faculty_admin_courses(request.user)
+    period, found = _resolve_period(request, request.user)
+    if not found:
+        courses = courses.none()
+    elif period is not None:
+        courses = courses.filter(sections__academic_period=period).distinct()
+    return Response(CourseSerializer(courses.order_by('code'), many=True).data)
 
 
 @api_view(['GET'])

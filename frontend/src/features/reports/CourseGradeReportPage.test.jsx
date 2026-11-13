@@ -10,6 +10,12 @@ import { COURSE, emptySummaryOf, overviewOf, summaryOf } from "./gradeReportFixt
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
 const URL = "/api/reports/faculty/courses/7/grade-report/";
+const PERIODS_URL = "/api/reports/faculty/periods/";
+// Los períodos que ofrece la API (la forma de `faculty_periods`): 2026-20 es el de por defecto.
+const PERIODS = [
+  { id: 12, code: "2026-20", university_id: 1, is_default: true },
+  { id: 11, code: "2025-10", university_id: 1, is_default: false },
+];
 
 function report({ sections = [overviewOf()], summary = summaryOf({ average: "4.7" }), pending = 0 } = {}) {
   return { course: COURSE, summary, pending_grades: pending, sections };
@@ -19,7 +25,20 @@ function apiError(status, data) {
   return Object.assign(new Error(String(status)), { status, data });
 }
 
-function renderPage({ shell = false } = {}) {
+// Responde cada URL con lo que corresponde: los períodos y el reporte del curso (`body`, o una función
+// de la URL pedida para responder distinto según el período). Con `failure`, el reporte falla.
+function mockApi(body = report(), { periods = PERIODS, failure = null } = {}) {
+  apiFetch.mockImplementation((url) => {
+    if (url === PERIODS_URL) return Promise.resolve(periods);
+    if (url.startsWith(URL)) {
+      if (failure) return Promise.reject(failure);
+      return Promise.resolve(typeof body === "function" ? body(url) : body);
+    }
+    return Promise.reject(new Error(`URL inesperada: ${url}`));
+  });
+}
+
+function renderPage({ path = "/reportes/notas/cursos/7", shell = false } = {}) {
   const session = { authenticated: true, user: { email: "decano@prueba.cl", roles: ["faculty_admin"] } };
   const router = createMemoryRouter(
     [
@@ -28,9 +47,15 @@ function renderPage({ shell = false } = {}) {
         children: [{ path: "/reportes/notas/cursos/:courseId", element: <CourseGradeReportPage /> }],
       },
     ],
-    { initialEntries: ["/reportes/notas/cursos/7"] },
+    { initialEntries: [path] },
   );
-  return render(<RouterProvider router={router} />);
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+// Las URL del reporte del curso que se han pedido.
+function requestedReports() {
+  return apiFetch.mock.calls.map(([url]) => url).filter((url) => url.startsWith(URL));
 }
 
 // La tarjeta (<section>) que tiene ese título.
@@ -45,17 +70,18 @@ afterEach(() => {
 
 describe("CourseGradeReportPage (E10-04)", () => {
   it("resume el curso y muestra arriba el resumen de todo el curso", async () => {
-    apiFetch.mockResolvedValueOnce(report());
+    mockApi(report());
 
     renderPage({ shell: true });
 
     expect(await screen.findByText("ICC4204 · Ingeniería de Software")).toBeTruthy();
-    expect(apiFetch).toHaveBeenCalledWith(URL);
+    expect(requestedReports()).toEqual([`${URL}?period=12`]);
+    expect(screen.getByLabelText("Período").value).toBe("12");
     expect(screen.getByText("Ingeniería Civil en Computación · Facultad de Ingeniería")).toBeTruthy();
     // El título y el breadcrumb los declara la pantalla con los datos del curso, ya cargados.
     await waitFor(() => expect(pageTitle()).toBe("Reporte · ICC4204"));
     expect(within(breadcrumb()).getByRole("link", { name: "Reportes de notas" }).getAttribute("href")).toBe(
-      "/reportes/notas",
+      "/reportes/notas?period=12",
     );
 
     const summary = card("Resumen del curso");
@@ -65,7 +91,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("muestra una tarjeta por sección con sus evaluaciones y un enlace al detalle", async () => {
-    apiFetch.mockResolvedValueOnce(
+    mockApi(
       report({
         sections: [
           overviewOf({ id: 5, number: 1 }),
@@ -86,15 +112,15 @@ describe("CourseGradeReportPage (E10-04)", () => {
     // Cada sección trae la tabla de indicadores de sus propias evaluaciones.
     expect(screen.getAllByRole("table", { name: "Indicadores por evaluación" })).toHaveLength(2);
     expect(within(card("Sección 1")).getByRole("link", { name: "Ver detalle" }).getAttribute("href")).toBe(
-      "/reportes/notas/cursos/7/secciones/5",
+      "/reportes/notas/cursos/7/secciones/5?period=12",
     );
     expect(within(card("Sección 2")).getByRole("link", { name: "Ver detalle" }).getAttribute("href")).toBe(
-      "/reportes/notas/cursos/7/secciones/6",
+      "/reportes/notas/cursos/7/secciones/6?period=12",
     );
   });
 
   it("las tarjetas de sección no repiten el resumen de notas: eso vive en el detalle", async () => {
-    apiFetch.mockResolvedValueOnce(report({ sections: [overviewOf({ id: 5, number: 1 }), overviewOf({ id: 6, number: 2 })] }));
+    mockApi(report({ sections: [overviewOf({ id: 5, number: 1 }), overviewOf({ id: 6, number: 2 })] }));
 
     renderPage();
 
@@ -112,7 +138,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("no muestra la lista de alumnos: esa vive en el detalle de la sección", async () => {
-    apiFetch.mockResolvedValueOnce(report());
+    mockApi(report());
 
     renderPage();
 
@@ -121,7 +147,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("avisa cuántas notas están pendientes de validación", async () => {
-    apiFetch.mockResolvedValueOnce(report({ pending: 3 }));
+    mockApi(report({ pending: 3 }));
 
     renderPage();
 
@@ -131,7 +157,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("habla en singular cuando hay una sola nota pendiente", async () => {
-    apiFetch.mockResolvedValueOnce(report({ pending: 1 }));
+    mockApi(report({ pending: 1 }));
 
     renderPage();
 
@@ -139,7 +165,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("no avisa de pendientes cuando no hay ninguna", async () => {
-    apiFetch.mockResolvedValueOnce(report({ pending: 0 }));
+    mockApi(report({ pending: 0 }));
 
     renderPage();
 
@@ -148,7 +174,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("sin ninguna métrica en el curso muestra un solo mensaje en el resumen", async () => {
-    apiFetch.mockResolvedValueOnce(report({ summary: emptySummaryOf("no_grades", { total: 2, noGrades: 2 }) }));
+    mockApi(report({ summary: emptySummaryOf("no_grades", { total: 2, noGrades: 2 }) }));
 
     renderPage();
 
@@ -159,7 +185,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("avisa cuando una sección está desactivada, pero igual la muestra", async () => {
-    apiFetch.mockResolvedValueOnce(report({ sections: [overviewOf({ isActive: false })] }));
+    mockApi(report({ sections: [overviewOf({ isActive: false })] }));
 
     renderPage();
 
@@ -168,7 +194,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("con ponderaciones inválidas la sección avisa y no muestra el resumen, pero sí sus evaluaciones", async () => {
-    apiFetch.mockResolvedValueOnce(
+    mockApi(
       report({
         sections: [
           overviewOf({
@@ -188,7 +214,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("avisa cuando una sección no tiene evaluaciones", async () => {
-    apiFetch.mockResolvedValueOnce(
+    mockApi(
       report({
         sections: [
           overviewOf({
@@ -208,37 +234,95 @@ describe("CourseGradeReportPage (E10-04)", () => {
     expect(screen.queryByText("Las ponderaciones no son válidas")).toBeNull();
   });
 
-  it("avisa cuando el curso no tiene secciones y no muestra un resumen vacío", async () => {
-    apiFetch.mockResolvedValueOnce(report({ sections: [], summary: emptySummaryOf("no_grades", { total: 0 }) }));
+  it("avisa cuando el curso no tiene secciones en el período y no muestra un resumen vacío", async () => {
+    mockApi(report({ sections: [], summary: emptySummaryOf("no_grades", { total: 0 }) }));
+
+    renderPage();
+
+    expect(await screen.findByText("Este curso no tiene secciones en el período elegido.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Resumen del curso" })).toBeNull();
+  });
+
+  it("sin ningún período avisa que el curso todavía no tiene secciones y no hay selector", async () => {
+    mockApi(report({ sections: [], summary: emptySummaryOf("no_grades", { total: 0 }) }), { periods: [] });
 
     renderPage();
 
     expect(await screen.findByText("Este curso todavía no tiene secciones.")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Resumen del curso" })).toBeNull();
+    expect(requestedReports()).toEqual([URL]);
+    expect(screen.queryByLabelText("Período")).toBeNull();
+  });
+
+  it("el selector no ofrece «Todos los períodos» y al cambiarlo vuelve a pedir el reporte de ese período", async () => {
+    mockApi((url) =>
+      url.endsWith("?period=11")
+        ? report({ sections: [overviewOf({ id: 6, number: 1, periodCode: "2025-10" })] })
+        : report({ sections: [overviewOf({ id: 5, number: 1 })] }),
+    );
+
+    const router = renderPage();
+
+    await screen.findByText("período 2026-20 · 3 inscripciones · 2 evaluaciones");
+    const select = screen.getByLabelText("Período");
+    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["2026-20", "2025-10"]);
+
+    fireEvent.change(select, { target: { value: "11" } });
+
+    expect(await screen.findByText("período 2025-10 · 3 inscripciones · 2 evaluaciones")).toBeTruthy();
+    expect(requestedReports()).toEqual([`${URL}?period=12`, `${URL}?period=11`]);
+    expect(router.state.location.search).toBe("?period=11");
+    expect(screen.getByRole("link", { name: "Ver detalle" }).getAttribute("href")).toBe(
+      "/reportes/notas/cursos/7/secciones/6?period=11",
+    );
+    expect(screen.getByRole("link", { name: "Volver a reportes" }).getAttribute("href")).toBe("/reportes/notas?period=11");
+  });
+
+  it("respeta el período de la URL, con el que llega desde la lista de cursos", async () => {
+    mockApi();
+
+    renderPage({ path: "/reportes/notas/cursos/7?period=11" });
+
+    await screen.findByText("ICC4204 · Ingeniería de Software");
+    expect(requestedReports()).toEqual([`${URL}?period=11`]);
+    expect(screen.getByLabelText("Período").value).toBe("11");
+  });
+
+  it("muestra el error si no cargan los períodos y no pide el reporte", async () => {
+    apiFetch.mockRejectedValue(apiError(500, {}));
+
+    renderPage();
+
+    expect(await screen.findByText("No se pudo cargar el reporte de notas.")).toBeTruthy();
+    expect(requestedReports()).toEqual([]);
   });
 
   it("vuelve al listado de reportes", async () => {
-    apiFetch.mockResolvedValueOnce(report());
+    mockApi(report());
 
     renderPage();
 
     await screen.findByText("ICC4204 · Ingeniería de Software");
-    expect(screen.getByRole("link", { name: "Volver a reportes" }).getAttribute("href")).toBe("/reportes/notas");
+    expect(screen.getByRole("link", { name: "Volver a reportes" }).getAttribute("href")).toBe("/reportes/notas?period=12");
   });
 
   it("muestra el error de carga y reintenta", async () => {
-    apiFetch.mockRejectedValueOnce(apiError(500, {})).mockResolvedValueOnce(report());
+    let requests = 0;
+    apiFetch.mockImplementation((url) => {
+      if (url === PERIODS_URL) return Promise.resolve(PERIODS);
+      requests += 1;
+      return requests === 1 ? Promise.reject(apiError(500, {})) : Promise.resolve(report());
+    });
 
     renderPage();
 
     expect(await screen.findByText("No se pudo cargar el reporte de notas.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(await screen.findByText("ICC4204 · Ingeniería de Software")).toBeTruthy();
-    expect(apiFetch).toHaveBeenCalledTimes(2);
+    expect(requestedReports()).toHaveLength(2);
   });
 
   it("avisa que el curso no existe o no es de la facultad, sin ofrecer reintentar", async () => {
-    apiFetch.mockRejectedValueOnce(apiError(404, { detail: "El curso no existe." }));
+    mockApi(report(), { failure: apiError(404, { detail: "El curso no existe." }) });
 
     renderPage();
 
@@ -247,7 +331,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("avisa cuando no hay autorización, sin ofrecer reintentar", async () => {
-    apiFetch.mockRejectedValueOnce(apiError(403, { detail: "No tiene permiso." }));
+    apiFetch.mockRejectedValue(apiError(403, { detail: "No tiene permiso." }));
 
     renderPage();
 
@@ -256,7 +340,7 @@ describe("CourseGradeReportPage (E10-04)", () => {
   });
 
   it("muestra la carga mientras llega el reporte", () => {
-    apiFetch.mockReturnValueOnce(new Promise(() => {}));
+    apiFetch.mockReturnValue(new Promise(() => {}));
 
     renderPage();
 

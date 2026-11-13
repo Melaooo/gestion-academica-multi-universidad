@@ -27,8 +27,9 @@ export const reportsRoutes = [
     ],
   },
   {
-    // El SuperAdmin queda fuera: estas pantallas no tienen selector de universidad (la API lo pide).
-    element: <OrgGuard allowSuperadmin={false} />,
+    // Admin de Universidad y SuperAdmin: este elige la universidad en la pantalla (la API se la pide),
+    // y llega hasta la tabla por curso, nunca al detalle por alumno.
+    element: <OrgGuard />,
     children: [
       { path: "reportes/rendimiento", element: <FacultyPerformancePage /> },
       { path: "reportes/rendimiento/facultades/:facultyId", element: <FacultyCoursesPerformancePage /> },

@@ -11,6 +11,23 @@ export const PERIODS = [
   { id: 11, code: "2025-10", is_active: true, is_default: false },
 ];
 
+// Las universidades entre las que elige el SuperAdmin (la forma de `institutions.views.universities`).
+export const UNIVERSITIES_URL = "/api/institutions/universities/";
+export const UNIVERSITIES = [
+  { id: 1, name: "Universidad de Prueba", domain: "prueba.cl", is_active: true, uses_support_roles: false },
+  { id: 2, name: "Universidad del Norte", domain: "norte.cl", is_active: true, uses_support_roles: false },
+];
+
+// Las sesiones con que se abren los reportes: el Admin de Universidad ve la suya; el SuperAdmin la elige.
+export const UNIVERSITY_ADMIN_SESSION = {
+  authenticated: true,
+  user: { email: "rector@prueba.cl", roles: ["university_admin"] },
+};
+export const SUPERADMIN_SESSION = {
+  authenticated: true,
+  user: { email: "superadmin@example.com", roles: ["superadmin"], university: null },
+};
+
 // El `summary` de una fila: el de notas de `group_summary` más el porcentaje de asistencia.
 export function performanceSummary({ attendance = "80.0", ...grades } = {}) {
   return { ...summaryOf(grades), attendance_rate: indicator(attendance) };

@@ -5,7 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "../../api/client";
 import { breadcrumb, pageTitle, TestLayout } from "../academics/testUtils";
 import FacultyCoursesPerformancePage from "./FacultyCoursesPerformancePage";
-import { COURSES_BODY, PERIODS, PERIODS_URL } from "./performanceFixtures";
+import {
+  COURSES_BODY,
+  PERIODS,
+  PERIODS_URL,
+  SUPERADMIN_SESSION,
+  UNIVERSITIES,
+  UNIVERSITIES_URL,
+  UNIVERSITY_ADMIN_SESSION,
+} from "./performanceFixtures";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
@@ -24,8 +32,11 @@ function mockApi({ courses = COURSES_BODY } = {}) {
   });
 }
 
-function renderPage({ path = "/reportes/rendimiento/facultades/1?period=11", shell = false } = {}) {
-  const session = { authenticated: true, user: { email: "rector@prueba.cl", roles: ["university_admin"] } };
+function renderPage({
+  path = "/reportes/rendimiento/facultades/1?period=11",
+  shell = false,
+  session = UNIVERSITY_ADMIN_SESSION,
+} = {}) {
   const router = createMemoryRouter(
     [
       {
@@ -183,5 +194,52 @@ describe("FacultyCoursesPerformancePage (E10-05)", () => {
 
     expect(await screen.findByText("No tienes autorización para consultar este reporte.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+  });
+});
+
+// El SuperAdmin llega desde la lista con la universidad en la URL.
+function mockSuperadminApi() {
+  apiFetch.mockImplementation((url) => {
+    if (url === UNIVERSITIES_URL) return Promise.resolve(UNIVERSITIES);
+    if (url.startsWith(PERIODS_URL)) return Promise.resolve(PERIODS);
+    if (url.startsWith(COURSES_URL)) return Promise.resolve(COURSES_BODY);
+    return Promise.reject(new Error(`URL inesperada: ${url}`));
+  });
+}
+
+describe("FacultyCoursesPerformancePage: SuperAdmin", () => {
+  it("pide los cursos de la universidad de la URL y la conserva al volver, sin selector de universidad", async () => {
+    mockSuperadminApi();
+
+    renderPage({
+      path: "/reportes/rendimiento/facultades/1?university=2&period=11",
+      session: SUPERADMIN_SESSION,
+      shell: true,
+    });
+
+    await table();
+    expect(apiFetch).toHaveBeenCalledWith(`${PERIODS_URL}?university=2`);
+    expect(requestedReports()).toEqual([`${COURSES_URL}?university=2&period=11`]);
+    expect(screen.queryByLabelText("Universidad")).toBeNull();
+    expect(screen.getByRole("link", { name: "Volver a las facultades" }).getAttribute("href")).toBe(
+      "/reportes/rendimiento?university=2&period=11",
+    );
+    expect(
+      within(breadcrumb()).getByRole("link", { name: "Rendimiento por facultad" }).getAttribute("href"),
+    ).toBe("/reportes/rendimiento?university=2&period=11");
+  });
+
+  it("sin universidad en la URL pide elegirla en la lista y no pide el reporte", async () => {
+    mockSuperadminApi();
+
+    renderPage({ path: "/reportes/rendimiento/facultades/1", session: SUPERADMIN_SESSION });
+
+    expect(
+      await screen.findByText("Elige primero una universidad en el reporte de rendimiento por facultad."),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Volver a las facultades" }).getAttribute("href")).toBe(
+      "/reportes/rendimiento",
+    );
+    expect(requestedReports()).toEqual([]);
   });
 });

@@ -3,17 +3,19 @@ import { useParams } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
-import { Button, Card, ErrorBlock, LoadingRows, Notice, PageActions } from "../../components/ui";
+import { Button, Card, EmptyState, ErrorBlock, LoadingRows, Notice, PageActions } from "../../components/ui";
 import PerformanceTable from "./PerformanceTable";
-import ReportFilters from "./ReportFilters";
+import ScopeFilters from "./ScopeFilters";
 import { usePeriodFilter } from "./usePeriodFilter";
 
-// Reporte de rendimiento por curso de una fecultad, para el Admin de Universidad (E10-05): una fila
+// Reporte de rendimiento por curso de una facultad, para el Admin de Universidad (E10-05): una fila
 // por curso con los mismos indicadores que la tabla de facultades, para comparar los cursos de una
-// facultad. El período elegido en la pantalla anterior viaja en la URL y se conserva.
+// facultad. El período elegido en la pantalla anterior viaja en la URL y se conserva, igual que la
+// universidad del SuperAdmin, que aquí no se puede cambiar: la facultad es de una sola.
 export default function FacultyCoursesPerformancePage() {
   const { facultyId } = useParams();
-  const { periods, period, setPeriod, apiQuery, linkQuery, loadError, retry, attempt } = usePeriodFilter();
+  const { needsUniversity, periods, period, setPeriod, apiQuery, linkQuery, loadError, retry, attempt } =
+    usePeriodFilter();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -75,6 +77,20 @@ export default function FacultyCoursesPerformancePage() {
     );
   }
 
+  // El SuperAdmin llegó sin universidad (por ejemplo, con un enlace sin `?university=`): se elige en la lista.
+  if (needsUniversity) {
+    return (
+      <div className="sga-page">
+        <EmptyState>Elige primero una universidad en el reporte de rendimiento por facultad.</EmptyState>
+        <PageActions>
+          <Button variant="secondary" size="lg" icon="arrow-left" to={`/reportes/rendimiento${linkQuery}`}>
+            Volver a las facultades
+          </Button>
+        </PageActions>
+      </div>
+    );
+  }
+
   // Los datos de otra facultad (se llegó aquí desde otra, con el componente aún montado) no se muestran.
   if (!data || String(data.faculty.id) !== facultyId) {
     return (
@@ -105,7 +121,7 @@ export default function FacultyCoursesPerformancePage() {
 
   return (
     <div className="sga-page">
-      <ReportFilters periods={periods} period={period ?? ""} onPeriodChange={setPeriod} />
+      <ScopeFilters periods={periods} period={period ?? ""} onPeriodChange={setPeriod} />
       <Notice title="Cursos con secciones en el período">
         Solo aparecen los cursos que tienen alguna sección en el período elegido. Los promedios y la
         aprobación son a la fecha y cuentan solo las notas oficiales ya registradas.

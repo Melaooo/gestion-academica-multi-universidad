@@ -1,6 +1,9 @@
+from datetime import date
+from unittest.mock import patch
+
 from django.test import TestCase
 
-from academics.models import Enrollment, Section
+from academics.models import AcademicPeriod, Enrollment, Section
 from academics.tests import PASSWORD, create_course, create_period, create_program
 from accounts.models import Role, RoleAssignment, User
 from grades.models import Evaluation, Grade
@@ -439,6 +442,23 @@ class FacultyAdminScopeTests(FacultyAdminMixin, GradesScenario, TestCase):
         otra_universidad = University.objects.create(name='Otra Universidad', domain='otra.cl')
         return create_period(otra_universidad, year=2027)
 
+    def section_in(self, period, course=None, number=1):
+        return Section.objects.create(
+            course=course or self.course, academic_period=period, number=number, capacity=40
+        )
+
+    def periods_on(self, today):
+        """Los períodos que ofrece el selector `(id, is_default)`, con `today` como fecha de hoy."""
+        with patch('reports.periods.timezone.localdate', return_value=today):
+            response = self.client.get(PERIODS_URL)
+        self.assertEqual(response.status_code, 200)
+        return [(period['id'], period['is_default']) for period in response.json()]
+
+    def course_ids(self, **params):
+        response = self.client.get(COURSES_URL, params)
+        self.assertEqual(response.status_code, 200)
+        return [course['id'] for course in response.json()]
+
     def test_los_cursos_son_solo_los_de_su_facultad(self):
         self.other_faculty_course()
         self.client.force_login(self.make_faculty_admin())
@@ -505,15 +525,83 @@ class FacultyAdminScopeTests(FacultyAdminMixin, GradesScenario, TestCase):
             [(period['id'], period['university_id']) for period in response.json()],
             [(self.period.pk, self.prueba.pk)],
         )
-        self.assertEqual(set(response.json()[0]), {'id', 'code', 'university_id'})
+        self.assertEqual(set(response.json()[0]), {'id', 'code', 'university_id', 'is_default'})
 
     def test_los_periodos_van_del_mas_reciente_al_mas_antiguo(self):
         mas_reciente = create_period(self.prueba, year=2027)
+        self.section_in(mas_reciente)
         self.client.force_login(self.make_faculty_admin())
 
         ids = [period['id'] for period in self.client.get(PERIODS_URL).json()]
 
         self.assertEqual(ids, [mas_reciente.pk, self.period.pk])
+
+    def test_solo_se_ofrecen_los_periodos_con_secciones_de_su_facultad(self):
+        # `self.period` (agosto a diciembre de 2026) tiene la sección del escenario y contiene «hoy».
+        create_period(self.prueba, year=2025)  # sin ninguna sección
+        de_otra_facultad = create_period(self.prueba, year=2027)
+        self.section_in(de_otra_facultad, course=self.other_faculty_course())
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.periods_on(date(2026, 9, 1)), [(self.period.pk, True)])
+
+    def test_el_periodo_por_defecto_se_ofrece_aunque_no_tenga_cursos(self):
+        # El activo más cercano a hoy (punto 17), como en los reportes del Admin de Universidad.
+        vacio = create_period(self.prueba, year=2027)
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.periods_on(date(2027, 9, 1)), [(vacio.pk, True), (self.period.pk, False)])
+
+    def test_un_periodo_desactivado_con_secciones_se_ofrece_pero_no_es_por_defecto(self):
+        AcademicPeriod.objects.filter(pk=self.period.pk).update(is_active=False)
+        activo = create_period(self.prueba, year=2027)
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.periods_on(date(2026, 9, 1)), [(activo.pk, True), (self.period.pk, False)])
+
+    def test_sin_periodos_activos_ninguno_es_por_defecto(self):
+        AcademicPeriod.objects.filter(university=self.prueba).update(is_active=False)
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.periods_on(date(2026, 9, 1)), [(self.period.pk, False)])
+
+    def test_sin_periodo_salen_todos_los_cursos_de_su_facultad(self):
+        otro_curso = create_course(self.prueba, program=self.program, code='ICC1000')
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.course_ids(), [otro_curso.pk, self.course.pk])
+
+    def test_el_filtro_por_periodo_deja_solo_los_cursos_con_secciones_en_ese_periodo(self):
+        otro_periodo = create_period(self.prueba, year=2027)
+        otro_curso = create_course(self.prueba, program=self.program, code='ICC1000')
+        self.section_in(otro_periodo, course=otro_curso)
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.course_ids(period=self.period.pk), [self.course.pk])
+        self.assertEqual(self.course_ids(period=otro_periodo.pk), [otro_curso.pk])
+
+    def test_un_curso_con_varias_secciones_en_el_periodo_sale_una_vez(self):
+        self.section_in(self.period, number=2)
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.course_ids(period=self.period.pk), [self.course.pk])
+
+    def test_un_periodo_sin_cursos_deja_la_lista_vacia(self):
+        vacio = create_period(self.prueba, year=2027)
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.course_ids(period=vacio.pk), [])
+
+    def test_los_cursos_con_un_periodo_de_otra_universidad_quedan_vacios(self):
+        periodo_ajeno = self.other_university_period()
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.course_ids(period=periodo_ajeno.pk), [])
+
+    def test_los_cursos_con_un_periodo_que_no_es_entero_responden_400(self):
+        self.client.force_login(self.make_faculty_admin())
+
+        self.assertEqual(self.client.get(COURSES_URL, {'period': 'abc'}).status_code, 400)
 
     def test_el_reporte_del_curso_junta_los_periodos_y_va_del_mas_reciente_al_mas_antiguo(self):
         otro_periodo = create_period(self.prueba, year=2027)
