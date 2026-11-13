@@ -111,8 +111,8 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E6-01 a E6-12: registro de notas | Nader Abuawad |
 | E7-06 y E7-07: solicitar excepción y consultar su estado | Maximiliano Huerta |
 | E10-01, E10-02, E10-03 y E10-07: rol Directorio, resumen consolidado y reporte de desempeño docente | Antonia Grandón |
-| E10-04 y E10-05: reporte de notas por curso y reporte de rendimiento por facultad | Domingo Huidobro |
-| El resto de E7, E8, E9, y el resto de la Épica 10 (E10-06): auditoría y cierre de actas, anuncios del curso, historial académico, y el reporte por carrera | Sin asignar todavía |
+| E10-04, E10-05 y E10-06: reporte de notas por curso y reportes de rendimiento por facultad y por carrera | Domingo Huidobro |
+| El resto de E7, E8 y E9: auditoría y cierre de actas, anuncios del curso e historial académico | Sin asignar todavía |
 
 Cada carpeta del código tiene un responsable, y un cambio en una carpeta ajena se acuerda antes con esa persona.
 

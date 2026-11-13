@@ -59,9 +59,18 @@ describe("AppShell (marco del Figma)", () => {
     expect(within(panel).getByText("Universidad")).toBeTruthy();
     expect(within(panel).getByRole("link", { name: "Facultades" }).className).toContain("is-active");
     expect(within(panel).getByRole("link", { name: "Usuarios" }).className).not.toContain("is-active");
-    // Reportes lleva al rendimiento por facultad (E10-05); Configuración aún no existe.
-    expect(within(panel).getByRole("link", { name: "Reportes" }).className).not.toContain("is-active");
+    // Los reportes de rendimiento por facultad (E10-05) y por carrera (E10-06); Configuración aún no existe.
+    expect(within(panel).getByRole("link", { name: "Rendimiento por facultad" }).className).not.toContain("is-active");
+    expect(within(panel).getByRole("link", { name: "Rendimiento por carrera" }).className).not.toContain("is-active");
     expect(within(panel).getByText("Configuración").className).toContain("is-disabled");
+  });
+
+  it("marca activo solo el reporte de rendimiento que se está viendo", () => {
+    renderShell("/reportes/carreras/3", session(["university_admin"]));
+
+    const panel = screen.getByRole("navigation", { name: "Universidad de Prueba" });
+    expect(within(panel).getByRole("link", { name: "Rendimiento por carrera" }).className).toContain("is-active");
+    expect(within(panel).getByRole("link", { name: "Rendimiento por facultad" }).className).not.toContain("is-active");
   });
 
   it("pone el título y el breadcrumb de la pantalla en la topbar", () => {

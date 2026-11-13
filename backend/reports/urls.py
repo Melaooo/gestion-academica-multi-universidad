@@ -17,4 +17,7 @@ urlpatterns = [
     path('university/periods/', university_views.university_periods),
     path('university/faculties/performance/', university_views.faculty_performance),
     path('university/faculties/<int:pk>/courses/performance/', university_views.faculty_course_performance),
+    # Admin de Universidad (E10-06).
+    path('university/programs/performance/', university_views.program_performance),
+    path('university/programs/<int:pk>/courses/performance/', university_views.program_course_performance),
 ]

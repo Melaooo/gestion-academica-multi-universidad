@@ -7,7 +7,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Rol | Responsabilidad principal | Alcance | Épicas |
 |---|---|---|---|
 | SuperAdmin | Administra las universidades de la plataforma y a sus administradores. Además ve y opera en todas las universidades, para que alguien tenga acceso total. | Toda la plataforma; no pertenece a ninguna universidad | E1 |
-| Admin de Universidad | Configura su universidad: datos, roles de apoyo, facultades, usuarios y períodos académicos. Compara el rendimiento de sus facultades y cursos (E10-05). | Su universidad | E1, E2, E10 |
+| Admin de Universidad | Configura su universidad: datos, roles de apoyo, facultades, usuarios y períodos académicos. Compara el rendimiento de sus facultades, carreras y cursos (E10-05 y E10-06). | Su universidad | E1, E2, E10 |
 | Admin de Facultad | Administra las carreras de su facultad y a sus Admins de Carrera. Consulta el estado de las actas de su facultad (E7-04) y las notas de sus cursos (E10-04). Más adelante las audita. | Su facultad | E1, E7, E10 |
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
 | Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial y consulta el estado de esas solicitudes. Más adelante, anuncios. | Las secciones donde es responsable | E2 a E8 |
@@ -29,7 +29,7 @@ Los nueve están implementados en `accounts.models.Role`. El Directorio no perte
 
 ## Permisos implementados
 
-Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E7-07) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05).
+Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E7-07) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -73,6 +73,7 @@ Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E
 | Consultar el reporte de desempeño docente (E10-07) | Todas | — | — | — | — | — | — | Sus universidades |
 | Consultar el reporte de notas de un curso o sección (E10-04) | Todas | — | Los de su facultad | — | — | — | — | — |
 | Comparar el rendimiento de las facultades y sus cursos (E10-05) | La universidad que indique | Su universidad | — | — | — | — | — | — |
+| Comparar el rendimiento de las carreras y sus cursos (E10-06) | La universidad que indique | Su universidad | — | — | — | — | — | — |
 
 Lo que el SuperAdmin no hace es lo que depende de tener una carrera, una sección o una inscripción propias: "Mi carrera", la planta docente, la asignación de profesores, las inscripciones, el material y la asistencia de una sección y las pantallas del Profesor y del Alumno.
 
@@ -95,7 +96,7 @@ Tomada del Informe 4 (tabla 4.4). El cambio principal es el Admin de Universidad
 | Administrativo de Facultad | Admin de Facultad | Auditoría, cierre de actas y excepciones (E7); reporte de notas por curso (E10-04) |
 | Director de Carrera | Admin de Carrera | Planta docente (E2-09 y E2-10) |
 | Coordinador de Carrera | Admin de Carrera | Cursos, secciones y asignación de profesores (E2-05, E2-11 y E2-15); aprobación del syllabus y la estructura (E3-07 a E3-09) |
-| (nuevo) | Admin de Universidad | Configuración de la universidad, períodos y usuarios (E1 y E2-01 a E2-04); rendimiento por facultad (E10-05) |
+| (nuevo) | Admin de Universidad | Configuración de la universidad, períodos y usuarios (E1 y E2-01 a E2-04); rendimiento por facultad y por carrera (E10-05 y E10-06) |
 | Profesor, Ayudante, Corrector y Alumno | Los mismos | Sin cambios de rol |
 
 La Entrega 3 decía que el ayudante no ingresa calificaciones. El Informe 4 retomó lo relevado en la Entrega 2: el ayudante y el corrector ingresan notas, que quedan pendientes hasta que el profesor las aprueba o rechaza (E6-08 a E6-11).

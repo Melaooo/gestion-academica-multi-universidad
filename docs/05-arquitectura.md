@@ -56,7 +56,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio y el estado de las actas | E6-01 a E6-12, E7-04 y E7-05 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
-| `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad y curso del Admin de Universidad, filtrables por período | E10-01 a E10-05, E10-07 |
+| `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad, carrera y curso del Admin de Universidad, filtrables por período | E10-01 a E10-07 |
 | `exceptions` | `/api/exceptions/` | Solicitudes de excepción para cambiar una nota oficial después del cierre del acta | E7-06, E7-07 |
 
 | Frontend (`frontend/src/`) | Contenido |

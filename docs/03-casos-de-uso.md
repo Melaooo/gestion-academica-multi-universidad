@@ -1396,7 +1396,7 @@ Como Alumno, quiero descargar un material de mi curso, para utilizarlo fuera de 
 El profesor registra la asistencia de cada clase de su sección, la consulta, corrige sus marcas y ve la situación acumulada de cada alumno, en lugar de llevarla en planillas. El alumno consulta sus marcas y su porcentaje.
 
 - Una clase es una fecha de la sección, y cada alumno inscrito tiene en ella una marca: Presente, Ausente o Justificado.
-- El porcentaje de un alumno son sus presentes sobre las clases en que tiene marca, como entero. Justificado cuenta como ausencia: solo Presente es asistencia (E5-04, E5-06 y los reportes de la Épica 10, incluido el de rendimiento por facultad, E10-05).
+- El porcentaje de un alumno son sus presentes sobre las clases en que tiene marca, como entero. Justificado cuenta como ausencia: solo Presente es asistencia (E5-04, E5-06 y los reportes de la Épica 10, incluidos los de rendimiento por facultad y por carrera, E10-05 y E10-06).
 - La asistencia es de la sección, no del profesor: si la sección cambia de profesor (E2-22), el nuevo sigue con ella.
 - La registra, la corrige y la consulta el profesor de la sección; el alumno inscrito ve solo lo suyo. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#asistencia).
 
@@ -1844,7 +1844,7 @@ Como Profesor, quiero consultar el estado de mis solicitudes de excepción, para
 
 ## Épica 10: Reportes y métricas
 
-Tiene código el rol Directorio (E10-01 a E10-03 y E10-07), el Admin de Facultad (E10-04) y el Admin de Universidad (E10-05); el resto de la épica sigue en [Historias pendientes](#historias-pendientes).
+Tiene código toda la épica: el rol Directorio (E10-01 a E10-03 y E10-07), el Admin de Facultad (E10-04) y el Admin de Universidad (E10-05 y E10-06).
 
 ### E10-01 · Consultar resumen consolidado
 
@@ -1946,7 +1946,7 @@ Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cu
 
 **En la aplicación**
 
-- Pantallas `/reportes/rendimiento` (una fila por facultad) y `/reportes/rendimiento/facultades/<id>` (una fila por curso de esa facultad). Se llega desde «Reportes» en el panel del Admin de Universidad.
+- Pantallas `/reportes/rendimiento` (una fila por facultad) y `/reportes/rendimiento/facultades/<id>` (una fila por curso de esa facultad). Se llega desde «Rendimiento por facultad» en el panel del Admin de Universidad.
 - API: `GET /api/reports/university/faculties/performance/`, `GET /api/reports/university/faculties/<id>/courses/performance/` y `GET /api/reports/university/periods/`. Los dos reportes aceptan `?period=<id>`.
 - Criterio 1: una fila por cada facultad activa de su universidad. Una facultad sin datos aparece igual, con la razón de cada indicador.
 - Criterio 2: promedio, aprobación, nota mínima, nota máxima y avance medio, calculados como en E10-04 (solo notas oficiales), y el porcentaje de asistencia, calculado como en el resto del proyecto.
@@ -1962,6 +1962,34 @@ Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cu
 - **Cursos de una facultad:** solo salen los que tienen alguna sección en el período elegido; uno sin secciones no tiene nada que comparar.
 - **SuperAdmin:** la API lo acepta si indica la universidad con `?university=<id>` (sin ese parámetro responde 400), para no mezclar universidades. Las pantallas no tienen ese selector, así que no entra a ellas.
 - Las notas pendientes no se muestran en este reporte: solo se cuentan por evaluación y por curso, como en E10-04.
+
+### E10-06 · Reporte de rendimiento por carrera
+
+Como Admin de Universidad, quiero consultar indicadores de rendimiento por carrera, para analizar sus resultados académicos.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede consultar indicadores de rendimiento agrupados por carrera.
+2. El reporte utiliza datos de notas y asistencia de las secciones asociadas a cada carrera.
+3. Solo se muestran carreras pertenecientes a la universidad administrada.
+4. La información es de solo lectura desde el reporte.
+
+**En la aplicación**
+
+- Pantallas `/reportes/carreras` (una fila por carrera, con su facultad) y `/reportes/carreras/<id>` (una fila por curso de esa carrera). Se llega desde «Rendimiento por carrera» en el panel del Admin de Universidad.
+- API: `GET /api/reports/university/programs/performance/`, `GET /api/reports/university/programs/<id>/courses/performance/` y `GET /api/reports/university/periods/` (el mismo de E10-05). Los dos reportes aceptan `?period=<id>`.
+- Criterio 1: una fila por cada carrera activa de las facultades activas de su universidad, con su facultad al lado, porque dos facultades pueden tener carreras con el mismo nombre. Una carrera sin datos aparece igual, con la razón de cada indicador. La tabla se ordena por cualquier columna, como en E10-05.
+- Criterio 2: los mismos indicadores de E10-05 (promedio, aprobación, nota mínima, nota máxima, avance medio y asistencia), calculados sobre las secciones de los cursos de cada carrera.
+- Criterio 3: el Admin de Universidad siempre ve la suya; si envía `?university=`, se ignora. Una carrera de otra universidad, desactivada, de una facultad desactivada o que no existe responde 404.
+- Criterio 4: la API solo tiene consultas (`GET`) y las pantallas no tienen acciones que modifiquen datos.
+- Solo el Admin de Universidad entra; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación**
+
+- **Cursos de una carrera:** al abrir una carrera se ve la misma tabla por curso de E10-05, sin la columna de carrera. Solo salen los cursos que tienen alguna sección en el período elegido.
+- **Qué cuenta:** las secciones de las carreras activas de facultades activas, con todos sus cursos, secciones y períodos, aunque estén desactivados. Una carrera desactivada, o de una facultad desactivada, no aparece.
+- **Navegación:** el ítem «Reportes» del panel del Admin de Universidad se dividió en «Rendimiento por facultad» (E10-05) y «Rendimiento por carrera» (E10-06).
+- **Igual que en E10-05:** la asistencia (Justificado cuenta como ausencia), el período por defecto que viaja en la URL y se conserva al abrir una carrera, la tabla sin umbrales, las notas pendientes fuera del reporte y el SuperAdmin solo por la API, con `?university=<id>`.
 
 ### E10-07 · Reporte de desempeño docente
 
@@ -1989,7 +2017,7 @@ Como Directorio, quiero consultar indicadores académicos asociados a los profes
 
 ## Historias pendientes
 
-### Épicas 7 a 9, y el resto de la Épica 10
+### Épicas 7 a 9
 
 Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
@@ -1998,4 +2026,3 @@ Todavía no tienen código aprobado. Sus historias completas están en el Anexo 
 | **E7 · Auditoría y cierre de actas** (6 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
 | **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
-| **E10 · Reportes y métricas** (1 de 7; E10-01 a E10-05 y E10-07 ya tienen código, ver [arriba](#épica-10-reportes-y-métricas)) | E10-06 Reporte de rendimiento por carrera |

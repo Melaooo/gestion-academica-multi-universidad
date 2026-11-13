@@ -15,9 +15,9 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 | E5 · Asistencia | 6 | 6 | Terminado |
 | E6 · Registro de notas | 12 | 12 | Terminado |
 | E7 · Auditoría y cierre de actas | 10 | 4 | E7-04 a E7-07 en Terminado; el resto, sin integrar |
-| E10 · Reportes y métricas | 7 | 6 | Terminado (E10-01 a E10-03 y E10-07, rol Directorio); E10-04 y E10-05, en revisión |
-| E8, E9 y el resto de la Épica 10 | 11 | 0 | Por refinar |
-| **Total** | **115** | **98** | |
+| E10 · Reportes y métricas | 7 | 7 | Terminado (E10-01 a E10-05 y E10-07); E10-06, en revisión |
+| E8 y E9 | 10 | 0 | Por refinar |
+| **Total** | **115** | **99** | |
 
 El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó durante la iteración.
 
@@ -27,7 +27,7 @@ El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó dur
 |---|---|---|
 | [01-problema-y-alcance.md](01-problema-y-alcance.md) | Cliente, problema, restricciones y cómo se respetan, alcance, primera iteración y preguntas abiertas | Entregas 1 y 2 |
 | [02-roles-y-permisos.md](02-roles-y-permisos.md) | Roles, cuentas, matriz de permisos implementada y equivalencia con los roles anteriores | Informe 4, sección 4.3; Entrega 3, sección 4.3 |
-| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E6, de E7-04 a E7-07 y de la E10 construida (E10-01 a E10-05 y E10-07): historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog del resto | Informe 4, Anexo A; tablero |
+| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E6, de E7-04 a E7-07 y de la E10 (E10-01 a E10-07): historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog del resto | Informe 4, Anexo A; tablero |
 | [04-trazabilidad.md](04-trazabilidad.md) | Historia → pantalla → API → PR, pantalla → historia, y funcionalidades sin tarjeta propia | Código y repositorio |
 | [05-arquitectura.md](05-arquitectura.md) | Vista general, tecnologías, código, modelo de datos, API, seguridad, despliegue, pruebas y datos de prueba | Entrega 3, secciones 4, 6 y 7 |
 | [06-proceso.md](06-proceso.md) | Tablero Kanban, Definition of Ready y of Done, organización del equipo y flujo en GitHub | Informe 4, secciones 3, 5 y 6 |

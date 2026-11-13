@@ -73,3 +73,53 @@ export const COURSES_BODY = {
     },
   ],
 };
+
+export const PROGRAMS_URL = "/api/reports/university/programs/performance/";
+
+// La respuesta de `program_performance` con tres carreras: dos de Ingeniería, con notas altas y bajas,
+// y una sin datos.
+export const PROGRAMS_BODY = {
+  university: { id: 1, name: "Universidad de Prueba" },
+  period: { id: 12, code: "2026-20" },
+  programs: [
+    {
+      program: { id: 3, name: "Ingeniería Civil", faculty: { id: 1, name: "Facultad de Ingeniería" } },
+      summary: performanceSummary({
+        average: "5.0",
+        passingRate: "100.0",
+        min: "4.0",
+        max: "6.0",
+        progress: "100.0",
+        attendance: "50",
+        total: 2,
+        withAverage: 2,
+      }),
+    },
+    {
+      program: { id: 4, name: "Ingeniería Industrial", faculty: { id: 1, name: "Facultad de Ingeniería" } },
+      summary: performanceSummary({
+        average: "2.0",
+        passingRate: "0.0",
+        min: "2.0",
+        max: "2.0",
+        progress: "100.0",
+        attendance: "100",
+        total: 1,
+        withAverage: 1,
+      }),
+    },
+    {
+      program: { id: 5, name: "Derecho", faculty: { id: 3, name: "Facultad de Derecho" } },
+      summary: emptyPerformanceSummary(),
+    },
+  ],
+};
+
+// La respuesta de `program_course_performance` con los mismos dos cursos de `COURSES_BODY`, que son
+// de Ingeniería Civil.
+export const PROGRAM_COURSES_BODY = {
+  university: { id: 1, name: "Universidad de Prueba" },
+  period: { id: 11, code: "2025-10" },
+  program: { id: 3, name: "Ingeniería Civil", faculty: { id: 1, name: "Facultad de Ingeniería" } },
+  courses: COURSES_BODY.courses,
+};

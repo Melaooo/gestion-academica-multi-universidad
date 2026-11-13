@@ -144,8 +144,9 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E10-01 Consultar resumen consolidado | `/directorio/login`, `/directorio` | `POST accounts/directorio/login/`, `GET accounts/session/`, `GET reports/summary/` | #76 | Terminado |
 | E10-02 Filtrar métricas por universidad | `/directorio`, `/directorio/profesores` | `GET reports/universities/`, `?university=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
 | E10-03 Filtrar métricas por período | `/directorio`, `/directorio/profesores` | `GET reports/periods/`, `?period=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
-| E10-04 Reporte de notas por curso | `/reportes/notas`, `/reportes/notas/cursos/<id>`, `/reportes/notas/cursos/<id>/secciones/<id>` | `GET reports/faculty/courses/`, `GET reports/faculty/periods/`, `GET reports/faculty/courses/<id>/grade-report/`, `GET reports/faculty/sections/<id>/grade-report/` | #77 | En revisión |
-| E10-05 Reporte de rendimiento por facultad | `/reportes/rendimiento`, `/reportes/rendimiento/facultades/<id>` | `GET reports/university/periods/`, `GET reports/university/faculties/performance/`, `GET reports/university/faculties/<id>/courses/performance/` | — | En desarrollo |
+| E10-04 Reporte de notas por curso | `/reportes/notas`, `/reportes/notas/cursos/<id>`, `/reportes/notas/cursos/<id>/secciones/<id>` | `GET reports/faculty/courses/`, `GET reports/faculty/periods/`, `GET reports/faculty/courses/<id>/grade-report/`, `GET reports/faculty/sections/<id>/grade-report/` | #77 | Terminado |
+| E10-05 Reporte de rendimiento por facultad | `/reportes/rendimiento`, `/reportes/rendimiento/facultades/<id>` | `GET reports/university/periods/`, `GET reports/university/faculties/performance/`, `GET reports/university/faculties/<id>/courses/performance/` | #78 | Terminado |
+| E10-06 Reporte de rendimiento por carrera | `/reportes/carreras`, `/reportes/carreras/<id>` | `GET reports/university/periods/`, `GET reports/university/programs/performance/`, `GET reports/university/programs/<id>/courses/performance/` | #85 | En revisión |
 | E10-07 Reporte de desempeño docente | `/directorio/profesores` | `GET reports/professors/` | #76 | Terminado |
 
 PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`) y #59 (rediseño del frontend según el sistema de diseño del Figma).
@@ -225,6 +226,8 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/reportes/notas/cursos/<id>/secciones/<id>` | Admin de Facultad | E10-04 |
 | `/reportes/rendimiento` | Admin de Universidad | E10-05 |
 | `/reportes/rendimiento/facultades/<id>` | Admin de Universidad | E10-05 |
+| `/reportes/carreras` | Admin de Universidad | E10-06 |
+| `/reportes/carreras/<id>` | Admin de Universidad | E10-06 |
 
 Rutas técnicas, sin pantalla de usuario: `/api/health/` (lo usa Render para saber si el servicio está arriba), `/api/accounts/session/` (estado de la sesión y cookie CSRF, que usan E1-01, E1-10 y E10-01) y `/admin/` (admin de Django, solo para desarrollo; hoy es la única forma de otorgarle acceso a un Directorio).
 
@@ -267,7 +270,7 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Login y logout propios del Directorio: no tiene universidad, así que no puede usar `/login` ni `/superadmin/login` | E10-01, [02-roles-y-permisos.md](02-roles-y-permisos.md) | — |
 | El nombre de cada profesor en el reporte de desempeño docente usa su `full_name` (o el correo, si no tiene perfil) | E10-07 | — |
 | Resumen de notas del curso y de cada sección (promedio, aprobación a la fecha, avance medio, mínimo y máximo) además de la lista de alumnos | E10-04 | — |
-| Selector de período con el período activo más cercano a hoy por defecto, y orden por columna, en el reporte de rendimiento | E10-05 | — |
+| Selector de período con el período activo más cercano a hoy por defecto, y orden por columna, en los reportes de rendimiento | E10-05, E10-06 | — |
 
 Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 

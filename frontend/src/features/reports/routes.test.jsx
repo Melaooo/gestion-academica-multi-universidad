@@ -10,6 +10,8 @@ vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
 
 // Las tres pantallas del reporte de notas del Admin de Facultad (E10-04).
 const NOTES_PATHS = ["/reportes/notas", "/reportes/notas/cursos/7", "/reportes/notas/cursos/7/secciones/5"];
+// Las dos pantallas del reporte de rendimiento por carrera del Admin de Universidad (E10-06).
+const PROGRAM_PATHS = ["/reportes/carreras", "/reportes/carreras/3"];
 
 function sessionOf(...roles) {
   return { authenticated: true, user: { email: "alguien@prueba.cl", roles } };
@@ -72,6 +74,40 @@ describe("rutas del reporte de notas (E10-04)", () => {
   });
 
   it.each(NOTES_PATHS)("sin sesión, %s lleva al login", (path) => {
+    renderAt(path, { authenticated: false });
+
+    expect(screen.getByText("Pantalla de login")).toBeTruthy();
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("rutas del reporte de rendimiento por carrera (E10-06)", () => {
+  it("el Admin de Universidad entra a las carreras y a los cursos de una carrera", () => {
+    apiFetch.mockReturnValue(new Promise(() => {}));
+
+    renderAt("/reportes/carreras", sessionOf("university_admin"));
+    expect(screen.getByText("Cargando rendimiento por carrera")).toBeTruthy();
+
+    cleanup();
+    renderAt("/reportes/carreras/3", sessionOf("university_admin"));
+    expect(screen.getByText("Cargando rendimiento por curso")).toBeTruthy();
+  });
+
+  it.each(PROGRAM_PATHS)("el SuperAdmin no entra a %s: la pantalla no tiene selector de universidad", (path) => {
+    renderAt(path, sessionOf("superadmin"));
+
+    expect(screen.getByText("Pantalla de inicio")).toBeTruthy();
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(PROGRAM_PATHS)("otro rol vuelve al inicio desde %s", (path) => {
+    renderAt(path, sessionOf("faculty_admin"));
+
+    expect(screen.getByText("Pantalla de inicio")).toBeTruthy();
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(PROGRAM_PATHS)("sin sesión, %s lleva al login", (path) => {
     renderAt(path, { authenticated: false });
 
     expect(screen.getByText("Pantalla de login")).toBeTruthy();
