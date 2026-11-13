@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
-import { Card, DataTable, EmptyState, ErrorBlock, LoadingRows } from "../../components/ui";
+import { Card, DataTable, EmptyState, ErrorBlock, LoadingRows, Select } from "../../components/ui";
 
 import "./academics.css";
 
@@ -22,10 +22,12 @@ function errorMessage(error) {
 
 // Historial académico (E9-01): las secciones que el Alumno cursó, agrupadas por período, del más
 // reciente al más antiguo. La API entrega solo las de períodos con el acta cerrada y solo las suyas.
+// El filtro por período (E9-03) solo esconde períodos de esa misma respuesta: no pide nada más.
 export default function MyHistoryPage() {
   const [periods, setPeriods] = useState(null);
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const [selected, setSelected] = useState("");
 
   usePageTitle("Historial académico", [{ label: "Inicio", to: "/inicio" }, { label: "Historial académico" }]);
 
@@ -38,8 +40,24 @@ export default function MyHistoryPage() {
       .catch((failure) => setError(errorMessage(failure)));
   }, [attempt]);
 
+  // "" es «Todos los períodos». Con un solo período no hay nada que elegir, así que no se ofrece.
+  const visible = selected ? periods?.filter(({ period }) => String(period.id) === selected) : periods;
+
   return (
     <div className="sga-page">
+      {periods?.length > 1 && (
+        <Card>
+          <Select
+            label="Período"
+            value={selected}
+            onChange={(event) => setSelected(event.target.value)}
+            options={[
+              { value: "", label: "Todos los períodos" },
+              ...periods.map(({ period }) => ({ value: String(period.id), label: period.code })),
+            ]}
+          />
+        </Card>
+      )}
       {error && (
         <ErrorBlock
           message={error}
@@ -55,7 +73,7 @@ export default function MyHistoryPage() {
         </Card>
       )}
       {periods?.length === 0 && <EmptyState>No cuenta con cursos anteriores.</EmptyState>}
-      {periods?.map(({ period, sections }) => (
+      {visible?.map(({ period, sections }) => (
         <Card key={period.id} title={`Período ${period.code}`}>
           <DataTable columns={COLUMNS} rows={sections} caption={`Secciones cursadas en ${period.code}`} />
         </Card>

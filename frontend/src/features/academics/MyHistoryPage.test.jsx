@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -102,5 +102,77 @@ describe("MyHistoryPage (E9-01)", () => {
     renderPage();
 
     expect(await screen.findByText("No se pudo cargar tu historial académico.")).toBeTruthy();
+  });
+
+  describe("filtro por período (E9-03)", () => {
+    const history = () => [
+      period("2025-20", 2, [section(7, 1, "ICC4204", "Ingeniería de Software")]),
+      period("2025-10", 1, [section(5, 2, "MAT1000", "Cálculo I")]),
+    ];
+    const periodSelect = () => screen.getByRole("combobox", { name: "Período" });
+    const titles = () => screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+
+    it("ofrece todos los períodos del historial y empieza mostrándolos todos", async () => {
+      apiFetch.mockResolvedValueOnce(history());
+
+      renderPage();
+
+      await screen.findByRole("heading", { name: "Período 2025-20" });
+      const options = within(periodSelect()).getAllByRole("option").map((option) => option.textContent);
+      expect(options).toEqual(["Todos los períodos", "2025-20", "2025-10"]);
+      expect(periodSelect().value).toBe("");
+      expect(titles()).toEqual(["Período 2025-20", "Período 2025-10"]);
+    });
+
+    it("al elegir un período solo muestra ese período", async () => {
+      apiFetch.mockResolvedValueOnce(history());
+      renderPage();
+      await screen.findByRole("heading", { name: "Período 2025-20" });
+
+      fireEvent.change(periodSelect(), { target: { value: "1" } });
+
+      expect(titles()).toEqual(["Período 2025-10"]);
+      expect(screen.getByText("MAT1000 · Cálculo I")).toBeTruthy();
+      expect(screen.queryByText("ICC4204 · Ingeniería de Software")).toBeNull();
+    });
+
+    it("al quitar el filtro vuelve a mostrar el historial completo", async () => {
+      apiFetch.mockResolvedValueOnce(history());
+      renderPage();
+      await screen.findByRole("heading", { name: "Período 2025-20" });
+      fireEvent.change(periodSelect(), { target: { value: "1" } });
+
+      fireEvent.change(periodSelect(), { target: { value: "" } });
+
+      expect(titles()).toEqual(["Período 2025-20", "Período 2025-10"]);
+    });
+
+    it("filtrar no vuelve a pedir datos a la API", async () => {
+      apiFetch.mockResolvedValueOnce(history());
+      renderPage();
+      await screen.findByRole("heading", { name: "Período 2025-20" });
+
+      fireEvent.change(periodSelect(), { target: { value: "2" } });
+
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("con un solo período no ofrece el filtro", async () => {
+      apiFetch.mockResolvedValueOnce([period("2025-20", 2, [section(7, 1, "ICC4204", "Ingeniería de Software")])]);
+
+      renderPage();
+
+      await screen.findByRole("heading", { name: "Período 2025-20" });
+      expect(screen.queryByRole("combobox", { name: "Período" })).toBeNull();
+    });
+
+    it("sin historial no ofrece el filtro", async () => {
+      apiFetch.mockResolvedValueOnce([]);
+
+      renderPage();
+
+      await screen.findByText("No cuenta con cursos anteriores.");
+      expect(screen.queryByRole("combobox", { name: "Período" })).toBeNull();
+    });
   });
 });
