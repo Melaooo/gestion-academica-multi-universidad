@@ -142,8 +142,10 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | Historia | Pantalla | API | PR | Tablero |
 |---|---|---|---|---|
 | E9-01 Consultar secciones cursadas | `/mi-historial` | `GET academics/my-history/` | #83 | Terminado |
-| E9-02 Consultar nota final histórica | `/mi-historial` | `GET academics/my-history/` (`final_average`, `passed`) | #87 | En revisión |
+| E9-02 Consultar nota final histórica | `/mi-historial` | `GET academics/my-history/` (`final_average`, `passed`) | #87 | Terminado |
 | E9-03 Filtrar historial por período | `/mi-historial` | `GET academics/my-history/` (el filtro es de la pantalla) | #84 | Terminado |
+| E9-04 Consultar material anterior | `/mi-historial/<id>/material` | `GET materials/sections/<id>/` | #88 | En revisión |
+| E9-05 Descargar material anterior | `/mi-historial/<id>/material` | `GET materials/<id>/file/` | #88 | En revisión |
 
 ### Épica 10
 
@@ -216,6 +218,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-secciones/<id>/excepciones` | Profesor | E7-06, E7-07 |
 | `/mis-notas` | Alumno | E6-12 |
 | `/mi-historial` | Alumno | E9-01, E9-02, E9-03 |
+| `/mi-historial/<id>/material` | Alumno | E9-04, E9-05 |
 | `/actas` | Admin de Facultad | E7-04 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |

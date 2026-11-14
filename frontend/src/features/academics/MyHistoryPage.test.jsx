@@ -61,6 +61,18 @@ describe("MyHistoryPage (E9-01)", () => {
     expect(titles).toEqual(["Período 2025-20", "Período 2025-10"]);
   });
 
+  it("cada sección enlaza a su material, que se abre desde el historial (E9-04)", async () => {
+    apiFetch.mockResolvedValueOnce([
+      period("2025-20", 2, [section(7, 1, "ICC4204", "Ingeniería de Software")]),
+      period("2025-10", 1, [section(5, 2, "MAT1000", "Cálculo I")]),
+    ]);
+
+    renderPage();
+
+    const links = await screen.findAllByRole("link", { name: "Ver material" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/mi-historial/7/material", "/mi-historial/5/material"]);
+  });
+
   it("sin historial dice que no cuenta con cursos anteriores", async () => {
     apiFetch.mockResolvedValueOnce([]);
 

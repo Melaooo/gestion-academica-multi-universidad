@@ -24,6 +24,15 @@ function breadcrumb(from, sectionId, course) {
   if (from === "support") {
     return [{ label: "Inicio", to: "/inicio" }, { label: "Secciones de apoyo", to: "/secciones-de-apoyo" }, { label: "Material" }];
   }
+  if (from === "history") {
+    // Desde el historial (E9-04): se vuelve al historial, no a Mis cursos.
+    return [
+      { label: "Inicio", to: "/inicio" },
+      { label: "Historial académico", to: "/mi-historial" },
+      { label: course ? course.code : "Curso" },
+      { label: "Material" },
+    ];
+  }
   return [
     { label: "Inicio", to: "/inicio" },
     { label: "Mis cursos", to: "/mis-cursos" },

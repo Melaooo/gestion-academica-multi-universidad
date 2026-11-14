@@ -67,6 +67,7 @@ Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E
 | Consultar el libro de notas (E6-07) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar mis notas oficiales y mi promedio (E6-12) | — | — | — | — | — | Sí, las propias | — | — |
 | Consultar mi historial académico: secciones cursadas, nota final y filtro por período (E9-01 a E9-03) | — | — | — | — | — | Sí, el propio | — | — |
+| Consultar y descargar el material de las secciones que cursé, desde mi historial (E9-04, E9-05) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — | — |
 | Pedir una excepción para cambiar una nota oficial, con el acta cerrada, y consultar el estado de las solicitudes (E7-06, E7-07) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar el resumen consolidado (E10-01) | Todas | — | — | — | — | — | — | Sus universidades |
 | Filtrar el resumen y los reportes por universidad (E10-02) | Todas | — | — | — | — | — | — | Sus universidades |

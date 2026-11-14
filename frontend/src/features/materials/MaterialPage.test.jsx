@@ -74,8 +74,10 @@ function deferred() {
 // La pantalla con el contexto que le da App (la sesión). Con `shell` va dentro del marco real,
 // para probar el breadcrumb. `university` es la de la sesión, con `uses_support_roles`.
 function renderPage({ from, shell = false, university } = {}) {
-  const path = from === "support" ? "/secciones-de-apoyo/7/material" : "/mis-cursos/7/material";
-  const session = { authenticated: true, user: { email: "profesor@prueba.cl", roles: ["professor"], university } };
+  const path = { support: "/secciones-de-apoyo/7/material", history: "/mi-historial/7/material" }[from] ?? "/mis-cursos/7/material";
+  const roles = from === "history" ? ["student"] : ["professor"];
+  const email = from === "history" ? "alumno@prueba.cl" : "profesor@prueba.cl";
+  const session = { authenticated: true, user: { email, roles, university } };
   const outlet = <Outlet context={{ session }} />;
   const router = createMemoryRouter(
     [
@@ -84,6 +86,7 @@ function renderPage({ from, shell = false, university } = {}) {
         children: [
           { path: "/mis-cursos/:sectionId/material", element: <MaterialPage /> },
           { path: "/secciones-de-apoyo/:sectionId/material", element: <MaterialPage from="support" /> },
+          { path: "/mi-historial/:sectionId/material", element: <MaterialPage from="history" /> },
         ],
       },
     ],
@@ -200,6 +203,38 @@ describe("MaterialPage: consultar el material publicado (E4-02)", () => {
     const breadcrumb = await screen.findByRole("navigation", { name: "Ubicación" });
     expect((await within(breadcrumb).findByRole("link", { name: "Secciones de apoyo" })).getAttribute("href")).toBe("/secciones-de-apoyo");
     expect(within(breadcrumb).queryByRole("link", { name: "Mis cursos" })).toBeNull();
+  });
+
+  it("el alumno abre el material de una sección anterior desde el historial y vuelve a él desde el breadcrumb (E9-04)", async () => {
+    api.getSectionMaterials.mockResolvedValue(
+      state({ viewer: "student", can_upload: false, materials: [studentMaterial()] }),
+    );
+
+    renderPage({ from: "history", shell: true });
+
+    expect(api.getSectionMaterials).toHaveBeenCalledWith("7");
+    const breadcrumb = await screen.findByRole("navigation", { name: "Ubicación" });
+    expect((await within(breadcrumb).findByRole("link", { name: "Historial académico" })).getAttribute("href")).toBe("/mi-historial");
+    expect(within(breadcrumb).queryByRole("link", { name: "Mis cursos" })).toBeNull();
+    // Solo lectura: se descarga (E9-05), no se sube ni se reemplaza.
+    expect((await screen.findByRole("link", { name: /guia\.pdf/ })).getAttribute("href")).toMatch(/\/api\/materials\/1\/file\/$/);
+    expect(screen.queryByLabelText("Subir archivos de material")).toBeNull();
+  });
+
+  it("si la sección anterior no tiene material, el alumno lo ve como un mensaje (E9-04)", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ viewer: "student", can_upload: false, materials: [] }));
+
+    renderPage({ from: "history" });
+
+    expect(await screen.findByText("Todavía no hay material publicado en esta sección.")).toBeTruthy();
+  });
+
+  it("si el alumno ya no está inscrito en la sección, la API responde 404 y no hay material (E9-04)", async () => {
+    api.getSectionMaterials.mockRejectedValue(apiError(404, { detail: "La sección no existe." }));
+
+    renderPage({ from: "history" });
+
+    expect(await screen.findByText("La sección no existe.")).toBeTruthy();
   });
 });
 

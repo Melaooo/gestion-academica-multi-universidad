@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
@@ -40,6 +41,16 @@ const COLUMNS = [
       ) : (
         <StatusChip tone={section.passed ? "success" : "danger"}>{section.passed ? "Aprobado" : "Reprobado"}</StatusChip>
       ),
+  },
+  {
+    key: "material",
+    label: "Material",
+    // El material de la sección anterior (E9-04 y E9-05): la misma pantalla de Material, abierta desde el historial.
+    render: (section) => (
+      <Link className="sga-link" to={`/mi-historial/${section.id}/material`}>
+        Ver material
+      </Link>
+    ),
   },
 ];
 
@@ -99,7 +110,7 @@ export default function MyHistoryPage() {
       )}
       {periods === null && !error && (
         <Card>
-          <LoadingRows rows={3} columns={4} />
+          <LoadingRows rows={3} columns={5} />
         </Card>
       )}
       {periods?.length === 0 && <EmptyState>No cuenta con cursos anteriores.</EmptyState>}

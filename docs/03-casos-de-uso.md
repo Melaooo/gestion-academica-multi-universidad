@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-07, de E9-01 a E9-03, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-07, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -2018,7 +2018,7 @@ Como Directorio, quiero consultar indicadores académicos asociados a los profes
 
 ## Épica 9 · Historial académico
 
-El Alumno consulta lo que cursó en períodos anteriores. Una sección entra a su historial cuando el acta de su período está cerrada (E7-05), y en el historial ve, por cada sección, su nota final y si aprobó. Por ahora están la consulta de las secciones, la nota final y el filtro por período (E9-01 a E9-03); siguen pendientes el material anterior y su descarga (E9-04 y E9-05). Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#historial-académico-e9).
+El Alumno consulta lo que cursó en períodos anteriores. Una sección entra a su historial cuando el acta de su período está cerrada (E7-05), y en el historial ve, por cada sección, su nota final y si aprobó. Está la consulta de las secciones, la nota final y el filtro por período (E9-01 a E9-03), y el material anterior y su descarga (E9-04 y E9-05), que se abren desde el historial con la misma pantalla y la misma API de la Épica 4. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#historial-académico-e9) y en [Material del curso](07-cambios-y-decisiones.md#material-del-curso).
 
 ### E9-01 · Consultar secciones cursadas
 
@@ -2078,6 +2078,41 @@ Como Alumno, quiero filtrar mis cursos anteriores por período, para encontrar m
 - El filtro es de la pantalla: esconde períodos de la misma respuesta de `GET /api/academics/my-history/` y no pide nada más. Elegir «Todos los períodos» muestra de nuevo el historial completo (criterio 3).
 - No agrega ningún dato: solo ofrece los períodos que la API ya entregó al alumno, así que no puede mostrar los de otros (criterio 4).
 
+### E9-04 · Consultar material anterior
+
+Como Alumno, quiero consultar los materiales de una sección que cursé anteriormente, para volver a utilizarlos.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar los materiales que fueron publicados en secciones que cursó anteriormente.
+2. Solo se muestra material de secciones pertenecientes a su propio historial académico.
+3. Los materiales permanecen agrupados por la sección correspondiente.
+4. La consulta es de solo lectura para el alumno.
+
+**En la aplicación**
+
+- En `/mi-historial`, cada sección tiene «Ver material», que abre `/mi-historial/<id>/material`: la pantalla de Material de E4-05, con `GET /api/materials/sections/<id>/`. Es solo para el Alumno; el breadcrumb vuelve al historial.
+- No hay endpoint nuevo. El acceso lo da la inscripción activa del alumno, también en períodos anteriores y en secciones desactivadas (criterio 2): una sección donde no está inscrito, o de la que se desinscribió, responde 404 y la pantalla dice «La sección no existe.».
+- Cada enlace abre el material de una sola sección (criterio 3). Sin material, la pantalla dice «Todavía no hay material publicado en esta sección.».
+- Es de solo lectura (criterio 4): la API responde `can_upload: false` y la pantalla no ofrece subir, reemplazar ni eliminar. Tampoco muestra quién subió o reemplazó cada archivo.
+
+### E9-05 · Descargar material anterior
+
+Como Alumno, quiero descargar material de una sección anterior, para conservar o reutilizar esos recursos.
+
+**Criterios de aceptación**
+
+1. El alumno puede descargar material disponible de una sección anterior de su historial.
+2. La descarga está restringida a secciones que el alumno cursó.
+3. El archivo descargado corresponde al material almacenado para esa sección.
+4. La descarga no modifica el material histórico.
+
+**En la aplicación**
+
+- Desde la misma pantalla de E9-04, el nombre del archivo lleva a `GET /api/materials/<id>/file/` (E4-06): los PDF y las imágenes se abren en el navegador y el resto se descarga.
+- La descarga exige la misma inscripción activa que la consulta (criterio 2): el material de una sección donde no está inscrito responde 404.
+- Entrega el archivo vigente de ese material, también después de un reemplazo (criterio 3), y es un `GET` que no cambia nada (criterio 4).
+
 ---
 
 ## Historias pendientes
@@ -2090,4 +2125,3 @@ Las historias que siguen todavía no tienen código aprobado. Sus historias comp
 |---|---|
 | **E7 · Auditoría y cierre de actas** (6 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
-| **E9 · Historial académico** (2 pendientes) | E9-04 Consultar material anterior · E9-05 Descargar material anterior |
