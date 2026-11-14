@@ -1,6 +1,8 @@
 from datetime import timedelta
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -219,3 +221,134 @@ class MyHistoryApiTests(TestCase):
 
         self.assertEqual(ids, {closed.pk})
         self.assertNotIn(open_.pk, ids)
+
+    # --- Nota final (E9-02) ---
+
+    def rate(self, enrollment, weight, value, name=None, status=Grade.Status.OFFICIAL, student=None):
+        """Una evaluación de la sección con esa ponderación y, si `value` no es None, la nota del alumno."""
+        evaluation = Evaluation.objects.filter(section=enrollment.section, name=name).first() if name else None
+        evaluation = evaluation or Evaluation.objects.create(
+            section=enrollment.section, name=name or f'Eval {Evaluation.objects.count()}', weight=weight
+        )
+        if value is not None:
+            Grade.objects.create(
+                evaluation=evaluation, enrollment=enrollment, value=value, status=status, entered_by=self.teacher
+            )
+        return evaluation
+
+    def final(self, response=None):
+        """La nota final y el aprobado de la primera sección del historial: (final_average, passed)."""
+        section = (response or self.history()).json()[0]['sections'][0]
+        return section['final_average'], section['passed']
+
+    def evaluated(self):
+        """El porcentaje evaluado de la primera sección del historial."""
+        return self.history().json()[0]['sections'][0]['evaluated_weight']
+
+    def test_la_nota_final_es_el_promedio_ponderado_de_las_notas_oficiales(self):
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 60, '6.0')
+        self.rate(enrollment, 40, '4.0')
+
+        self.assertEqual(self.final(), ('5.20', True))
+
+    def test_con_una_evaluacion_sin_nota_se_promedian_las_que_hay(self):
+        # Tres evaluaciones de 50, 25 y 25 %; la última no se rindió: (50*6,0 + 25*4,0) / 75.
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 50, '6.0')
+        self.rate(enrollment, 25, '4.0')
+        self.rate(enrollment, 25, None)
+
+        self.assertEqual(self.final(), ('5.33', True))
+
+    def test_con_todas_las_notas_lo_evaluado_es_100(self):
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 60, '6.0')
+        self.rate(enrollment, 40, '4.0')
+
+        self.assertEqual(self.evaluated(), '100.00')
+
+    def test_con_una_evaluacion_sin_nota_se_informa_lo_evaluado(self):
+        # El 25 % sin nota no entra al promedio: la pantalla avisa que la nota final es parcial.
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 50, '6.0')
+        self.rate(enrollment, 25, '4.0')
+        self.rate(enrollment, 25, None)
+
+        self.assertEqual(self.evaluated(), '75.00')
+
+    def test_sin_nota_final_lo_evaluado_es_null(self):
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 100, None)
+
+        self.assertIsNone(self.evaluated())
+
+    def test_sin_notas_no_hay_nota_final_ni_aprobado(self):
+        # No se inventa un 1,0: sin notas el sistema no sabe cuánto sacó.
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 100, None)
+
+        self.assertEqual(self.final(), (None, None))
+
+    def test_con_ponderaciones_que_no_suman_100_no_hay_nota_final(self):
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 80, '6.0')
+
+        self.assertEqual(self.final(), (None, None))
+
+    def test_una_nota_pendiente_o_rechazada_no_entra_al_promedio(self):
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 50, '6.0')
+        self.rate(enrollment, 50, '1.0', status=Grade.Status.PENDING)
+
+        self.assertEqual(self.final(), ('6.00', True))
+
+    def test_aprueba_con_3_95_y_reprueba_con_3_91(self):
+        # Se redondea a un decimal antes de comparar con 4,0 (misma regla que los reportes).
+        aprueba = self.enroll(self.period(year=2024))
+        self.rate(aprueba, 50, '3.9')
+        self.rate(aprueba, 50, '4.0')
+        reprueba = self.enroll(self.period(year=2023))
+        self.rate(reprueba, 90, '3.9')
+        self.rate(reprueba, 10, '4.0')
+
+        sections = [item['sections'][0] for item in self.history().json()]
+
+        self.assertEqual([(s['final_average'], s['passed']) for s in sections], [('3.95', True), ('3.91', False)])
+
+    def test_la_nota_final_sigue_al_dia_si_cambia_una_nota(self):
+        # No se guarda: se calcula al consultar, así que un cambio posterior (por ejemplo una excepción) se ve.
+        enrollment = self.enroll(self.period())
+        self.rate(enrollment, 100, '5.0')
+        self.assertEqual(self.final(), ('5.00', True))
+
+        Grade.objects.filter(enrollment=enrollment).update(value='3.0')
+
+        self.assertEqual(self.final(), ('3.00', False))
+
+    def test_la_nota_final_no_usa_las_notas_de_otro_alumno(self):
+        enrollment = self.enroll(self.period())
+        other = self.registered('beto', Role.STUDENT, rut='33333333-3')
+        other_enrollment = Enrollment.objects.create(section=enrollment.section, student=other)
+        self.rate(enrollment, 100, None, name='Examen')
+        self.rate(other_enrollment, 100, '7.0', name='Examen')
+
+        response = self.history()
+
+        self.assertEqual(self.final(response), (None, None))
+        self.assertNotIn('7.0', response.content.decode())
+
+    def test_las_consultas_no_crecen_con_la_cantidad_de_secciones(self):
+        # Una consulta de notas y una de evaluaciones para todas, no una por sección.
+        first = self.enroll(self.period(year=2024))
+        self.rate(first, 100, '5.0')
+        with CaptureQueriesContext(connection) as one:
+            self.history()
+
+        for year in (2023, 2022, 2021):
+            enrollment = self.enroll(self.period(year=year))
+            self.rate(enrollment, 100, '5.0')
+        with CaptureQueriesContext(connection) as four:
+            self.history()
+
+        self.assertEqual(len(four), len(one))

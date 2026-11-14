@@ -9,12 +9,8 @@ from attendance.models import AttendanceRecord, AttendanceStatus
 from attendance.services import attendance_percentage
 from grades.models import Grade
 from grades.serializers import evaluation_data
-from grades.services import compute_average, weights_summary
+from grades.services import compute_average, is_passing, round_average, weights_summary
 from organization.models import Faculty, Program
-
-# Nota mínima para aprobar, una sola para todas las universidades (acuerdo común de indicadores, punto 26).
-# Se compara con el promedio ya redondeado a un decimal: ver `is_passing`.
-PASSING_GRADE = Decimal('4.0')
 
 # Razones por las que una inscripción no tiene promedio (punto 24): sin notas oficiales, o con
 # ponderaciones que no suman 100 % en su sección.
@@ -36,16 +32,6 @@ def professor_sections(universities, period=None):
     return sections
 
 
-def round_average(value):
-    """
-    Un promedio redondeado a un decimal, con la mitad hacia arriba (3,95 pasa a 4,0). Las notas
-    tienen un decimal, pero el promedio ponderado se calcula con más (4,8 al 40 % y 3,4 al 60 % da
-    3,96) y recién ahí se redondea. Es la regla de los indicadores de E10-04 (`group_summary`); no
-    cambia lo que calculan el libro de notas ni el resumen del Directorio.
-    """
-    return value.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
-
-
 def quantize_percentage(value):
     """Un porcentaje de 0 a 100 como texto, con un decimal y la mitad hacia arriba (punto 25)."""
     return str(value.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
@@ -60,14 +46,6 @@ def _rate(count, total):
 
 def _quantize_grade(value):
     return str(value.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
-
-
-def is_passing(average):
-    """
-    Si un promedio aprueba: se redondea a un decimal, con la mitad hacia arriba, y recién ahí se
-    compara con `PASSING_GRADE`. Por eso 3,95 aprueba (queda en 4,0) y 3,94 no (queda en 3,9).
-    """
-    return round_average(average) >= PASSING_GRADE
 
 
 class EnrollmentAverage(NamedTuple):

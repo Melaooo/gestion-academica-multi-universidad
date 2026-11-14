@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-07, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-07, de E9-01 a E9-03, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -2016,14 +2016,78 @@ Como Directorio, quiero consultar indicadores académicos asociados a los profes
 
 ---
 
+## Épica 9 · Historial académico
+
+El Alumno consulta lo que cursó en períodos anteriores. Una sección entra a su historial cuando el acta de su período está cerrada (E7-05), y en el historial ve, por cada sección, su nota final y si aprobó. Por ahora están la consulta de las secciones, la nota final y el filtro por período (E9-01 a E9-03); siguen pendientes el material anterior y su descarga (E9-04 y E9-05). Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#historial-académico-e9).
+
+### E9-01 · Consultar secciones cursadas
+
+Como Alumno, quiero consultar las secciones que cursé anteriormente, para conservar mi historial entre períodos.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar las secciones cursadas en períodos anteriores.
+2. Una sección pasa al historial académico cuando su acta está cerrada.
+3. La consulta identifica el curso, la sección y el período correspondiente.
+4. El alumno solo puede consultar su propio historial.
+
+**En la aplicación**
+
+- Pantalla `/mi-historial`, en «Historial académico» del panel del Alumno. API: `GET /api/academics/my-history/`. Solo para el Alumno; a otro rol le responde 403.
+- Responde una lista de períodos, del más reciente al más antiguo, cada uno con sus secciones: `period` (`id`, `code`, `year`, `term`) y `sections` (`id`, `number` y el `course` con `id`, `code` y `name`).
+- Una sección está en el historial cuando el acta de su período está cerrada (criterio 2): el mismo cálculo que `AcademicPeriod.grades_closed`, repetido en la consulta como `closed_grades_q`, y una prueba comprueba que las dos coinciden. Una sección reprobada también aparece: no se mira la nota.
+- Solo cuenta la inscripción activa: una desinscrita (E2-17) no aparece. Una sección desactivada (E2-14) aparece solo si el alumno tiene notas oficiales en ella.
+- No recibe un id: es siempre el historial del usuario de la sesión, así que no se puede pedir el de otro (criterio 4). Sin historial responde `[]` y la pantalla dice «No cuenta con cursos anteriores.».
+
+### E9-02 · Consultar nota final histórica
+
+Como Alumno, quiero consultar la nota final obtenida en una sección anterior, para revisar mi resultado académico.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar la nota final de una sección que forma parte de su historial.
+2. La nota mostrada corresponde al resultado final registrado al cierre del acta.
+3. No se muestran notas finales de otros alumnos.
+4. La información permanece disponible en períodos posteriores.
+
+**En la aplicación**
+
+- La misma pantalla y API de E9-01: cada sección trae `final_average` (texto con dos decimales, como `"5.20"`, o `null`) y `passed` (`true`, `false` o `null`). La pantalla las muestra en «Nota final» y «Resultado» (Aprobado o Reprobado).
+- La nota final es el promedio ponderado de las notas oficiales de la sección, con la misma regla del libro de notas (E6-07, `compute_average`): si falta una evaluación, se promedian las que tienen nota. Se calcula al consultar y no se guarda; ver [la decisión](07-cambios-y-decisiones.md#historial-académico-e9).
+- Sin notas oficiales, o con ponderaciones que no suman 100 %, `final_average`, `passed` y `evaluated_weight` son `null`, y la pantalla dice «Sin nota final» y «—». No se inventa un 1,0.
+- `evaluated_weight` es el porcentaje de la sección que entró al promedio (100 si tiene todas las notas). Si es menos, falta una evaluación y la pantalla avisa «Parcial · 75 % evaluado» junto a la nota.
+- Solo usa las notas de la inscripción del propio alumno (criterio 3), y hace una consulta de notas para todas sus secciones, no una por sección.
+- Las notas del historial no dependen del período vigente (criterio 4).
+
+**Agregado en la implementación:** `passed` y la columna «Resultado», y el aviso de nota parcial. La tarjeta pide la nota, no si aprobó ni si está completa; se agregaron con la misma regla de los reportes (4,0 con el promedio redondeado a un decimal) y con el porcentaje evaluado del libro de notas.
+
+### E9-03 · Filtrar historial por período
+
+Como Alumno, quiero filtrar mis cursos anteriores por período, para encontrar más fácilmente la información que busco.
+
+**Criterios de aceptación**
+
+1. El alumno puede filtrar sus secciones cursadas por período académico.
+2. El filtro solo muestra elementos pertenecientes al período seleccionado.
+3. Al quitar el filtro, se vuelve a mostrar el historial disponible completo.
+4. El filtro no expone información académica de otros alumnos.
+
+**En la aplicación**
+
+- Selector «Período» en `/mi-historial`, con «Todos los períodos» por defecto y los períodos del propio historial (criterios 1 y 2).
+- El filtro es de la pantalla: esconde períodos de la misma respuesta de `GET /api/academics/my-history/` y no pide nada más. Elegir «Todos los períodos» muestra de nuevo el historial completo (criterio 3).
+- No agrega ningún dato: solo ofrece los períodos que la API ya entregó al alumno, así que no puede mostrar los de otros (criterio 4).
+
+---
+
 ## Historias pendientes
 
 ### Épicas 7 a 9
 
-Todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
+Las historias que siguen todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
 | **E7 · Auditoría y cierre de actas** (6 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
 | **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
-| **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
+| **E9 · Historial académico** (2 pendientes) | E9-04 Consultar material anterior · E9-05 Descargar material anterior |

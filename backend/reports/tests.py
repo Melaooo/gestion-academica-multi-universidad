@@ -8,6 +8,7 @@ from academics.models import AcademicPeriod, Course, Enrollment, Section
 from accounts.models import Role, RoleAssignment, User
 from attendance.models import AttendanceRecord, AttendanceStatus, ClassSession
 from grades.models import Evaluation, Grade
+from grades.services import PASSING_GRADE
 from institutions.models import University
 from organization.models import Faculty, Program
 from user_management.models import UserProfile
@@ -418,7 +419,7 @@ class RoundAverageTests(TestCase):
         self.assertEqual(str(indicators.round_average(Decimal('5.60'))), '5.6')
 
     def test_la_nota_minima_para_aprobar_es_cuatro(self):
-        self.assertEqual(indicators.PASSING_GRADE, Decimal('4.0'))
+        self.assertEqual(PASSING_GRADE, Decimal('4.0'))
 
 
 def result(average=None, reason=None, evaluated=Decimal(0)):

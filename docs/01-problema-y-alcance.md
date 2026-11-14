@@ -61,7 +61,7 @@ El alcance definido en la Entrega 2 es una aplicación web con el flujo completo
 | Creación y mantenimiento de cursos | Flujo completo, con la validación del syllabus desde el inicio | E2, E3 | Implementado |
 | Materiales y syllabus | Material agrupado por curso; syllabus estandarizado siempre accesible | E3, E4 | Implementado; el material es de cada sección, no del curso ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso)) |
 | Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Notas (E6) y asistencia (E5) implementadas; el cierre de actas y su consulta (E7-04 y E7-05) implementados, y la solicitud de excepción y la consulta de su estado (E7-06 y E7-07); la auditoría y la resolución de las excepciones, pendientes |
-| Historial y anuncios | Historial de las secciones cursadas; anuncios por curso o sección | E8, E9 | Pendiente |
+| Historial y anuncios | Historial de las secciones cursadas; anuncios por curso o sección | E8, E9 | Historial: secciones cursadas, nota final y filtro por período (E9-01 a E9-03) implementados, y el material anterior (E9-04 y E9-05), pendiente; anuncios (E8), pendientes |
 | Roles y multi-tenancy | Roles con visibilidad por facultad; cada universidad en su propio entorno; traspaso de una sección a otro profesor | E1, E2 | Implementado |
 | Reportes | Notas, rendimiento de cursos y desempeño de profesores, prioridad alta para el cliente | E10 | Pendiente |
 

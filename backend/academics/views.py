@@ -39,7 +39,7 @@ from .serializers import (
     support_data,
     user_data,
 )
-from .services import create_sections, student_history
+from .services import create_sections, final_averages, student_history
 
 # Mismos mensajes que organization: lo desactivado no admite nuevas operaciones.
 UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
@@ -677,7 +677,9 @@ def my_history(request):
     por período, del más reciente al más antiguo. Es siempre el del usuario de la sesión;
     no recibe un id, así que no se puede pedir el de otro. Sin historial responde [].
     """
-    return Response(group_by_period(student_history(request.user)))
+    # Lista: se recorre dos veces (las notas y el agrupado) sin repetir la consulta.
+    enrollments = list(student_history(request.user))
+    return Response(group_by_period(enrollments, final_averages(enrollments)))
 
 
 def _own_section(request, pk):

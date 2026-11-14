@@ -12,8 +12,8 @@ function period(code, id, sections) {
   return { period: { id, code, year: Number(year), term }, sections };
 }
 
-function section(id, number, code, name) {
-  return { id, number, course: { id: id * 10, code, name } };
+function section(id, number, code, name, finalAverage = "5.50", passed = true, evaluated = "100.00") {
+  return { id, number, course: { id: id * 10, code, name }, final_average: finalAverage, passed, evaluated_weight: finalAverage === null ? null : evaluated };
 }
 
 function renderPage() {
@@ -174,5 +174,53 @@ describe("MyHistoryPage (E9-01)", () => {
       await screen.findByText("No cuenta con cursos anteriores.");
       expect(screen.queryByRole("combobox", { name: "Período" })).toBeNull();
     });
+  });
+
+  it("muestra la nota final con dos decimales y si aprobó o reprobó", async () => {
+    apiFetch.mockResolvedValueOnce([
+      period("2025-20", 2, [
+        section(7, 1, "ICC4204", "Ingeniería de Software", "5.2", true),
+        section(8, 3, "ICC1000", "Programación", "3.91", false),
+      ]),
+    ]);
+
+    renderPage();
+
+    const approved = (await screen.findByText("ICC4204 · Ingeniería de Software")).closest("tr");
+    expect(within(approved).getByText("5,20")).toBeTruthy();
+    expect(within(approved).getByText("Aprobado")).toBeTruthy();
+    const failed = screen.getByText("ICC1000 · Programación").closest("tr");
+    expect(within(failed).getByText("3,91")).toBeTruthy();
+    expect(within(failed).getByText("Reprobado")).toBeTruthy();
+  });
+
+  it("sin nota final no dice aprobado ni reprobado", async () => {
+    apiFetch.mockResolvedValueOnce([period("2025-20", 2, [section(7, 1, "ICC4204", "Ingeniería de Software", null, null)])]);
+
+    renderPage();
+
+    const row = (await screen.findByText("ICC4204 · Ingeniería de Software")).closest("tr");
+    expect(within(row).getByText("Sin nota final")).toBeTruthy();
+    expect(within(row).queryByText("Aprobado")).toBeNull();
+    expect(within(row).queryByText("Reprobado")).toBeNull();
+    expect(within(row).getByText("—")).toBeTruthy();
+  });
+
+  it("avisa que la nota final es parcial cuando falta una evaluación (E9-02)", async () => {
+    apiFetch.mockResolvedValueOnce([
+      period("2025-20", 2, [
+        section(7, 1, "ICC4204", "Ingeniería de Software", "7.0", true, "50.00"),
+        section(8, 3, "ICC1000", "Programación", "5.5", true, "100.00"),
+      ]),
+    ]);
+
+    renderPage();
+
+    const partial = (await screen.findByText("ICC4204 · Ingeniería de Software")).closest("tr");
+    expect(within(partial).getByText("7,00")).toBeTruthy();
+    expect(within(partial).getByText("Parcial · 50 % evaluado")).toBeTruthy();
+    expect(within(partial).getByText("Aprobado")).toBeTruthy();
+    const complete = screen.getByText("ICC1000 · Programación").closest("tr");
+    expect(within(complete).queryByText(/Parcial/)).toBeNull();
   });
 });

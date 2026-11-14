@@ -6,6 +6,10 @@ from .models import Grade
 
 FULL_WEIGHT = Decimal(100)
 
+# Nota mínima para aprobar, una sola para todas las universidades (acuerdo común de indicadores, punto 26).
+# Se compara con el promedio ya redondeado a un decimal: ver `is_passing`.
+PASSING_GRADE = Decimal('4.0')
+
 
 def weights_summary(evaluations):
     """
@@ -62,3 +66,21 @@ def compute_average(evaluations, official_values):
         return None, evaluated
     average = sum((weight * value for weight, value in weighted), Decimal(0)) / evaluated
     return average.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP), evaluated
+
+
+def round_average(value):
+    """
+    Un promedio redondeado a un decimal, con la mitad hacia arriba (3,95 pasa a 4,0). Las notas
+    tienen un decimal, pero el promedio ponderado se calcula con más (4,8 al 40 % y 3,4 al 60 % da
+    3,96) y recién ahí se redondea. Es la regla de los indicadores de E10-04 (`group_summary`); no
+    cambia lo que calculan el libro de notas ni el resumen del Directorio.
+    """
+    return value.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+
+
+def is_passing(average):
+    """
+    Si un promedio aprueba: se redondea a un decimal, con la mitad hacia arriba, y recién ahí se
+    compara con `PASSING_GRADE`. Por eso 3,95 aprueba (queda en 4,0) y 3,94 no (queda en 3,9).
+    """
+    return round_average(average) >= PASSING_GRADE

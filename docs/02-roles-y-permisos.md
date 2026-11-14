@@ -12,7 +12,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
 | Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial y consulta el estado de esas solicitudes. Más adelante, anuncios. | Las secciones donde es responsable | E2 a E8 |
 | Ayudante y Corrector | Apoyan la sección. El ayudante consulta el material y, si la universidad usa roles de apoyo, lo sube, reemplaza y elimina (E4-01 a E4-04). Ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08). | Las secciones donde fueron asignados | E2, E4, E6 |
-| Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. Más adelante, anuncios e historial. | Las secciones donde está inscrito | E3 a E6, E8, E9 |
+| Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. Su historial académico (E9) y, más adelante, anuncios. | Las secciones donde está inscrito | E3 a E6, E8, E9 |
 | Directorio | Consulta el resumen consolidado y los indicadores de sus universidades. Se agrega con la Épica 10. | Sus universidades | E10 |
 
 Los nueve están implementados en `accounts.models.Role`. El Directorio no pertenece a ninguna universidad (como el SuperAdmin): su acceso a cada una se otorga por separado con `User.directorio_universities`, hoy solo desde `/admin/`.
@@ -66,6 +66,7 @@ Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E
 | Consultar, aprobar y rechazar notas pendientes (E6-09 a E6-11) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar el libro de notas (E6-07) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar mis notas oficiales y mi promedio (E6-12) | — | — | — | — | — | Sí, las propias | — | — |
+| Consultar mi historial académico: secciones cursadas, nota final y filtro por período (E9-01 a E9-03) | — | — | — | — | — | Sí, el propio | — | — |
 | Pedir una excepción para cambiar una nota oficial, con el acta cerrada, y consultar el estado de las solicitudes (E7-06, E7-07) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar el resumen consolidado (E10-01) | Todas | — | — | — | — | — | — | Sus universidades |
 | Filtrar el resumen y los reportes por universidad (E10-02) | Todas | — | — | — | — | — | — | Sus universidades |

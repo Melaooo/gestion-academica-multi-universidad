@@ -1,6 +1,9 @@
 from django.db.models import Q
 from django.utils import timezone
 
+from grades.models import Grade
+from grades.services import compute_average
+
 from .models import Enrollment, Section
 
 
@@ -63,6 +66,8 @@ def student_history(student):
         # (se desactiva para ordenar, no porque no la cursara); sin notas es una cancelada o un error.
         .filter(Q(section__is_active=True) | Q(grades__status='official'))
         .select_related('section__course', 'section__academic_period')
+        # final_averages recorre las evaluaciones de cada sección: sin esto sería una consulta por sección.
+        .prefetch_related('section__evaluations')
         .order_by(
             '-section__academic_period__year',
             '-section__academic_period__term',
@@ -71,3 +76,37 @@ def student_history(student):
         )
         .distinct()  # el join con las notas puede repetir la inscripción
     )
+
+
+def final_averages(enrollments):
+    """
+    La nota final de cada inscripción (E9-02): `{id de la inscripción: (promedio o None, evaluado)}`.
+
+    Es el promedio ponderado de sus notas OFICIALES, con la misma regla de todo el sistema
+    (`compute_average`, grades/services.py). Se calcula al consultar, no se guarda: si una excepción
+    cambia una nota, el historial queda al día solo. Es None si no tiene ninguna nota oficial o si
+    las ponderaciones de la sección no suman 100 %: nunca se inventa un 1,0. `evaluado` es el
+    porcentaje de la sección que entró al promedio (100 si tiene todas las notas): la pantalla avisa
+    cuando es menos, porque falta una evaluación.
+
+    Hace UNA consulta de notas para todas las inscripciones (no una por sección). Es la idea de
+    `enrollment_averages_by_section` (reports/indicators.py, Domingo), pero para un solo alumno.
+
+    `enrollments` es la lista de `student_history`, con la sección y sus evaluaciones ya cargadas.
+    `official_values` es `{id de la inscripción: {id de la evaluación: nota}}`, lo que
+    `compute_average` espera como 2º argumento.
+    """
+    official_values = {}
+    grades = (
+        Grade.objects
+        .filter(enrollment__in=enrollments, status=Grade.Status.OFFICIAL)
+        .values_list('enrollment_id', 'evaluation_id', 'value')
+    )
+    for enrollment_id, evaluation_id, value in grades:
+        official_values.setdefault(enrollment_id, {})[evaluation_id] = value
+
+    finals = {}
+    for enrollment in enrollments:
+        # compute_average devuelve (promedio, porcentaje evaluado): los dos van a la respuesta.
+        finals[enrollment.pk] = compute_average(enrollment.section.evaluations.all(), official_values.get(enrollment.pk, {}))
+    return finals

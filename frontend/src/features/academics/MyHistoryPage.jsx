@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
-import { Card, DataTable, EmptyState, ErrorBlock, LoadingRows, Select } from "../../components/ui";
+import { Card, DataTable, EmptyState, ErrorBlock, LoadingRows, Select, StatusChip } from "../../components/ui";
+import { formatPercent } from "../grades/format";
+import { formatAverage, isPartial } from "../grades/gradeFormat";
 
 import "./academics.css";
 
@@ -11,6 +13,34 @@ const MY_HISTORY_URL = "/api/academics/my-history/";
 const COLUMNS = [
   { key: "course", label: "Curso", render: (section) => <span className="sga-table__cell-main">{section.course.code} · {section.course.name}</span> },
   { key: "number", label: "Sección", align: "right", render: (section) => <span className="sga-num">{section.number}</span> },
+  {
+    key: "final",
+    label: "Nota final",
+    align: "right",
+    // Sin nota (null) no hay resultado que mostrar: ni aprobado ni reprobado.
+    render: (section) =>
+      section.final_average === null ? (
+        <StatusChip tone="neutral">Sin nota final</StatusChip>
+      ) : (
+        <>
+          <span className="sga-num">{formatAverage(section.final_average)}</span>
+          {/* Falta una evaluación: la nota es el promedio de las rendidas, y se dice. */}
+          {isPartial(section.evaluated_weight) && (
+            <StatusChip tone="warning">Parcial · {formatPercent(section.evaluated_weight)} evaluado</StatusChip>
+          )}
+        </>
+      ),
+  },
+  {
+    key: "result",
+    label: "Resultado",
+    render: (section) =>
+      section.passed === null ? (
+        <span className="sga-dash">—</span>
+      ) : (
+        <StatusChip tone={section.passed ? "success" : "danger"}>{section.passed ? "Aprobado" : "Reprobado"}</StatusChip>
+      ),
+  },
 ];
 
 // El motivo del error según la respuesta: sin permiso (403) o sin poder llegar al servidor.
@@ -69,7 +99,7 @@ export default function MyHistoryPage() {
       )}
       {periods === null && !error && (
         <Card>
-          <LoadingRows rows={3} columns={2} />
+          <LoadingRows rows={3} columns={4} />
         </Card>
       )}
       {periods?.length === 0 && <EmptyState>No cuenta con cursos anteriores.</EmptyState>}

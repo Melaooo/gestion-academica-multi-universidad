@@ -137,6 +137,14 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E7-06 Solicitar excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/grades/`, `POST exceptions/my-sections/<id>/requests/` | #81 | Terminado |
 | E7-07 Consultar estado de excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/requests/` | #82 | Terminado |
 
+### Épica 9
+
+| Historia | Pantalla | API | PR | Tablero |
+|---|---|---|---|---|
+| E9-01 Consultar secciones cursadas | `/mi-historial` | `GET academics/my-history/` | #83 | Terminado |
+| E9-02 Consultar nota final histórica | `/mi-historial` | `GET academics/my-history/` (`final_average`, `passed`) | #87 | En revisión |
+| E9-03 Filtrar historial por período | `/mi-historial` | `GET academics/my-history/` (el filtro es de la pantalla) | #84 | Terminado |
+
 ### Épica 10
 
 | Historia | Pantalla | API | PR | Tablero |
@@ -207,6 +215,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-secciones/<id>/notas-pendientes` | Profesor | E6-09, E6-10, E6-11 |
 | `/mis-secciones/<id>/excepciones` | Profesor | E7-06, E7-07 |
 | `/mis-notas` | Alumno | E6-12 |
+| `/mi-historial` | Alumno | E9-01, E9-02, E9-03 |
 | `/actas` | Admin de Facultad | E7-04 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
@@ -273,6 +282,7 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Selector de período con el período activo más cercano a hoy por defecto, y orden por columna, en los reportes de rendimiento | E10-05, E10-06 | — |
 | Selector de período en el reporte de notas, con los períodos que tienen cursos de la facultad y el activo por defecto | E10-04 | — |
 | Selector de universidad para que el SuperAdmin entre a los reportes de rendimiento | E10-05, E10-06 | — |
+| Aprobado o reprobado en el historial, con la regla de los reportes, y el aviso de nota parcial | E9-02 | — |
 
 Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 
