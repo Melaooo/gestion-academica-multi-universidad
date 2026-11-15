@@ -29,3 +29,13 @@ export function getSectionRequests(sectionId) {
 export function requestException(sectionId, body) {
   return apiFetch(`${BASE}/my-sections/${sectionId}/requests/`, { method: "POST", body });
 }
+
+// Las solicitudes pendientes de las secciones de la facultad del Admin de Facultad (E7-08), de la
+// más antigua a la más nueva. Cada una viene como las de getSectionRequests, con su sección y si el
+// alumno sigue inscrito: { ..., section: { id, number, is_active, record_closed, course: { code,
+// name }, period: { code } }, enrollment_active }. No vienen las resueltas ni las de otras
+// facultades. La de un alumno que ya no está inscrito sí viene, con `enrollment_active` en false,
+// para que se pueda resolver.
+export function getFacultyRequests() {
+  return apiFetch(`${BASE}/my-faculty/requests/`);
+}

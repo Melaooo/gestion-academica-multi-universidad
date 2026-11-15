@@ -48,7 +48,7 @@ Los roles de esta tabla son los de la entrevista. En el producto, el Director y 
 | | Comunicación dirigida a un curso o grupo, sin mensajería uno a uno. | Los anuncios son por sección: la publicación y la consulta (E8-01 y E8-02) están implementadas, y editar, eliminar y la lista del alumno (E8-03 a E8-05), pendientes. No hay mensajería entre personas. |
 | Lógica de negocio | El syllabus estandarizado necesita aprobación previa del Coordinador para cambiarse. | Implementado: el Admin de Carrera aprueba o rechaza cada propuesta y cada cambio (E3-06 a E3-12). |
 | | Toda modificación de notas deja un registro inmutable con una justificación obligatoria. | Pendiente (E7-01 y E7-02). |
-| | Pasada la fecha límite, las notas solo se modifican con una aprobación excepcional. | Bloqueo implementado: al pasar la fecha de cierre de notas del período, el acta se cierra sola (E7-05). Con el acta cerrada, el profesor ya pide la excepción y consulta su estado (E7-06 y E7-07); su resolución (E7-08 a E7-10), pendiente. |
+| | Pasada la fecha límite, las notas solo se modifican con una aprobación excepcional. | Bloqueo implementado: al pasar la fecha de cierre de notas del período, el acta se cierra sola (E7-05). Con el acta cerrada, el profesor ya pide la excepción y consulta su estado (E7-06 y E7-07), y el Admin de Facultad ve las pendientes (E7-08); aprobarlas y rechazarlas (E7-09 y E7-10), pendiente. |
 | Implementación y datos | Solo los datos personales definidos: nombre completo, correo, nacionalidad, RUT y dirección. | Implementado (E1-25). |
 | | Sin migración masiva de datos anteriores. | No hay migración ni carga masiva. |
 
@@ -60,7 +60,7 @@ El alcance definido en la Entrega 2 es una aplicación web con el flujo completo
 |---|---|---|---|
 | Creación y mantenimiento de cursos | Flujo completo, con la validación del syllabus desde el inicio | E2, E3 | Implementado |
 | Materiales y syllabus | Material agrupado por curso; syllabus estandarizado siempre accesible | E3, E4 | Implementado; el material es de cada sección, no del curso ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso)) |
-| Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Notas (E6) y asistencia (E5) implementadas; el cierre de actas y su consulta (E7-04 y E7-05) implementados, y la solicitud de excepción y la consulta de su estado (E7-06 y E7-07); la auditoría y la resolución de las excepciones, pendientes |
+| Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Notas (E6) y asistencia (E5) implementadas; el cierre de actas y su consulta (E7-04 y E7-05) implementados, y la solicitud de excepción, la consulta de su estado y las pendientes de la facultad (E7-06 a E7-08); la auditoría y la resolución de las excepciones, pendientes |
 | Historial y anuncios | Historial de las secciones cursadas; anuncios por curso o sección | E8, E9 | Historial (E9-01 a E9-05): secciones cursadas, nota final, filtro por período y material anterior implementados; anuncios: publicación y consulta por sección (E8-01 y E8-02) implementadas, y E8-03 a E8-05 pendientes |
 | Roles y multi-tenancy | Roles con visibilidad por facultad; cada universidad en su propio entorno; traspaso de una sección a otro profesor | E1, E2 | Implementado |
 | Reportes | Notas, rendimiento de cursos y desempeño de profesores, prioridad alta para el cliente | E10 | Pendiente |
@@ -113,7 +113,7 @@ Las preguntas al cliente de la Entrega 2 (tabla 6.1) y su estado.
 | # | Pregunta | Estado |
 |---|---|---|
 | Q1 | ¿Ayudantes y correctores tienen el mismo nivel de acceso a las notas? | Definida en el Informe 4: ambos ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08 a E6-11). |
-| Q2 | ¿Cómo es el flujo de excepción tras el cierre de actas? | Definida en el Informe 4: el profesor solicita la excepción y el Admin de Facultad la aprueba o rechaza (E7-06 a E7-10). El profesor ya la pide y consulta su estado (E7-06 y E7-07); aprobarla y rechazarla, pendientes. |
+| Q2 | ¿Cómo es el flujo de excepción tras el cierre de actas? | Definida en el Informe 4: el profesor solicita la excepción y el Admin de Facultad la aprueba o rechaza (E7-06 a E7-10). El profesor ya la pide y consulta su estado (E7-06 y E7-07) y el Admin de Facultad ve las pendientes (E7-08); aprobarla y rechazarla, pendientes. |
 | Q3 | ¿Qué métricas exactas debe incluir el resumen que consulta el directorio? | Abierta; se refina con la Épica 10. |
 | Q4 | ¿El syllabus aprobado debe quedar versionado? | Implementado: cada versión aprobada se conserva como Reemplazada cuando se aprueba otra (E3-12). |
 | Q5 | Con dos cuentas separadas, ¿un profesor necesita compartir material entre ambas universidades? | Abierta. La Épica 4 no la resolvió: el material es de cada sección y los datos de cada universidad siguen separados, así que no se comparte entre cuentas. |

@@ -10,6 +10,7 @@ from accounts.models import Role
 from accounts.permissions import HasRole
 from grades.models import MAX_GRADE, MIN_GRADE, Grade
 from grades.views import _own_section, _section_data
+from organization.permissions import IsFacultyAdmin
 
 from .models import ExceptionRequest, ExceptionStatus
 from .serializers import ExceptionRequestSerializer, exception_request_data
@@ -109,3 +110,47 @@ def section_requests(request, pk):
     except DjangoValidationError as error:
         raise ValidationError(error.message_dict) from error
     return Response(exception_request_data(exception_request), status=status.HTTP_201_CREATED)
+
+
+def _faculty_request_data(exception_request):
+    """
+    Una solicitud como la revisa el Admin de Facultad: además, de qué sección es y si el alumno
+    sigue inscrito en ella.
+    """
+    return {
+        **exception_request_data(exception_request),
+        'section': _section_data(exception_request.grade.evaluation.section),
+        'enrollment_active': exception_request.grade.enrollment.is_active,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsFacultyAdmin])
+def faculty_requests(request):
+    """
+    Las solicitudes de excepción pendientes de las secciones de la facultad del Admin de Facultad
+    (E7-08), de la más antigua a la más nueva, para revisarlas: de qué sección, alumno y evaluación
+    son, la nota actual y la propuesta, qué profesor la pidió y su justificación.
+
+    Las resueltas y las de otras facultades no aparecen. La de un alumno que ya no está inscrito
+    sigue en la lista, con `enrollment_active` en false, para que se pueda resolver: oculta,
+    quedaría pendiente sin que nadie la viera. La de una sección desactivada también sigue, con
+    `section.is_active` en false, y no se resuelve mientras la sección lo esté. Solo entra el
+    Admin de Facultad con su facultad activa (IsFacultyAdmin); el SuperAdmin no tiene facultad
+    propia.
+    """
+    faculty_id = request.user.role_assignments.get(role=Role.FACULTY_ADMIN).faculty_id
+    pending = (
+        ExceptionRequest.objects.filter(
+            status=ExceptionStatus.PENDING,
+            grade__evaluation__section__course__program__faculty=faculty_id,
+        )
+        .select_related(
+            'grade__evaluation__section__course',
+            'grade__evaluation__section__academic_period',
+            'grade__enrollment__student__profile',
+            'requested_by__profile',
+        )
+        .order_by('requested_at', 'id')
+    )
+    return Response([_faculty_request_data(exception_request) for exception_request in pending])

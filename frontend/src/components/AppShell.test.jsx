@@ -149,6 +149,19 @@ describe("navigation (rol, rail y panel por ruta)", () => {
     });
   });
 
+  it("al Admin de Facultad le muestra las excepciones de su facultad junto a las actas", () => {
+    const dean = session(["faculty_admin"]);
+    expect(roleFor(dean, "/excepciones")).toBe("faculty_admin");
+    // Con otro rol además de Admin de Facultad, /excepciones sigue siendo de la facultad.
+    expect(roleFor(session(["faculty_admin", "professor"]), "/excepciones")).toBe("faculty_admin");
+    const labels = panelFor(dean, "/excepciones").items.map((item) => item.label);
+    expect(labels.slice(labels.indexOf("Actas"), labels.indexOf("Actas") + 2)).toEqual(["Actas", "Excepciones"]);
+    expect(panelFor(dean, "/excepciones").items.find((item) => item.label === "Excepciones")).toEqual({
+      label: "Excepciones",
+      to: "/excepciones",
+    });
+  });
+
   it("al alumno le muestra sus notas como parte de sus cursos", () => {
     const student = session(["student"]);
     expect(roleFor(student, "/mis-notas")).toBe("student");

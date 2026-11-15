@@ -109,7 +109,7 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E4-01 a E4-06: material del curso | Rodolfo Bertens |
 | E5-01 a E5-06: asistencia | Rodolfo Bertens |
 | E6-01 a E6-12: registro de notas | Nader Abuawad |
-| E7-06 y E7-07: solicitar excepción y consultar su estado | Maximiliano Huerta |
+| E7-06 a E7-08: solicitar excepción, consultar su estado y consultar las pendientes de la facultad | Maximiliano Huerta |
 | E10-01, E10-02, E10-03 y E10-07: rol Directorio, resumen consolidado y reporte de desempeño docente | Antonia Grandón |
 | E10-04, E10-05 y E10-06: reporte de notas por curso y reportes de rendimiento por facultad y por carrera | Domingo Huidobro |
 | E9-01 a E9-05: historial académico | Francisco Castillo |
