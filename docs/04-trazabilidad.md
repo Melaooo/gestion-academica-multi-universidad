@@ -150,7 +150,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E8-02 Consultar anuncios publicados | `/mis-cursos/<sectionId>/anuncios` | `GET announcements/sections/<id>/` | #90 | Terminado |
 | E8-03 Editar anuncio | Editar en `/mis-cursos/<sectionId>/anuncios` | `PATCH announcements/<id>/` | #91 | Terminado |
 | E8-04 Eliminar anuncio | Eliminar en `/mis-cursos/<sectionId>/anuncios` | `DELETE announcements/<id>/` | #91 | Terminado |
-| E8-05 Ver anuncios | `/mis-anuncios` | `GET announcements/my-announcements/` | #94 | En revisión |
+| E8-05 Ver anuncios | `/mis-anuncios` | `GET announcements/my-announcements/` | #94 | Terminado |
 
 ### Épica 9
 

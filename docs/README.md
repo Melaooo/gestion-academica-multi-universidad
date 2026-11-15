@@ -16,7 +16,7 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 | E6 · Registro de notas | 12 | 12 | Terminado |
 | E7 · Auditoría y cierre de actas | 10 | 9 | E7-01, E7-02 y E7-04 a E7-08 en Terminado; E7-03 y E7-10, en revisión; E7-09, sin integrar |
 | E10 · Reportes y métricas | 7 | 7 | Terminado (E10-01 a E10-05 y E10-07); E10-06, en revisión |
-| E8 · Anuncios del curso | 5 | 5 | E8-01 a E8-04 en Terminado; E8-05, en revisión |
+| E8 · Anuncios del curso | 5 | 5 | Terminado |
 | E9 · Historial académico | 5 | 5 | E9-01 a E9-03 en Terminado; E9-04 y E9-05, en revisión |
 | **Total** | **115** | **114** | |
 
