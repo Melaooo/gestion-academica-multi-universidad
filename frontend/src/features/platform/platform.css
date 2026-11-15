@@ -60,3 +60,88 @@
   flex-wrap: wrap;
   gap: var(--sga-space-2);
 }
+
+/* Selector de paleta (E1-30): una opción por paleta, con borde de control como las casillas
+   de roles. Cada opción tiene su data-palette, así que la marca y el tinte de la elegida son
+   los de esa paleta. Las muestras son tres puntos: marca, primario y tinte. */
+.sga-palette {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--sga-space-2);
+}
+
+.sga-palette__legend {
+  padding: 0;
+  margin-bottom: var(--sga-space-2);
+}
+
+.sga-palette__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+}
+
+.sga-palette__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sga-space-2);
+  height: var(--sga-control-h);
+  padding: 0 var(--sga-space-3);
+  border: 1px solid var(--sga-control);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-surface);
+  cursor: pointer;
+  transition: border-color var(--sga-dur) var(--sga-ease), background-color var(--sga-dur) var(--sga-ease);
+}
+
+.sga-palette__option:hover {
+  border-color: var(--sga-slate);
+}
+
+.sga-palette__option:has(input:checked) {
+  border-color: var(--sga-primary);
+  background: var(--sga-accent-tint);
+}
+
+.sga-palette:disabled .sga-palette__option {
+  cursor: default;
+}
+
+.sga-palette__radio {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--sga-primary);
+}
+
+.sga-palette__radio:focus-visible {
+  outline: 2px solid var(--sga-focus);
+  outline-offset: 2px;
+}
+
+.sga-palette__swatch {
+  display: inline-flex;
+  gap: var(--sga-space-1);
+}
+
+.sga-palette__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--sga-radius-full);
+}
+
+.sga-palette__dot--brand {
+  background: var(--sga-terracotta);
+}
+
+.sga-palette__dot--primary {
+  background: var(--sga-primary);
+}
+
+.sga-palette__dot--tint {
+  background: var(--sga-accent-tint);
+  box-shadow: inset 0 0 0 1px var(--sga-control-soft);
+}

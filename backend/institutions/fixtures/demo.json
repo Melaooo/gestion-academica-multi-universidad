@@ -5,7 +5,8 @@
       "name": "Universidad de Prueba",
       "domain": "prueba.cl",
       "is_active": true,
-      "uses_support_roles": true
+      "uses_support_roles": true,
+      "palette": "terracotta"
     }
   },
   {
@@ -14,7 +15,8 @@
       "name": "Universidad de Ensayo",
       "domain": "ensayo.cl",
       "is_active": true,
-      "uses_support_roles": false
+      "uses_support_roles": false,
+      "palette": "blue"
     }
   },
   {

@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
-from institutions.models import University
+from institutions.models import Palette, University
 from organization.models import Faculty, Program
 
 from .authentication import ActiveUniversitySessionAuthentication
@@ -739,8 +739,26 @@ class SessionTests(SessionApiTestCase):
 
         self.assertEqual(
             self.session()['user']['university'],
-            {'id': university.pk, 'name': 'Universidad de Prueba', 'uses_support_roles': True},
+            {'id': university.pk, 'name': 'Universidad de Prueba', 'uses_support_roles': True, 'palette': 'terracotta'},
         )
+
+    def test_trae_la_paleta_de_su_universidad_y_no_la_de_otra(self):
+        # E1-30: cada usuario recibe los colores de su propia universidad.
+        prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl', palette=Palette.BURGUNDY)
+        ensayo = University.objects.create(name='Universidad de Ensayo', domain='ensayo.cl')
+        self.client.force_login(User.objects.create_user('alumno@prueba.cl', university=prueba))
+        self.assertEqual(self.session()['user']['university']['palette'], 'burgundy')
+
+        self.client.force_login(User.objects.create_user('alumno@ensayo.cl', university=ensayo))
+        self.assertEqual(self.session()['user']['university']['palette'], 'terracotta')
+
+    def test_la_paleta_cambiada_llega_en_la_siguiente_consulta(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.client.force_login(User.objects.create_user('profesor@prueba.cl', university=university))
+
+        University.objects.filter(pk=university.pk).update(palette=Palette.TEAL)
+
+        self.assertEqual(self.session()['user']['university']['palette'], 'teal')
 
     def test_el_admin_de_facultad_trae_su_facultad(self):
         university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')

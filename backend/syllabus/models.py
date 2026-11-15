@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxLengthValidator, MinValueValidator
 from django.db import models
 
 from academics.models import Course
@@ -21,6 +21,10 @@ OPEN_STATUSES = [ProposalStatus.DRAFT, ProposalStatus.IN_REVIEW, ProposalStatus.
 
 OPEN_PROPOSAL_EXISTS = 'La sección ya tiene una propuesta abierta.'
 OPEN_SYLLABUS_EXISTS = 'El curso ya tiene una propuesta abierta.'
+PDF_AND_CONTENT = 'Un syllabus es un PDF o un texto redactado, no los dos.'
+
+# Largo máximo del syllabus redactado en la plataforma (E3-14), en caracteres de Markdown.
+CONTENT_MAX_LENGTH = 50_000
 
 
 def date_outside_period_message(period):
@@ -80,9 +84,10 @@ class CourseSyllabusManager(models.Manager):
 
 class CourseSyllabus(Proposal):
     """
-    Syllabus de un curso: el PDF estandarizado con los contenidos y lineamientos
-    académicos que rigen sus secciones (E3-01). El sistema no revisa lo que dice:
-    lo revisa a mano el Admin de Carrera.
+    Syllabus de un curso: los contenidos y lineamientos académicos que rigen sus
+    secciones. Es un PDF que sube el profesor (E3-01) o un texto en Markdown que
+    redacta en la plataforma (E3-14), nunca los dos: guardar uno borra el otro. El
+    sistema no revisa lo que dice: lo revisa a mano el Admin de Carrera.
 
     Pertenece al curso y no a un profesor: si cambian los profesores del curso,
     los nuevos siguen con él. Un curso tiene a lo más una propuesta abierta y una
@@ -102,6 +107,12 @@ class CourseSyllabus(Proposal):
     pdf_size = models.PositiveIntegerField('tamaño del PDF en bytes', null=True, blank=True)
     # Por qué se propone un cambio sobre la versión vigente (E3-12).
     change_reason = models.TextField('motivo del cambio', blank=True)
+    # El syllabus redactado en la plataforma, en Markdown (E3-14). Vacío si es un PDF.
+    content = models.TextField(
+        'contenido redactado',
+        blank=True,
+        validators=[MaxLengthValidator(CONTENT_MAX_LENGTH)],
+    )
 
     objects = CourseSyllabusManager()
 
@@ -131,6 +142,12 @@ class CourseSyllabus(Proposal):
                 condition=~models.Q(status=ProposalStatus.REJECTED) | ~models.Q(rejection_reason=''),
                 name='syllabus_coursesyllabus_rechazada_con_motivo',
                 violation_error_message='Una propuesta rechazada necesita un motivo.',
+            ),
+            # Un curso no tiene dos syllabus: o el PDF o el texto (E3-14).
+            models.CheckConstraint(
+                condition=models.Q(pdf_size__isnull=True) | models.Q(content=''),
+                name='syllabus_coursesyllabus_pdf_o_texto',
+                violation_error_message=PDF_AND_CONTENT,
             ),
         ]
 

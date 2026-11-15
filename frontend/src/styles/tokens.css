@@ -134,6 +134,86 @@
   --sga-dur-drawer: 220ms;
 }
 
+/* ==========================================================================
+   Paletas institucionales (E1-30). Cada universidad elige una (University.palette):
+   App.jsx pone su clave en <html data-palette>, y el selector de Mi universidad la pone en
+   cada opción para mostrarla. Cambian el acento y el rail; el resto de :root queda igual.
+   Contraste, como en DESIGN.md: blanco sobre el primario y la tinta sobre blanco y sobre el
+   tinte, 4.5:1 o más; el foco sobre el lienzo y la marca sobre blanco, 3:1 o más. En el rail,
+   el texto inactivo y el deshabilitado sobre su fondo, 4.5:1 o más.
+   Terracota repite los valores de :root para que su opción se vea bien dentro de otra paleta,
+   y conserva el rail navy.
+   Van después de :root: con la misma especificidad, ganan por orden.
+   ========================================================================== */
+[data-palette="terracotta"] {
+  --sga-terracotta: #a9816e;
+  --sga-primary: #8f6a58;
+  --sga-primary-hover: #7e5c4c;
+  --sga-accent-ink: #8a6350;
+  --sga-accent-tint: #f3ece7;
+  --sga-focus: #8f6a58;
+}
+
+[data-palette="blue"] {
+  --sga-terracotta: #5b7fa6;
+  --sga-primary: #33608f;
+  --sga-primary-hover: #2a5079;
+  --sga-accent-ink: #305b88;
+  --sga-accent-tint: #e8eef5;
+  --sga-focus: #33608f;
+  --sga-rail-bg: #14263d;
+  --sga-rail-muted: #a9bcd3;
+  --sga-rail-disabled: #7f93ad;
+}
+
+[data-palette="teal"] {
+  --sga-terracotta: #4f8a8f;
+  --sga-primary: #2d6a70;
+  --sga-primary-hover: #25585d;
+  --sga-accent-ink: #2b666b;
+  --sga-accent-tint: #e5f0f0;
+  --sga-focus: #2d6a70;
+  --sga-rail-bg: #102e30;
+  --sga-rail-muted: #a3c2c3;
+  --sga-rail-disabled: #78999b;
+}
+
+[data-palette="green"] {
+  --sga-terracotta: #62906f;
+  --sga-primary: #3f6e50;
+  --sga-primary-hover: #345c43;
+  --sga-accent-ink: #3c6a4d;
+  --sga-accent-tint: #e8f0ea;
+  --sga-focus: #3f6e50;
+  --sga-rail-bg: #132c1e;
+  --sga-rail-muted: #a8c4b0;
+  --sga-rail-disabled: #7c9b85;
+}
+
+[data-palette="burgundy"] {
+  --sga-terracotta: #a35d66;
+  --sga-primary: #8c3d49;
+  --sga-primary-hover: #76323d;
+  --sga-accent-ink: #873a46;
+  --sga-accent-tint: #f5e9eb;
+  --sga-focus: #8c3d49;
+  --sga-rail-bg: #2e1419;
+  --sga-rail-muted: #d1aeb3;
+  --sga-rail-disabled: #a8858a;
+}
+
+[data-palette="violet"] {
+  --sga-terracotta: #8270a8;
+  --sga-primary: #5f4d8c;
+  --sga-primary-hover: #4f4076;
+  --sga-accent-ink: #5c4a88;
+  --sga-accent-tint: #eeeaf5;
+  --sga-focus: #5f4d8c;
+  --sga-rail-bg: #1f1833;
+  --sga-rail-muted: #bab0d2;
+  --sga-rail-disabled: #9087a9;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --sga-dur: 0ms;

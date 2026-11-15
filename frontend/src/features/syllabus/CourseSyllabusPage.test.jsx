@@ -348,3 +348,142 @@ describe("CourseSyllabusPage: cambios sin guardar", () => {
     expect(await screen.findByText("Pantalla del cronograma")).toBeTruthy();
   });
 });
+
+describe("CourseSyllabusPage: syllabus redactado (E3-14)", () => {
+  const TEXT = "## Objetivos\n\n- Comprender el proceso de desarrollo.";
+  const FORMAT = (name) => screen.getByRole("button", { name });
+
+  it("redacta el syllabus sin subir un archivo y lo guarda como borrador", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus() });
+    api.saveSyllabus.mockResolvedValue(syllabus({ content: TEXT }));
+
+    renderPage();
+    await screen.findByText("Todavía no subes el syllabus. Sube el PDF.");
+    expect(FORMAT("Subir PDF").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(FORMAT("Redactar en la plataforma"));
+    expect(screen.queryByLabelText(PICKER)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Contenido del syllabus"), { target: { value: TEXT } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
+
+    expect(await screen.findByText("Borrador guardado.")).toBeTruthy();
+    expect(api.saveSyllabus).toHaveBeenCalledWith(3, { content: TEXT, changeReason: "" });
+    expect(screen.getByLabelText("Contenido del syllabus").value).toBe(TEXT);
+    expect(screen.getByRole("button", { name: "Guardar borrador" }).disabled).toBe(true);
+  });
+
+  it("al volver, el borrador redactado está disponible y se puede seguir editando", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus({ content: TEXT }) });
+    api.saveSyllabus.mockResolvedValue(syllabus({ content: `${TEXT}\n- Trabajar en equipo.` }));
+
+    renderPage();
+
+    const editor = await screen.findByLabelText("Contenido del syllabus");
+    expect(FORMAT("Redactar en la plataforma").getAttribute("aria-pressed")).toBe("true");
+    expect(editor.value).toBe(TEXT);
+    fireEvent.click(screen.getByRole("tab", { name: "Vista previa" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Objetivos" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Escribir" }));
+    fireEvent.change(screen.getByLabelText("Contenido del syllabus"), { target: { value: `${TEXT}\n- Trabajar en equipo.` } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
+
+    await screen.findByText("Borrador guardado.");
+    expect(api.saveSyllabus).toHaveBeenCalledWith(3, { content: `${TEXT}\n- Trabajar en equipo.`, changeReason: "" });
+  });
+
+  it("avisa antes de guardar que el texto reemplazará al PDF de la propuesta", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus({ file: FILE }) });
+
+    renderPage();
+    await screen.findByRole("link", { name: `Syllabus_ICC4204.pdf${NEW_TAB}` });
+    fireEvent.click(FORMAT("Redactar en la plataforma"));
+    expect(screen.queryByText(/reemplazará al PDF/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Contenido del syllabus"), { target: { value: TEXT } });
+
+    expect(screen.getByText(/el texto redactado reemplazará al PDF de la propuesta \(Syllabus_ICC4204\.pdf\)/)).toBeTruthy();
+  });
+
+  it("avisa antes de guardar que el PDF reemplazará al texto redactado", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus({ content: TEXT }) });
+    const file = pdf();
+    api.saveSyllabus.mockResolvedValue(syllabus({ file: FILE }));
+
+    renderPage();
+    await screen.findByLabelText("Contenido del syllabus");
+    fireEvent.click(FORMAT("Subir PDF"));
+    pick(file);
+
+    expect(screen.getByText(/el PDF reemplazará al texto redactado de la propuesta/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
+    await screen.findByText("Borrador guardado.");
+    expect(api.saveSyllabus).toHaveBeenCalledWith(3, { file, changeReason: "" });
+  });
+
+  it("muestra el error de la API junto al texto", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus({ content: TEXT }) });
+    api.saveSyllabus.mockRejectedValue(
+      apiError(400, { content: ["El syllabus redactado no puede tener más de 50.000 caracteres."] }),
+    );
+
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Contenido del syllabus"), { target: { value: `${TEXT} más` } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("El syllabus redactado no puede tener más de 50.000 caracteres.");
+  });
+
+  it("envía a aprobación un syllabus redactado", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: null, open: syllabus({ content: TEXT }) });
+    api.submitSyllabus.mockResolvedValue(syllabus({ content: TEXT, status: "in_review", submitted_at: "2026-10-17T09:00:00-03:00", submitted_by: "profesor@prueba.cl" }));
+
+    renderPage();
+    await screen.findByLabelText("Contenido del syllabus");
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a aprobación" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, enviar" }));
+
+    expect(await screen.findByText("Syllabus enviado a aprobación.")).toBeTruthy();
+    expect(api.saveSyllabus).not.toHaveBeenCalled();
+    expect(api.submitSyllabus).toHaveBeenCalledWith(3);
+    // En revisión ya no se edita: se ve el texto con «Descargar PDF».
+    expect(screen.queryByLabelText("Contenido del syllabus")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Redactar en la plataforma" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "Objetivos" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeTruthy();
+  });
+
+  it("un cambio sobre un syllabus vigente redactado parte con su texto y lo muestra como vigente", async () => {
+    const current = { ...CURRENT, file: null, content: TEXT };
+    api.getSyllabusState.mockResolvedValue({ current, open: syllabus({ content: TEXT }) });
+
+    renderPage();
+
+    expect((await screen.findByLabelText("Contenido del syllabus")).value).toBe(TEXT);
+    expect(screen.getByText(/Versión vigente: texto redactado, aprobado el 02-08-2026/)).toBeTruthy();
+  });
+
+  it("sin propuesta abierta, muestra el texto vigente con «Descargar PDF»", async () => {
+    api.getSyllabusState.mockResolvedValue({ current: { ...CURRENT, file: null, content: TEXT }, open: null });
+
+    renderPage();
+
+    expect(await screen.findByText("Texto redactado · vigente, aprobado el 02-08-2026")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Objetivos" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Proponer cambio" })).toBeTruthy();
+  });
+
+  it("el alumno ve el texto vigente y lo descarga como PDF", async () => {
+    api.getCurrentSyllabus.mockResolvedValue({ id: 1, course: COURSE, status: "approved", file: null, content: TEXT, reviewed_at: CURRENT.reviewed_at });
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+
+    renderE3([{ path: "/mis-cursos/:sectionId/syllabus", element: <CourseSyllabusPage /> }], "/mis-cursos/7/syllabus", {
+      session: session(["student"], "alumno@prueba.cl"),
+    });
+
+    expect(await screen.findByText("Texto redactado · aprobado el 02-08-2026")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Objetivos" })).toBeTruthy();
+    expect(screen.queryByLabelText("Contenido del syllabus")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
+  });
+});

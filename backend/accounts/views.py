@@ -55,11 +55,13 @@ def session_data(user):
             'username': user.username,
             'roles': sorted(user.role_assignments.values_list('role', flat=True)),
             # El SuperAdmin no tiene universidad. uses_support_roles indica si se pueden
-            # asignar ayudantes y correctores (E1-09 y E2-18).
+            # asignar ayudantes y correctores (E1-09 y E2-18), y palette, los colores de
+            # la interfaz (E1-30).
             'university': university and {
                 'id': university.pk,
                 'name': university.name,
                 'uses_support_roles': university.uses_support_roles,
+                'palette': university.palette,
             },
             'faculty': faculty and {'id': faculty.pk, 'name': faculty.name},
             'program': program and {'id': program.pk, 'name': program.name, 'faculty_id': program.faculty_id},

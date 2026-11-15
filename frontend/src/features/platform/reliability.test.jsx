@@ -235,6 +235,9 @@ describe("Regresiones finales", () => {
     fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave institucional de prueba" } });fireEvent.submit(screen.getByRole("button", { name: "Iniciar sesión" }).closest("form"));
     await screen.findByRole("navigation", { name: university.name });expect(router.state.location.pathname).toBe("/inicio");expect(screen.queryByRole("navigation", { name: "Administración" })).toBeNull();
     expect(api.mock.calls[0][0]).toBe("/api/accounts/login/");expect(api.mock.calls[0][1].credentials).toBe("include");
+    // El inicio pide sus métricas en un efecto, y la última es la de períodos. Se espera a que las pida antes de
+    // cerrar sesión: en un CI lento, React podía ejecutar el efecto después del clic, y el logout no quedaba al final.
+    await waitFor(() => expect(api.mock.calls.map(([path]) => path)).toContain("/api/academics/periods/"));
     fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));await screen.findByRole("heading", { name: "Iniciar sesión" });
     expect(router.state.location.pathname).toBe("/login");expect(api.mock.calls.at(-1)[0]).toBe("/api/accounts/logout/");
     expect(screen.queryByRole("navigation", { name: "Administración" })).toBeNull();expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();

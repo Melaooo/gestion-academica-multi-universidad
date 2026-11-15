@@ -43,6 +43,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E1-27 Editar usuario de universidad | `/usuarios/<id>/editar` | `PATCH users/<id>/` | #19 | Terminado |
 | E1-28 Desactivar usuario de universidad | `/usuarios` | `POST users/<id>/deactivate/`, `.../activate/` | #19 | Terminado |
 | E1-29 Cambiar mi contraseña | `/mi-cuenta/contrasena`, `/inicio` | `POST accounts/password/` | #64 | Terminado |
+| E1-30 Configurar paleta de colores institucional | `/mi-universidad`, `/superadmin/universidades/nueva`, `/superadmin/universidades/<id>/editar` | `PATCH institutions/universities/<id>/`, `POST institutions/universities/`, `GET accounts/session/` | #99 | Terminado |
 
 ### Épica 2
 
@@ -88,6 +89,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E3-11 Corregir propuesta rechazada | `/mis-cursos/<sectionId>/syllabus`, `/mis-cursos/<sectionId>/cronograma` | `PUT` y `submit` de E3-03, E3-05 y E3-06 | #28, #32, #33, #49 | Terminado |
 | E3-12 Solicitar cambio al syllabus autorizado | `/mis-cursos/<sectionId>/syllabus` | `POST syllabus/courses/<id>/syllabi/`, `PUT syllabus/syllabi/<id>/` (motivo del cambio) | #33, #38, #49 | Terminado |
 | E3-13 Consultar syllabus y cronograma | `/mis-cursos`, `/mis-cursos/<sectionId>/syllabus`, `/mis-cursos/<sectionId>/cronograma` | `GET syllabus/my-courses/`, `GET syllabus/courses/<id>/current-syllabus/`, `GET syllabus/syllabi/<id>/file/`, `GET syllabus/sections/<id>/current-structure/` | #40, #54 | Terminado |
+| E3-14 Redactar syllabus manualmente | `/mis-cursos/<sectionId>/syllabus`, `/coordinacion/por-aprobar` | `PUT syllabus/syllabi/<id>/` (campo `content`), `submit`, `GET syllabus/syllabi/<id>/`, `GET syllabus/courses/<id>/current-syllabus/` | #99 | Terminado |
 
 ### Épica 4
 
@@ -189,13 +191,13 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/login` | usuario institucional | E1-10 |
 | `/inicio` (panel) | usuario institucional | E1-10, E1-11, E1-29 |
 | `/mi-cuenta/contrasena` | usuario institucional | E1-29 |
-| `/mi-universidad` | Admin de Universidad | E1-05, E1-09 |
+| `/mi-universidad` | Admin de Universidad | E1-05, E1-09, E1-30 |
 | `/superadmin/login` | SuperAdmin | E1-01 |
 | `/superadmin` (panel) | SuperAdmin | E1-01, E1-02, E1-04 |
 | `/superadmin/universidades` | SuperAdmin | E1-04, E1-06 |
-| `/superadmin/universidades/nueva` | SuperAdmin | E1-03 |
+| `/superadmin/universidades/nueva` | SuperAdmin | E1-03, E1-30 |
 | `/superadmin/universidades/<id>` | SuperAdmin | E1-08 |
-| `/superadmin/universidades/<id>/editar` | SuperAdmin | E1-05 |
+| `/superadmin/universidades/<id>/editar` | SuperAdmin | E1-05, E1-30 |
 | `/superadmin/universidades/<id>/administradores/nuevo` | SuperAdmin | E1-07 |
 | `/facultades` | Admin de Universidad y SuperAdmin | E1-13, E1-15 |
 | `/facultades/nueva` | Admin de Universidad y SuperAdmin | E1-12 |
@@ -239,7 +241,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/excepciones` | Admin de Facultad | E7-08, E7-10 |
 | `/auditoria`, `/auditoria/<id>` | Admin de Facultad | E7-02, E7-03 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
-| `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
+| `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13, E3-14 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |
 | `/mis-cursos/<sectionId>/material` | Profesor y Alumno | E4-01, E4-02, E4-03, E4-04, E4-05, E4-06 |
 | `/mis-cursos/<sectionId>/asistencia` | Profesor y Alumno | E5-02, E5-04, E5-05, E5-06 |
@@ -286,6 +288,7 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Reactivar una sección | E2-14 | — |
 | "Secciones de apoyo": el ayudante o corrector ve las secciones donde fue asignado | E2-18 | — |
 | Ver el PDF del syllabus (es la forma de consultarlo) | E3-02, E3-13 | — |
+| Descargar como PDF el syllabus redactado, con la impresión del navegador | E3-14 | Pedido junto con la tarjeta |
 | Contadores del panel del SuperAdmin: universidades activas y desactivadas | E1-01 | — |
 | Contadores del panel de cada rol institucional | E1-10 | — |
 | Búsqueda y filtros en las listas | Las historias de consulta (E1-04, E1-13, E1-17, E1-26, E2-02, E2-06, E2-12) | — |

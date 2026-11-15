@@ -464,7 +464,7 @@ def syllabus_detail(request, pk):
     Muestra una propuesta de syllabus: a los profesores del curso, en cualquier estado, y
     al Admin de Carrera de su carrera, salvo los borradores (E3-07). Los profesores también
     la guardan (PUT, en multipart/form-data) mientras está en borrador o rechazada: el
-    motivo del cambio y, si viene, un PDF nuevo (E3-03 y E3-11).
+    motivo del cambio y, si viene, un PDF nuevo o el texto redactado (E3-03, E3-11 y E3-14).
     """
     if request.method == 'GET':
         syllabus = _get_or_404(_visible_syllabi(request.user), SYLLABUS_NOT_FOUND, pk=pk)
@@ -480,7 +480,8 @@ def syllabus_detail(request, pk):
         # El estado va antes que los datos, igual que al guardar la estructura.
         check_editable(syllabus)
         serializer.is_valid(raise_exception=True)
-        save_syllabus(syllabus, serializer.validated_data['change_reason'], serializer.validated_data.get('file'))
+        data = serializer.validated_data
+        save_syllabus(syllabus, data['change_reason'], data.get('file'), data.get('content'))
     except ProposalConflict as error:
         return _conflict(error)
     syllabus = _professor_syllabi(request.user).get(pk=pk)
@@ -556,7 +557,7 @@ def current_syllabus(request, pk):
     """
     La versión vigente del syllabus del curso, la aprobada (E3-02): la ven los profesores del
     curso y los alumnos inscritos en alguna de sus secciones (E3-13). El alumno ve solo el PDF
-    y desde cuándo rige.
+    o el texto redactado (E3-14) y desde cuándo rige.
     """
     course = _get_or_404(_readable_courses(request.user), COURSE_NOT_FOUND, pk=pk)
     syllabus = _get_or_404(

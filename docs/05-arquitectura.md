@@ -29,7 +29,7 @@ Al compartir el origen, la sesión de Django y el token CSRF funcionan sin CORS 
 
 | Capa | Tecnología | Versión |
 |---|---|---|
-| Frontend | React con React Router, compilado con Vite | React 19, React Router 7, Vite 8 |
+| Frontend | React con React Router, compilado con Vite; `marked` y `DOMPurify` para el syllabus redactado (E3-14) | React 19, React Router 7, Vite 8, marked 18, DOMPurify 3 |
 | Backend | Django con Django REST Framework | Django 6.1, DRF 3.18, Python 3.14 |
 | Base de datos | PostgreSQL | 18 |
 | Servidor | Gunicorn, con WhiteNoise para los archivos estáticos | Gunicorn 26, WhiteNoise 6.12 |
@@ -52,7 +52,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `organization` | `/api/organization/` | Facultades, carreras y sus administradores | E1-12 a E1-24 |
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
 | `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
-| `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
+| `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-14 |
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio, el estado de las actas, el historial de cambios de notas y la auditoría del curso | E6-01 a E6-12, E7-01 a E7-05 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
@@ -134,6 +134,7 @@ erDiagram
         bool is_active
         bool uses_support_roles
         int min_attendance
+        string palette
     }
     User {
         string email
@@ -193,6 +194,7 @@ erDiagram
     CourseSyllabus {
         string status
         bytes pdf
+        string content
         string change_reason
         string rejection_reason
     }
@@ -257,7 +259,7 @@ erDiagram
 
 El SuperAdmin y el Directorio no tienen una universidad propia (`User.university` es `null` para los dos). El Directorio, a diferencia del SuperAdmin, no ve todas las universidades: `User.directorio_universities` (M2M, "universidades del Directorio" en el diagrama) guarda a cuáles tiene acceso.
 
-`CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
+`CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó. Un `CourseSyllabus` es un PDF (`pdf`) o un texto en Markdown (`content`, E3-14), nunca los dos: lo exige una restricción de la base de datos.
 
 `Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). Al reemplazar el archivo, quién lo publicó y cuándo no cambian; `replaced_by` y `replaced_at` dicen quién lo reemplazó y cuándo. `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
 
@@ -374,7 +376,7 @@ Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad
 | ICC3003 · Ingeniería de Software, 2026-20, sección 2 | `profesor2` | `alumno3` | — |
 | ICC1001 · Programación, 2026-10, sección 1 | `profesor` | `alumno` | — |
 
-**Universidad de Ensayo** (`ensayo.cl`, sin roles de apoyo): Facultad de Ciencias, carrera Biología, período 2026-20 y BIO1001 · Biología General, sección 1, con `profesor@ensayo.cl` y `alumno@ensayo.cl`. Sirve para comprobar que una universidad no ve los datos de la otra.
+**Universidad de Ensayo** (`ensayo.cl`, sin roles de apoyo y con la paleta Azul de E1-30): Facultad de Ciencias, carrera Biología, período 2026-20 y BIO1001 · Biología General, sección 1, con `profesor@ensayo.cl` y `alumno@ensayo.cl`. Sirve para comprobar que una universidad no ve los datos de la otra.
 
 El syllabus se crea durante la demo. El fixture de `accounts` se carga antes que el de `institutions`, así que sus usuarios quedan un momento sin universidad: dos de ellos no pueden repetir la parte del correo antes del arroba. Por eso el admin de Ensayo está en el fixture de `institutions`.
 

@@ -8,9 +8,9 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 
 | Épica | Historias | Implementadas | En el tablero |
 |---|---:|---:|---|
-| E1 · Acceso y plataforma multi-universidad | 29 | 29 | Terminado |
+| E1 · Acceso y plataforma multi-universidad | 30 | 30 | Terminado |
 | E2 · Creación y mantenimiento de cursos | 22 | 22 | Terminado |
-| E3 · Syllabus y planificación del curso | 13 | 13 | Terminado |
+| E3 · Syllabus y planificación del curso | 14 | 14 | Terminado |
 | E4 · Material del curso | 6 | 6 | Terminado |
 | E5 · Asistencia | 6 | 6 | Terminado |
 | E6 · Registro de notas | 12 | 12 | Terminado |
@@ -18,9 +18,9 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 | E10 · Reportes y métricas | 7 | 7 | Terminado (E10-01 a E10-05 y E10-07); E10-06, en revisión |
 | E8 · Anuncios del curso | 5 | 5 | Terminado |
 | E9 · Historial académico | 5 | 5 | E9-01 a E9-03 en Terminado; E9-04 y E9-05, en revisión |
-| **Total** | **116** | **115** | |
+| **Total** | **118** | **117** | |
 
-El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) y E7-11 (cierre automático por universidad, un cambio solicitado por el cliente) se agregaron durante las iteraciones.
+El Informe 4 tenía 114 historias; durante las iteraciones se agregaron E1-29 (cambiar mi contraseña), y E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional) y E3-14 (redactar el syllabus en la plataforma), tres cambios solicitados por el cliente.
 
 ## Documentos
 

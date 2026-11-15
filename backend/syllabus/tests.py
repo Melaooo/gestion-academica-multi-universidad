@@ -2334,7 +2334,7 @@ class SubmitSyllabusServiceTests(SyllabusTestCase):
     def test_no_envia_un_borrador_sin_pdf(self):
         syllabus = create_syllabus(self.course)
 
-        with self.assertRaisesMessage(ProposalConflict, 'Para enviarla, falta adjuntar el PDF del syllabus.'):
+        with self.assertRaisesMessage(ProposalConflict, 'Para enviarla, falta adjuntar el PDF o redactar el syllabus.'):
             submit(syllabus, self.professor)
 
         syllabus.refresh_from_db()
@@ -2596,7 +2596,7 @@ class CreateSyllabusApiTests(SyllabusApiTestCase):
         self.assertEqual(response.status_code, 201)
         data = response.json()
         self.assertCountEqual(data, [
-            'id', 'course', 'status', 'rejection_reason', 'file', 'change_reason',
+            'id', 'course', 'status', 'rejection_reason', 'file', 'content', 'change_reason',
             'updated_at', 'submitted_at', 'submitted_by', 'reviewed_at', 'reviewed_by',
         ])
         self.assertEqual(data['id'], CourseSyllabus.objects.get().pk)
@@ -2874,7 +2874,7 @@ class CurrentSyllabusApiTests(SyllabusApiTestCase):
 
         self.assertEqual(professor_view['rejection_reason'], REJECTION_REASON)
         self.assertEqual(professor_view['change_reason'], 'Se actualizó la bibliografía.')
-        self.assertEqual(list(student_view), ['id', 'course', 'status', 'file', 'reviewed_at'])
+        self.assertEqual(list(student_view), ['id', 'course', 'status', 'file', 'content', 'reviewed_at'])
 
     def test_responde_404_a_un_alumno_de_otro_curso(self):
         create_syllabus(self.course, ProposalStatus.APPROVED)
@@ -3065,7 +3065,7 @@ class SubmitSyllabusApiTests(SyllabusApiTestCase):
         response = self.client.post(syllabus_url(syllabus, 'submit/'))
 
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json(), {'detail': 'Para enviarla, falta adjuntar el PDF del syllabus.'})
+        self.assertEqual(response.json(), {'detail': 'Para enviarla, falta adjuntar el PDF o redactar el syllabus.'})
 
     def test_responde_409_si_un_cambio_no_indica_su_motivo(self):
         create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
@@ -3649,3 +3649,233 @@ class RejectSyllabusApiTests(SyllabusReviewApiTestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json(), {'detail': 'La universidad está desactivada.'})
+
+
+class WrittenSyllabusTests(SyllabusApiTestCase):
+    """E3-14 · Redactar syllabus manualmente: el syllabus como texto en Markdown, en vez de un PDF."""
+
+    TEXT = '## Objetivos\n\n- Comprender el proceso de desarrollo de software.\n'
+
+    def setUp(self):
+        super().setUp()
+        self.syllabus = create_syllabus(self.course)
+
+    def put(self, body, syllabus=None, client=None):
+        return (client or self.client).put(syllabus_url(syllabus or self.syllabus), body, format='multipart')
+
+    def write(self, content, syllabus=None, client=None):
+        return self.put({'change_reason': '', 'content': content}, syllabus, client)
+
+    def approve_as_program_admin(self, syllabus):
+        admin_client = APIClient()
+        admin_client.force_login(add_program_admin(self.course.program))
+        return admin_client.post(syllabus_url(syllabus, 'approve/'))
+
+    def test_redacta_el_syllabus_sin_subir_un_archivo(self):
+        response = self.write(self.TEXT)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['content'], self.TEXT)
+        self.assertIsNone(response.json()['file'])
+        self.assertEqual(response.json()['status'], 'draft')
+
+    def test_el_borrador_redactado_sigue_disponible_al_volver_a_consultarlo(self):
+        self.write(self.TEXT)
+
+        response = self.client.get(syllabus_url(self.syllabus))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['content'], self.TEXT)
+        self.assertEqual(response.json()['course']['id'], self.course.pk)
+
+    def test_modifica_el_texto_mientras_la_propuesta_es_editable(self):
+        for status in [ProposalStatus.DRAFT, ProposalStatus.REJECTED]:
+            with self.subTest(status=status):
+                CourseSyllabus.objects.all().delete()
+                syllabus = create_syllabus(self.course, status, content='Primera versión.')
+
+                response = self.write('Segunda versión.', syllabus)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(CourseSyllabus.objects.get(pk=syllabus.pk).content, 'Segunda versión.')
+
+    def test_no_modifica_el_texto_en_revision(self):
+        self.syllabus.delete()
+        syllabus = create_syllabus(self.course, ProposalStatus.IN_REVIEW, content='En revisión.')
+
+        response = self.write('Cambiado.', syllabus)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(CourseSyllabus.objects.get(pk=syllabus.pk).content, 'En revisión.')
+
+    def test_sin_texto_ni_pdf_el_contenido_queda_igual(self):
+        CourseSyllabus.objects.filter(pk=self.syllabus.pk).update(content=self.TEXT)
+
+        response = self.put({'change_reason': 'Otro motivo.'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['content'], self.TEXT)
+
+    def test_guardar_el_texto_quita_el_pdf_de_la_propuesta(self):
+        CourseSyllabus.objects.filter(pk=self.syllabus.pk).update(**WITH_PDF)
+
+        response = self.write(self.TEXT)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['file'])
+        saved = CourseSyllabus.objects.get(pk=self.syllabus.pk)
+        self.assertIsNone(saved.pdf_size)
+        self.assertEqual(saved.pdf_name, '')
+        self.assertEqual(saved.content, self.TEXT)
+
+    def test_subir_un_pdf_borra_el_texto(self):
+        CourseSyllabus.objects.filter(pk=self.syllabus.pk).update(content=self.TEXT)
+
+        response = self.put({'change_reason': '', 'file': pdf_upload()})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['content'])
+        self.assertEqual(response.json()['file']['name'], 'syllabus-icc4204.pdf')
+
+    def test_un_texto_vacio_o_de_espacios_no_quita_el_pdf(self):
+        CourseSyllabus.objects.filter(pk=self.syllabus.pk).update(**WITH_PDF)
+
+        for content in ['', '   \n  ']:
+            with self.subTest(content=content):
+                response = self.write(content)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertIsNone(response.json()['content'])
+                self.assertEqual(response.json()['file']['name'], 'syllabus-icc4204.pdf')
+
+    def test_rechaza_un_pdf_y_un_texto_en_la_misma_solicitud(self):
+        response = self.put({'change_reason': '', 'file': pdf_upload(), 'content': self.TEXT})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'content': ['Un syllabus es un PDF o un texto redactado, no los dos.']})
+        saved = CourseSyllabus.objects.get(pk=self.syllabus.pk)
+        self.assertIsNone(saved.pdf_size)
+        self.assertEqual(saved.content, '')
+
+    def test_acepta_50000_caracteres_y_rechaza_uno_mas(self):
+        self.assertEqual(self.write('a' * 50_000).status_code, 200)
+
+        response = self.write('a' * 50_001)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'content': ['El syllabus redactado no puede tener más de 50.000 caracteres.']})
+        self.assertEqual(len(CourseSyllabus.objects.get(pk=self.syllabus.pk).content), 50_000)
+
+    def test_guarda_los_saltos_de_linea_del_navegador_como_un_solo_caracter(self):
+        # Al enviar un formulario multipart, el navegador manda cada salto de línea como \r\n.
+        for sent in ['Línea 1\r\nLínea 2', 'Línea 1\rLínea 2']:
+            with self.subTest(sent=sent):
+                response = self.write(sent)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['content'], 'Línea 1\nLínea 2')
+                self.assertEqual(CourseSyllabus.objects.get(pk=self.syllabus.pk).content, 'Línea 1\nLínea 2')
+
+    def test_cuenta_los_saltos_de_linea_como_la_pantalla(self):
+        # 500 líneas que la pantalla cuenta como 50.000 caracteres llegan con 50.500, por los \r\n.
+        text = ('a' * 99 + '\n') * 500
+        self.assertEqual(len(text), 50_000)
+
+        response = self.write(text.replace('\n', '\r\n'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(CourseSyllabus.objects.get(pk=self.syllabus.pk).content, text)
+
+    def test_la_base_de_datos_no_acepta_pdf_y_texto_a_la_vez(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            CourseSyllabus.objects.filter(pk=self.syllabus.pk).update(content=self.TEXT, **WITH_PDF)
+
+    def test_envia_a_revision_un_syllabus_redactado(self):
+        self.write(self.TEXT)
+
+        response = self.client.post(syllabus_url(self.syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'in_review')
+
+    def test_no_envia_un_texto_de_solo_espacios(self):
+        CourseSyllabus.objects.filter(pk=self.syllabus.pk).update(content='   ')
+
+        response = self.client.post(syllabus_url(self.syllabus, 'submit/'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': 'Para enviarla, falta adjuntar el PDF o redactar el syllabus.'})
+
+    def test_el_admin_de_carrera_revisa_el_texto_y_lo_aprueba(self):
+        self.write(self.TEXT)
+        self.client.post(syllabus_url(self.syllabus, 'submit/'))
+        admin_client = APIClient()
+        admin_client.force_login(add_program_admin(self.course.program))
+
+        detail = admin_client.get(syllabus_url(self.syllabus))
+        approved = admin_client.post(syllabus_url(self.syllabus, 'approve/'))
+
+        self.assertEqual(detail.json()['content'], self.TEXT)
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.json()['status'], 'approved')
+
+    def test_el_alumno_no_ve_el_texto_hasta_que_se_aprueba(self):
+        student_client = APIClient()
+        student_client.force_login(add_enrolled_student(self.section))
+        self.write(self.TEXT)
+        self.client.post(syllabus_url(self.syllabus, 'submit/'))
+
+        self.assertEqual(student_client.get(current_syllabus_url(self.course)).status_code, 404)
+        self.assertEqual(student_client.get(syllabus_url(self.syllabus)).status_code, 403)
+
+        self.approve_as_program_admin(self.syllabus)
+        response = student_client.get(current_syllabus_url(self.course))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['content'], self.TEXT)
+        self.assertIsNone(response.json()['file'])
+
+    def test_una_propuesta_redactada_no_reemplaza_la_vigente_hasta_aprobarse(self):
+        CourseSyllabus.objects.all().delete()
+        current = create_syllabus(self.course, ProposalStatus.APPROVED, **WITH_PDF)
+        change = open_syllabus(self.course)
+        self.put({'change_reason': 'Se redacta en la plataforma.', 'content': self.TEXT}, change)
+        self.client.post(syllabus_url(change, 'submit/'))
+
+        before = self.client.get(current_syllabus_url(self.course)).json()
+        self.approve_as_program_admin(change)
+        after = self.client.get(current_syllabus_url(self.course)).json()
+
+        self.assertEqual(before['id'], current.pk)
+        self.assertEqual(before['file']['name'], 'syllabus-icc4204.pdf')
+        self.assertEqual(after['id'], change.pk)
+        self.assertEqual(after['content'], self.TEXT)
+        self.assertIsNone(after['file'])
+        # La versión anterior conserva su PDF en el historial.
+        self.assertEqual(CourseSyllabus.objects.get(pk=current.pk).pdf_size, len(PDF_CONTENT))
+
+    def test_proponer_un_cambio_copia_el_texto_vigente(self):
+        CourseSyllabus.objects.all().delete()
+        create_syllabus(self.course, ProposalStatus.APPROVED, content=self.TEXT)
+
+        change = CourseSyllabus.objects.get(pk=open_syllabus(self.course).pk)
+
+        self.assertEqual(change.content, self.TEXT)
+        self.assertIsNone(change.pdf_size)
+
+    def test_un_profesor_de_otra_universidad_no_redacta_el_syllabus(self):
+        ensayo = University.objects.create(name='Universidad de Ensayo', domain='ensayo.cl')
+        other_client = APIClient()
+        other_client.force_login(add_user(ensayo, 'profesor', Role.PROFESSOR))
+
+        response = self.write(self.TEXT, client=other_client)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(CourseSyllabus.objects.get(pk=self.syllabus.pk).content, '')
+
+    def test_un_alumno_no_redacta_el_syllabus(self):
+        student_client = APIClient()
+        student_client.force_login(add_enrolled_student(self.section))
+
+        self.assertEqual(self.write(self.TEXT, client=student_client).status_code, 403)
+        self.assertEqual(CourseSyllabus.objects.get(pk=self.syllabus.pk).content, '')

@@ -4,6 +4,7 @@ import { Outlet, useLocation, useMatches } from "react-router-dom";
 import { apiFetch } from "./api/client";
 import AppShell from "./components/AppShell";
 import { Button, Notice } from "./components/ui";
+import { useUniversityPalette } from "./features/platform/palette";
 import { isDirectorio, isSuperadmin } from "./features/platform/session";
 
 // Raíz de la aplicación: consulta la sesión una vez y la comparte con las pantallas por
@@ -20,6 +21,8 @@ export default function App() {
   const [logoutError, setLogoutError] = useState(null);
   const { pathname } = useLocation();
   const standaloneLayout = useMatches().some((match) => match.handle?.standaloneLayout);
+  // Los colores de la universidad de la sesión, en todas las pantallas (E1-30).
+  useUniversityPalette(session);
 
   // El aviso es de la pantalla donde se intentó salir: al navegar, se descarta.
   useEffect(() => setLogoutError(null), [pathname]);

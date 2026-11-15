@@ -10,8 +10,8 @@ from .models import ACTIVE_NAME_TAKEN, MIN_ATTENDANCE_OUT_OF_RANGE, University
 
 class UniversitySerializer(serializers.ModelSerializer):
     """
-    Universidad (E1-03 y E1-05), con su configuración de roles de apoyo (E1-09) y su asistencia
-    mínima, que usa la auditoría del curso (E7-03).
+    Universidad (E1-03 y E1-05), con su configuración de roles de apoyo (E1-09), su asistencia
+    mínima, que usa la auditoría del curso (E7-03), y su paleta de colores (E1-30).
 
     Al cambiar el dominio cambia también el correo de todos sus usuarios: misma
     parte antes del arroba, con el dominio nuevo.
@@ -30,7 +30,7 @@ class UniversitySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = University
-        fields = ['id', 'name', 'domain', 'is_active', 'uses_support_roles', 'min_attendance']
+        fields = ['id', 'name', 'domain', 'is_active', 'uses_support_roles', 'min_attendance', 'palette']
         read_only_fields = ['is_active']
         # La unicidad del dominio se revisa en validate_domain, después de pasarlo a minúsculas.
         extra_kwargs = {'domain': {'validators': []}}

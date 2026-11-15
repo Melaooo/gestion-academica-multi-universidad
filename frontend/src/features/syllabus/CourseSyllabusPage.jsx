@@ -8,6 +8,7 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorBlock,
+  FilterChips,
   LoadingRows,
   Notice,
   PageActions,
@@ -15,11 +16,20 @@ import {
 } from "../../components/ui";
 import { getCurrentSyllabus, getSyllabusState, openSyllabus, saveSyllabus, submitSyllabus, syllabusFileUrl } from "./api";
 import CourseFields from "./CourseFields";
+import DownloadPdfButton from "./DownloadPdfButton";
 import ExternalLink from "./ExternalLink";
 import { EDITABLE_STATUSES, ProposalStatus, formatDate } from "./statuses";
+import SyllabusEditor from "./SyllabusEditor";
 import "./syllabus.css";
 import { useCourse } from "./useCourse";
 import { UnsavedChangesDialog, useUnsavedChanges } from "./useUnsavedChanges";
+import WrittenSyllabus from "./WrittenSyllabus";
+
+// Un syllabus es un PDF o un texto redactado en la plataforma, no los dos (E3-14).
+const FORMATS = [
+  { value: "pdf", label: "Subir PDF" },
+  { value: "text", label: "Redactar en la plataforma" },
+];
 
 // El backend acepta PDF de hasta 10 MB y revisa el contenido; aquí se avisa antes de subir.
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -66,10 +76,10 @@ function Errors({ messages, id }) {
   ) : null;
 }
 
-// Syllabus del curso (E3-01, E3-02, E3-03, E3-12, y la parte del syllabus de E3-06, E3-10 y
-// E3-11). Es un PDF estandarizado: el profesor lo sube y lo envía, y el Admin de Carrera lo
-// revisa a mano. La propuesta es del curso, así que la comparten sus profesores. El alumno solo
-// ve la versión vigente (E3-13).
+// Syllabus del curso (E3-01, E3-02, E3-03, E3-12, E3-14, y la parte del syllabus de E3-06, E3-10
+// y E3-11). Es un PDF que el profesor sube o un texto en Markdown que redacta aquí (E3-14), y el
+// Admin de Carrera lo revisa a mano. La propuesta es del curso, así que la comparten sus
+// profesores. El alumno solo ve la versión vigente (E3-13).
 export default function CourseSyllabusPage() {
   const { sectionId } = useParams();
   const { section, found, isProfessor } = useCourse();
@@ -122,6 +132,9 @@ function ProfessorSyllabus({ courseId, actions }) {
   // PDF elegido y todavía sin guardar, y el motivo del cambio que se está escribiendo.
   const [staged, setStaged] = useState(null);
   const [reason, setReason] = useState("");
+  // Formato de la propuesta («pdf» o «text») y el texto redactado que se está escribiendo (E3-14).
+  const [format, setFormat] = useState("pdf");
+  const [text, setText] = useState("");
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState(null);
   const [sending, setSending] = useState(false);
@@ -134,6 +147,8 @@ function ProfessorSyllabus({ courseId, actions }) {
           setState(data);
           setReason(data.open?.change_reason ?? "");
           setStaged(null);
+          setText(data.open?.content ?? "");
+          setFormat(data.open?.content ? "text" : "pdf");
         })
         .catch((err) => setErrors({ detail: err.data?.detail ?? "No se pudo cargar el syllabus." })),
     [courseId],
@@ -183,9 +198,23 @@ function ProfessorSyllabus({ courseId, actions }) {
     }
   }
 
+  // Cambiar de formato no guarda nada: el PDF elegido se descarta y el texto escrito se conserva
+  // por si se vuelve a «Redactar». Lo guardado cambia recién al guardar.
+  function changeFormat(next) {
+    setFormat(next);
+    setStaged(null);
+    setErrors({});
+    setMessage(null);
+  }
+
   const open = state?.open;
-  // Hay algo que guardar: un PDF elegido o un motivo distinto del guardado.
-  const dirty = Boolean(staged) || (Boolean(open) && reason !== (open.change_reason ?? ""));
+  // Hay algo que guardar: un PDF elegido, un texto distinto del guardado (según el formato
+  // elegido) o un motivo distinto del guardado.
+  const dirty =
+    Boolean(open) &&
+    ((format === "pdf" && Boolean(staged)) ||
+      (format === "text" && text !== (open.content ?? "")) ||
+      reason !== (open.change_reason ?? ""));
   // Con cambios sin guardar, salir de la pantalla pide confirmación.
   const blocker = useUnsavedChanges(dirty);
 
@@ -202,9 +231,11 @@ function ProfessorSyllabus({ courseId, actions }) {
   async function save() {
     if (!dirty) return open;
     try {
-      const saved = await saveSyllabus(open.id, { file: staged, changeReason: reason });
+      const content = format === "pdf" ? { file: staged } : { content: text };
+      const saved = await saveSyllabus(open.id, { ...content, changeReason: reason });
       setState((prev) => ({ ...prev, open: saved }));
       setStaged(null);
+      setText(saved.content ?? "");
       return saved;
     } catch (err) {
       handleError(err, "No se pudo guardar el syllabus.");
@@ -263,7 +294,13 @@ function ProfessorSyllabus({ courseId, actions }) {
       <>
         {notices}
         <Card title="Syllabus del curso" actions={actions}>
-          {current ? (
+          {current?.content ? (
+            <WrittenSyllabus
+              course={current.course}
+              content={current.content}
+              detail={`vigente, aprobado el ${formatDate(current.reviewed_at)}`}
+            />
+          ) : current ? (
             <PdfFile
               {...current.file}
               url={syllabusFileUrl(current.file)}
@@ -285,6 +322,10 @@ function ProfessorSyllabus({ courseId, actions }) {
   const editable = EDITABLE_STATUSES.includes(open.status) && open.course.is_active;
   // Con versión vigente, la propuesta es un cambio y necesita su motivo para enviarse (E3-12).
   const isChange = Boolean(current);
+  const writing = editable && format === "text";
+  // Guardar un formato borra el otro (E3-14): se avisa antes.
+  const replacesPdf = writing && Boolean(open.file) && text.trim() !== "";
+  const replacesText = editable && format === "pdf" && Boolean(staged) && Boolean(open.content);
   const pickLabel = staged || open.file ? "Reemplazar" : "Subir PDF";
   const pickerField = editable && (
     <label className="sga-btn sga-btn--secondary sga-btn--md sga-syllabus-pick">
@@ -333,7 +374,40 @@ function ProfessorSyllabus({ courseId, actions }) {
               </span>
             )}
           </div>
-          {staged ? (
+          {editable && (
+            <div className="sga-syllabus-format">
+              <p className="sga-syllabus-label">Formato del syllabus</p>
+              <FilterChips label="Formato del syllabus" options={FORMATS} value={format} onChange={changeFormat} />
+            </div>
+          )}
+          {replacesPdf && (
+            <Notice tone="warning">
+              Al guardar, el texto redactado reemplazará al PDF de la propuesta ({open.file.name}). Un syllabus es un PDF o un
+              texto, no los dos.
+            </Notice>
+          )}
+          {replacesText && (
+            <Notice tone="warning">
+              Al guardar, el PDF reemplazará al texto redactado de la propuesta. Un syllabus es un PDF o un texto, no los dos.
+            </Notice>
+          )}
+          {writing ? (
+            <>
+              {text.trim() && (
+                <div className="sga-syllabus-text-head">
+                  <span>Puedes descargar lo que llevas escrito, aunque no esté guardado.</span>
+                  <DownloadPdfButton course={open.course} content={text} detail="propuesta en borrador" />
+                </div>
+              )}
+              <SyllabusEditor value={text} onChange={setText} error={errors.content?.join(" ")} />
+            </>
+          ) : !editable && open.content ? (
+            <WrittenSyllabus
+              course={open.course}
+              content={open.content}
+              detail={`propuesta actualizada el ${formatDate(open.updated_at)}`}
+            />
+          ) : staged ? (
             <PdfFile name={staged.name} size={staged.size} detail="sin guardar" action={pickerField} />
           ) : open.file ? (
             <PdfFile
@@ -376,7 +450,11 @@ function ProfessorSyllabus({ courseId, actions }) {
           {isChange && (
             <Notice tone="info">
               Versión vigente:{" "}
-              <ExternalLink href={syllabusFileUrl(current.file)}>{current.file.name}</ExternalLink>
+              {current.file ? (
+                <ExternalLink href={syllabusFileUrl(current.file)}>{current.file.name}</ExternalLink>
+              ) : (
+                `texto redactado, aprobado el ${formatDate(current.reviewed_at)}`
+              )}
               . Los alumnos la siguen viendo hasta que se apruebe la nueva.
             </Notice>
           )}
@@ -407,8 +485,8 @@ function ProfessorSyllabus({ courseId, actions }) {
   );
 }
 
-// El syllabus vigente del curso, para el alumno: el PDF para verlo o descargarlo. La API no le
-// manda quién lo envió ni quién lo aprobó.
+// El syllabus vigente del curso, para el alumno: el PDF para verlo o descargarlo, o el texto
+// redactado con «Descargar PDF» (E3-14). La API no le manda quién lo envió ni quién lo aprobó.
 function StudentSyllabus({ courseId, actions }) {
   const [syllabus, setSyllabus] = useState(null);
   const [error, setError] = useState(null);
@@ -433,6 +511,8 @@ function StudentSyllabus({ courseId, actions }) {
         ) : (
           <ErrorBlock message={error.data?.detail ?? "No se pudo cargar el syllabus."} onRetry={load} />
         )
+      ) : syllabus?.content ? (
+        <WrittenSyllabus course={syllabus.course} content={syllabus.content} detail={`aprobado el ${formatDate(syllabus.reviewed_at)}`} />
       ) : syllabus ? (
         <PdfFile
           {...syllabus.file}

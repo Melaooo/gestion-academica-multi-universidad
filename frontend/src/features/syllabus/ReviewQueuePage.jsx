@@ -27,6 +27,7 @@ import {
 } from "./api";
 import ExternalLink from "./ExternalLink";
 import ReviewActions, { useReview } from "./ReviewActions";
+import WrittenSyllabus from "./WrittenSyllabus";
 import { ProposalStatus, formatDate } from "./statuses";
 import "./syllabus.css";
 
@@ -64,11 +65,11 @@ function toItems(syllabi, structures) {
   ].sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
 }
 
-// Chequeos que el sistema sí puede hacer (Figma: "Revisión automática"). El contenido del PDF
-// lo revisa el Admin de Carrera a mano.
+// Chequeos que el sistema sí puede hacer (Figma: "Revisión automática"). Lo que dice el PDF o el
+// texto redactado lo revisa el Admin de Carrera a mano.
 function checksFor(item, detail) {
   if (!detail) return [];
-  if (item.kind === "syllabus") return [{ label: "PDF adjunto", ok: Boolean(detail.file) }];
+  if (item.kind === "syllabus") return [{ label: "PDF adjunto o texto redactado", ok: Boolean(detail.file || detail.content) }];
   const { start_date, end_date } = detail.section.period;
   return [
     { label: "Tiene unidades", ok: detail.units.length > 0 },
@@ -290,7 +291,7 @@ function ReviewCard({ item, detail, review, titleRef }) {
             {detail.rejection_reason}
           </Notice>
         )}
-        {/* E3-12: un cambio sobre el syllabus vigente trae su motivo, para revisarlo junto al PDF. */}
+        {/* E3-12: un cambio sobre el syllabus vigente trae su motivo, para revisarlo junto al contenido. */}
         {detail?.change_reason && (
           <Notice tone="info" title="Motivo del cambio">
             {detail.change_reason}
@@ -316,18 +317,25 @@ function ReviewCard({ item, detail, review, titleRef }) {
                 ))}
               </ul>
             </div>
-            <p>
-              {isSyllabus ? (
-                detail.file && (
-                  <ExternalLink href={syllabusFileUrl(detail.file)}>Abrir PDF: {detail.file.name}</ExternalLink>
-                )
+            {isSyllabus ? (
+              // E3-14: un syllabus redactado se revisa aquí mismo; uno en PDF se abre aparte.
+              detail.content ? (
+                <WrittenSyllabus course={item.course} content={detail.content} detail={`propuesta enviada el ${formatDate(item.submitted_at)}`} />
               ) : (
+                detail.file && (
+                  <p>
+                    <ExternalLink href={syllabusFileUrl(detail.file)}>Abrir PDF: {detail.file.name}</ExternalLink>
+                  </p>
+                )
+              )
+            ) : (
+              <p>
                 <Link className="sga-link" to={`/coordinacion/cronogramas/${item.id}`}>
                   Ver cronograma completo (
                   {plural(detail.units.length, "unidad", "unidades")}, {plural(detail.schedule.length, "actividad", "actividades")})
                 </Link>
-              )}
-            </p>
+              </p>
+            )}
           </>
         )}
         <ReviewActions

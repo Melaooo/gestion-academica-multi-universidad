@@ -206,7 +206,7 @@ describe("Registro de universidad", () => {
     expect(screen.getByRole("button", { name: "Guardando…" }).disabled).toBe(true);
     expect(screen.queryByRole("link", { name: "Cancelar" })).toBeNull();
     expect(mutations()).toHaveLength(1);
-    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: "Universidad del Sur", domain: "sur.cl" });
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: "Universidad del Sur", domain: "sur.cl", palette: "terracotta" });
     await act(async () => resolve(json({ id: 3, name: "Universidad del Sur", domain: "sur.cl", is_active: true }, 201)));
     const heading = await screen.findByRole("heading", { name: "Universidad registrada" });
     await waitFor(() => expect(document.activeElement).toBe(heading));
@@ -252,7 +252,13 @@ describe("Edición SuperAdmin e integración institucional", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mutations()[0][0]).toBe(`${URL}1/`);
     expect(mutations()[0][1].method).toBe("PATCH");
-    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: "Nuevo nombre", domain: "austral.cl", uses_support_roles: false, min_attendance: 70 });
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({
+      name: "Nuevo nombre",
+      domain: "austral.cl",
+      uses_support_roles: false,
+      min_attendance: 70,
+      palette: "terracotta",
+    });
   });
   it("exige confirmar el cambio de dominio, permite cancelar y evita dobles PATCH", async () => {
     mount("/superadmin/universidades/1/editar"); await screen.findByDisplayValue(active.name);
@@ -331,7 +337,7 @@ describe("Edición SuperAdmin e integración institucional", () => {
     fireEvent.change(field, { target: { value: "75" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(mutations()).toHaveLength(1));
-    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: active.name, domain: "austral.cl", uses_support_roles: true, min_attendance: 75 });
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: active.name, domain: "austral.cl", uses_support_roles: true, min_attendance: 75, palette: "terracotta" });
   });
 });
 

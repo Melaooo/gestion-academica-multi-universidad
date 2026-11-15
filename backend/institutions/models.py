@@ -6,6 +6,20 @@ ACTIVE_NAME_TAKEN = 'Ya existe una universidad activa con este nombre.'
 MIN_ATTENDANCE_OUT_OF_RANGE = 'La asistencia mínima debe estar entre 0 y 100 %.'
 
 
+class Palette(models.TextChoices):
+    """
+    Paletas de colores que puede elegir una universidad (E1-30). La API manda la clave y
+    el frontend la aplica: los colores de cada una están en frontend/src/styles/tokens.css.
+    """
+
+    TERRACOTTA = 'terracotta', 'Terracota'
+    BLUE = 'blue', 'Azul'
+    TEAL = 'teal', 'Petróleo'
+    GREEN = 'green', 'Verde'
+    BURGUNDY = 'burgundy', 'Burdeo'
+    VIOLET = 'violet', 'Violeta'
+
+
 class UniversityManager(models.Manager):
     def get_by_natural_key(self, domain):
         return self.get(domain=domain.lower())
@@ -34,6 +48,13 @@ class University(models.Model):
     # Asistencia mínima de la universidad, en %: la auditoría del curso marca a quien esté por debajo (E7-03).
     min_attendance = models.PositiveSmallIntegerField(
         'asistencia mínima (porcentaje)', default=70, validators=[MaxValueValidator(100)]
+    )
+    # E1-30: colores de la interfaz para los usuarios de esta universidad.
+    palette = models.CharField(
+        'paleta de colores',
+        max_length=16,
+        choices=Palette.choices,
+        default=Palette.TERRACOTTA,
     )
 
     objects = UniversityManager()

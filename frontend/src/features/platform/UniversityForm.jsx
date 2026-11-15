@@ -2,19 +2,21 @@ import { useId, useRef, useState } from "react";
 
 import { apiFetch } from "../../api/client";
 import { Button, ConfirmDialog, Field, FormError, FormGrid, PageActions, Toggle, focusFirstError } from "../../components/ui";
+import PaletteField from "./PaletteField";
 import "./platform.css";
 
 const errorText = (value) => (Array.isArray(value) ? value.join(" ") : value);
 
-// Formulario para editar una universidad: nombre y dominio (E1-05), roles de apoyo (E1-09) y
-// asistencia mínima (E7-03). Lo usa el Admin de Universidad; SuperAdmin usa UniversityEditor.
+// Formulario para editar una universidad: nombre y dominio (E1-05), roles de apoyo (E1-09),
+// asistencia mínima (E7-03) y paleta de colores (E1-30). Lo usa el Admin de Universidad;
+// SuperAdmin usa UniversityEditor.
 // onSaved recibe la universidad guardada.
 export default function UniversityForm({ university, onSaved, cancelTo }) {
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
   const [usesSupportRoles, setUsesSupportRoles] = useState(Boolean(university.uses_support_roles));
-  // Cambio de dominio pendiente de confirmar: { name, domain, uses_support_roles } o null.
+  // Cambio de dominio pendiente de confirmar: los datos del formulario (readForm) o null.
   const [pendingDomain, setPendingDomain] = useState(null);
   const formRef = useRef(null);
   const supportErrorId = useId();
@@ -26,6 +28,7 @@ export default function UniversityForm({ university, onSaved, cancelTo }) {
       domain: form.get("domain").trim().toLowerCase(),
       uses_support_roles: form.get("uses_support_roles") === "on",
       min_attendance: Number(form.get("min_attendance")),
+      palette: form.get("palette"),
     };
   }
 
@@ -97,6 +100,7 @@ export default function UniversityForm({ university, onSaved, cancelTo }) {
           {supportError}
         </p>
       )}
+      <PaletteField defaultValue={university.palette} error={errorText(errors.palette)} />
       <FormError>{errorText(errors.detail)}</FormError>
       <PageActions>
         <Button type="submit" size="lg" pending={sending}>

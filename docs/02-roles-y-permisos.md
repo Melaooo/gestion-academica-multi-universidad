@@ -38,7 +38,7 @@ Cubren E1 a E6, la modificación de notas con motivo y su historial (E7-01 y E7-
 | Iniciar y cerrar sesión (E1-01, E1-02, E1-10, E1-11, E10-01) | `/superadmin/login` | `/login` | `/login` | `/login` | `/login` | `/login` | `/login` | `/directorio/login` |
 | Cambiar mi contraseña (E1-29) | — | Sí | Sí | Sí | Sí | Sí | Sí | — |
 | Registrar, consultar, desactivar y eliminar universidades (E1-03, E1-04, E1-06) | Sí | — | — | — | — | — | — | — |
-| Editar la universidad, sus roles de apoyo y su asistencia mínima (E1-05, E1-09, E7-03) | Todas | La suya | — | — | — | — | — | — |
+| Editar la universidad, sus roles de apoyo, su asistencia mínima y su paleta de colores (E1-05, E1-09, E7-03, E1-30) | Todas | La suya | — | — | — | — | — | — |
 | Registrar y desactivar Admins de Universidad (E1-07, E1-08) | Sí | — | — | — | — | — | — | — |
 | Facultades (E1-12 a E1-15) | Sí | Sí | Solo ver la suya | — | — | — | — | — |
 | Registrar Admin de Facultad (E1-20) | Sí | Sí | — | — | — | — | — | — |
@@ -52,7 +52,7 @@ Cubren E1 a E6, la modificación de notas con motivo y su historial (E7-01 y E7-
 | Ver mis secciones y sus alumnos (E2-20, E2-21) | — | — | — | — | Sí | — | — | — |
 | Asignar y quitar ayudantes y correctores (E2-18, E2-19) | — | — | — | — | Sí | — | — | — |
 | Ver las secciones de apoyo (E2-18) | — | — | — | — | — | — | Sí | — |
-| Proponer, editar y enviar syllabus y estructura (E3-01, E3-03 a E3-06, E3-11, E3-12) | — | — | — | — | Sí | — | — | — |
+| Proponer, editar y enviar syllabus y estructura, también redactando el syllabus (E3-01, E3-03 a E3-06, E3-11, E3-12, E3-14) | — | — | — | — | Sí | — | — | — |
 | Consultar propuestas, aprobar y rechazar (E3-07 a E3-09) | Solo por la API | — | — | Sí | — | — | — | — |
 | Consultar el estado de mis propuestas (E3-10) | — | — | — | — | Sí | — | — | — |
 | Consultar el syllabus y el cronograma vigentes (E3-02, E3-13) | — | — | — | — | Sí | Sí | — | — |

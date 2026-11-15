@@ -11,7 +11,7 @@ Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al
 | [Eliminar o desactivar](#eliminar-o-desactivar) | Seis historias decían "eliminar o desactivar" sin definir cuál | Siempre se desactiva; solo se elimina lo desactivado y sin nada asociado |
 | [Contraseña inicial](#cuentas-y-contraseña-inicial) | Ninguna historia decía cómo obtiene su contraseña un usuario nuevo | La escribe quien lo registra; cambiarla es la nueva historia E1-29 |
 | [Sesión](#inicio-de-sesión) | Expiración por inactividad (Entrega 3, sección 4.2) | Pendiente |
-| [Syllabus](#syllabus-y-estructura) | Documento estandarizado, sin formato definido | Un PDF por curso, con versiones aprobadas y reemplazadas |
+| [Syllabus](#syllabus-y-estructura) | Documento estandarizado, sin formato definido | Un PDF o un texto redactado en la plataforma (E3-14) por curso, con versiones aprobadas y reemplazadas |
 | [Períodos](#períodos-académicos) | Período con nombre (criterio de E2-01) | Período identificado por año y semestre, por ejemplo `2026-20` |
 | [Cursos y secciones](#cursos-y-secciones) | Crear curso y crear sección como pasos separados | El curso se crea con sus primeras secciones, numeradas desde 1 |
 | [Material](#material-del-curso) | Material agrupado por curso, en un almacenamiento de archivos aparte (Entregas 2 y 3) | Material de cada sección, en la base de datos, con una lista de tipos aceptados y un registro de lo que se hace con él |
@@ -71,6 +71,7 @@ Casos particulares:
 - Si cambia el dominio, cambia también el correo de todos sus usuarios, y la pantalla lo advierte antes de guardar (E1-05).
 - Una universidad puede tener varios Admins de Universidad (E1-07).
 - Los roles de apoyo son un solo ajuste para ayudantes y correctores, activado por defecto, que llega en la sesión de todos los usuarios (E1-09).
+- **Paleta de colores (E1-30, cambio del cliente):** el Admin de Universidad elige entre seis paletas predefinidas, no un color libre, para que el contraste quede revisado de antemano. Cambian los colores de acento y el rail: se comparó con una versión que solo cambiaba el acento y dejaba el rail navy, y se eligió esta, que refleja más la identidad de cada universidad. Terracota conserva el rail navy del Figma. La paleta llega en la sesión, como los roles de apoyo, y se aplica en todas las pantallas de los usuarios de la universidad. El login, el SuperAdmin y el Directorio usan los colores por defecto. El SuperAdmin también la elige al registrar una universidad y al editarla.
 
 ## Períodos académicos
 
@@ -94,8 +95,8 @@ El reparto de la Entrega 5 dejaba pendientes los estados de las propuestas y có
 - **Versiones:** cada versión es una fila. La aprobada es la vigente, y al aprobar otra pasa a Reemplazada y queda como historial. Así el producto conserva las versiones por las que preguntaba la Q4 de la Entrega 2.
 - **Una propuesta abierta a la vez** por curso (syllabus) o por sección (estructura).
 - **Corregir un rechazo** reutiliza la misma propuesta y conserva el motivo hasta el siguiente rechazo (E3-11).
-- **Cambio al syllabus vigente:** la nueva propuesta parte con una copia del PDF vigente y exige el motivo del cambio (E3-12). La estructura funciona igual, copiando sus unidades y su cronograma.
-- **Syllabus en PDF:** el syllabus es el PDF estandarizado del curso. La aplicación no revisa su contenido; lo revisa el Admin de Carrera.
+- **Cambio al syllabus vigente:** la nueva propuesta parte con una copia del PDF o del texto vigente y exige el motivo del cambio (E3-12). La estructura funciona igual, copiando sus unidades y su cronograma.
+- **Syllabus en PDF o redactado:** el syllabus es el PDF estandarizado del curso o, desde E3-14 (cambio del cliente), un texto en Markdown redactado en la plataforma. Un curso no tiene dos syllabus: cada versión es un PDF o un texto, y guardar uno borra el otro de la propuesta. El texto tiene hasta 50.000 caracteres y se puede descargar como PDF con la impresión del navegador, para que el PDF se vea igual que la pantalla sin otra librería. La aplicación no revisa lo que dice; lo revisa el Admin de Carrera. Sí le quita lo que no es texto: además de lo que ejecuta código, los formularios, los estilos, las clases y los id de la plataforma, y las imágenes, el video y el audio, que se cargarían desde otro sitio. Se agregó en la revisión del PR #99, y un syllabus con imágenes se sube como PDF.
 - **Quién edita el syllabus:** solo quien dicta el curso ahora, con una sección activa en un período activo. Lo consultan todos los profesores con una sección del curso.
 
 ## Material del curso

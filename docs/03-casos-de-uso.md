@@ -582,6 +582,29 @@ Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contras
 
 **Agregado en la implementación:** al cambiar la contraseña se cierran las demás sesiones abiertas de la cuenta, por ejemplo en otro navegador.
 
+### E1-30 · Configurar paleta de colores institucional
+
+Cambio solicitado por el cliente: personalizar los colores de la interfaz por universidad.
+
+Como Admin de Universidad, quiero seleccionar la paleta de colores de mi universidad, para que su entorno en la plataforma refleje su identidad institucional.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede seleccionar y guardar una paleta de colores para su propia universidad.
+2. La paleta guardada se aplica a la interfaz institucional de los usuarios de esa universidad.
+3. La configuración de colores de una universidad no modifica la apariencia de los entornos de otras universidades.
+4. Al volver a consultar la configuración institucional, se muestra la paleta guardada y el Admin de Universidad puede cambiarla.
+
+**En la aplicación**
+
+- Opción "Paleta de colores" en `/mi-universidad`, guardada en `University.palette` con el mismo `PATCH` de E1-05. El resumen de la pantalla muestra la paleta guardada.
+- Seis paletas predefinidas: Terracota (la del sistema de diseño, por defecto), Azul, Petróleo, Verde, Burdeo y Violeta. La API guarda la clave (`terracotta`, `blue`, `teal`, `green`, `burgundy`, `violet`) y responde 400 con un error en `palette` si no es una de ellas. Cada opción del selector se muestra con sus propios colores.
+- Cambian los colores de acento (botón primario, ítem activo, logo, foco, interruptores y avisos informativos) y el rail de navegación, con sus textos. El contraste de cada paleta cumple las mismas reglas que la original ([DESIGN.md](../frontend/DESIGN.md#paletas-institucionales)).
+- La paleta llega en la sesión de todos los usuarios de la universidad (`session.user.university.palette`), y el frontend la aplica en todas sus pantallas. Al guardarla, se ve en seguida.
+- El login, el área del SuperAdmin y la del Directorio usan siempre los colores por defecto: antes de entrar no se sabe la universidad, y el SuperAdmin y el Directorio no tienen una. Al cerrar sesión se vuelve a los colores por defecto.
+- El SuperAdmin también la elige al registrar una universidad (E1-03) y la cambia al editarla (E1-05). Una universidad desactivada no se edita (409), tampoco su paleta.
+- En los datos de prueba, la Universidad de Ensayo usa la paleta Azul, para mostrar que la de una universidad no cambia la otra.
+
 ---
 
 ## Épica 2: Creación y mantenimiento de cursos
@@ -1014,7 +1037,7 @@ Como Profesor, quiero crear el syllabus de un curso, para proponer los contenido
 
 **En la aplicación**
 
-- Pantalla `/mis-cursos/<sectionId>/syllabus`, desde "Mis cursos". API: `POST /api/syllabus/courses/<id>/syllabi/` abre un borrador, y `PUT /api/syllabus/syllabi/<id>/` guarda el PDF.
+- Pantalla `/mis-cursos/<sectionId>/syllabus`, desde "Mis cursos". API: `POST /api/syllabus/courses/<id>/syllabi/` abre un borrador, y `PUT /api/syllabus/syllabi/<id>/` guarda el PDF o, desde E3-14, el texto redactado.
 - El PDF puede pesar hasta 10 MB y debe ser realmente un PDF.
 - Solo abre o guarda quien dicta el curso ahora: un profesor con una sección activa del curso en un período activo. Los demás reciben 403.
 - Un curso tiene a lo más una propuesta abierta (409). Un curso desactivado no admite propuestas (409).
@@ -1240,6 +1263,30 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 - Solo incluye las secciones con una inscripción activa del alumno. Otra sección o curso responde 404.
 - El alumno ve el contenido vigente y desde cuándo rige, sin datos de la revisión ni propuestas. En `/mis-cursos`, cada parte aparece como Disponible o Pendiente.
 - Al aprobarse una versión nueva, la consulta muestra esa.
+
+### E3-14 · Redactar syllabus manualmente
+
+Cambio solicitado por el cliente: permitir la redacción directa del syllabus en la plataforma.
+
+Como Profesor, quiero escribir el contenido del syllabus manualmente dentro de la plataforma, para elaborar una propuesta sin depender de un archivo externo.
+
+**Criterios de aceptación**
+
+1. El profesor asignado a un curso puede redactar directamente el contenido de una propuesta de syllabus desde la plataforma, sin tener que subir un archivo.
+2. El contenido escrito se puede guardar como borrador asociado al curso y se mantiene disponible cuando el profesor vuelve a consultarlo.
+3. El profesor puede modificar el contenido redactado mientras la propuesta permita edición según el flujo vigente.
+4. Una propuesta redactada manualmente puede enviarse al flujo existente de revisión y aprobación del Admin de Carrera; mientras no esté aprobada, no reemplaza el syllabus vigente ni queda visible para los alumnos.
+
+**En la aplicación**
+
+- En `/mis-cursos/<sectionId>/syllabus`, el profesor elige el formato de la propuesta: "Subir PDF" o "Redactar en la plataforma". El texto se escribe en Markdown, con las pestañas "Escribir" y "Vista previa" y un contador de caracteres, y se guarda con el mismo `PUT /api/syllabus/syllabi/<id>/` de E3-03, en el campo `content`.
+- **Un syllabus es un PDF o un texto, no los dos.** Guardar un texto quita el PDF de la propuesta, y subir un PDF borra el texto; la pantalla lo avisa antes de guardar. La base de datos rechaza una propuesta con los dos. Un texto vacío o de solo espacios no quita el PDF. Un `PUT` con PDF y texto a la vez responde 400.
+- El texto puede tener hasta 50.000 caracteres (400 si pasa). Cada salto de línea cuenta como un carácter, igual que en el contador: el navegador lo envía como `\r\n` y la API lo guarda como `\n`.
+- El flujo es el mismo de E3-01 a E3-13: se edita en borrador o rechazada, se envía si tiene PDF o texto ("Para enviarla, falta adjuntar el PDF o redactar el syllabus.", 409), el Admin de Carrera lo lee en la misma tarjeta de revisión y el alumno lo ve recién cuando se aprueba. Al proponer un cambio, la propuesta parte con una copia del texto vigente, como con el PDF (E3-12).
+- La API manda `content` (el Markdown, o `null` si es un PDF) junto a `file` en el detalle, en la versión vigente y en lo que ve el alumno.
+- "Descargar PDF" aparece donde se muestra un texto redactado: el alumno con la versión vigente, el profesor con la vigente y con su propuesta (también sin guardar), y el Admin de Carrera al revisar. Usa la impresión del navegador ("Guardar como PDF"), con una hoja que solo tiene el curso y el syllabus, así que el PDF se ve igual que la pantalla.
+- El Markdown se convierte con `marked` y se limpia con `DOMPurify`, que quita scripts, atributos `on*` y enlaces `javascript:`, porque lo escribe un profesor y lo leen otras personas. Los enlaces abren en otra pestaña.
+- También se quitan, aunque no ejecuten código: los formularios, que podrían mandar datos a otro sitio; `<style>` y el atributo `style`, que podrían ocultar la página o taparla con una imitación; las imágenes, el video y el audio, porque se cargan desde otro sitio, que sabría quién abrió el syllabus y cuándo; y los atributos `class` e `id`, para que el texto no use las clases de la plataforma (por ejemplo, para imitar su navegación) ni repita sus id. Un syllabus con imágenes se sube como PDF.
 
 ---
 

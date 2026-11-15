@@ -114,6 +114,7 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E10-01, E10-02, E10-03 y E10-07: rol Directorio, resumen consolidado y reporte de desempeño docente | Antonia Grandón |
 | E10-04, E10-05 y E10-06: reporte de notas por curso y reportes de rendimiento por facultad y por carrera | Domingo Huidobro |
 | E9-01 a E9-05: historial académico | Francisco Castillo |
+| E1-30 y E3-14: paleta de colores institucional y syllabus redactado en la plataforma (cambios solicitados por el cliente) | Rodolfo Bertens |
 | E8-01 y E8-02: publicación y consulta de anuncios | Enzo Palavicino |
 | E8-03 y E8-04: edición y retiro de anuncios | Enzo Palavicino |
 | E8-05: ver anuncios de mis cursos | Enzo Palavicino |
@@ -190,9 +191,9 @@ El repositorio es privado y está en una cuenta gratuita, así que GitHub no apl
 | Informe 4 o reparto de la Entrega 5 | Ahora | Detalle |
 |---|---|---|
 | Reparto por capa: backend (P1 a P4), frontend (P5 a P7) e integración (P8) | Grupos full-stack por épica | Cada grupo programa el backend y el frontend de sus historias ([Organización del equipo](#organización-del-equipo)). |
-| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02; E5-03 y E5-04; E5-05 y E5-06; E8-01 y E8-02; E8-03 y E8-04 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. Editar y retirar comparten el control de autor y sección y se comprueban sobre el mismo anuncio publicado. |
+| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02; E5-03 y E5-04; E5-05 y E5-06; E8-01 y E8-02; E8-03 y E8-04 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. Editar y retirar comparten el control de autor y sección y se comprueban sobre el mismo anuncio publicado. E1-30 y E3-14, los dos cambios del cliente, van juntos en `feat/colores-y-syllabus` aunque no son del mismo flujo; se justifica en el PR. |
 | Ramas solo desde `develop` | También desde otra rama de trabajo, con merge commit hacia ella | Para trabajar en paralelo sobre una misma funcionalidad, como E2-18 a E2-21 (PR #46). |
 | Sin CI | GitHub Actions en cada PR (PR #4) | No se integra un PR con el CI en rojo. |
 | Plantilla de PR con tarjeta, responsables, tipo, descripción y cómo probar | Plantilla con tarjeta, épica, tipo, descripción y cómo probar | Ver [la plantilla](#pull-requests-revisión-y-merge). |
 | Trabajo técnico sin tarjeta | Se registra como comentario en la tarjeta que lo necesita: el modelo de usuarios en E1-01 y el CI en E1-03 | Así el tablero muestra todo el trabajo hecho. |
-| 114 historias | 115: se agregó E1-29 (cambiar mi contraseña) | Ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (decisión pendiente en el reparto de la Entrega 5). |
+| 114 historias | 118: se agregaron E1-29 (cambiar mi contraseña), E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional) y E3-14 (redactar el syllabus en la plataforma) | Ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (decisión pendiente en el reparto de la Entrega 5). E7-11, E1-30 y E3-14 son cambios solicitados por el cliente. |

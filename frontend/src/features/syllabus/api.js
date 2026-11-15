@@ -53,7 +53,7 @@ export function rejectStructure(id, reason) {
   return apiFetch(`${BASE}/structures/${id}/reject/`, { method: "POST", body: { reason } });
 }
 
-// ---------- Syllabus del curso (un PDF): profesor ----------
+// ---------- Syllabus del curso (un PDF o un texto redactado): profesor ----------
 
 // Los cursos del profesor, con su versión vigente y su propuesta abierta de syllabus:
 // { id, code, name, is_active, current_syllabus: {id, reviewed_at} | null, open_syllabus: {id, status} | null }.
@@ -79,16 +79,20 @@ export async function getSyllabusState(courseId) {
   return { current, open };
 }
 
-// Abre una propuesta en borrador. Si el curso tiene versión vigente, parte con una copia de su PDF.
+// Abre una propuesta en borrador. Si el curso tiene versión vigente, parte con una copia de su PDF o
+// de su texto redactado.
 export function openSyllabus(courseId) {
   return apiFetch(`${BASE}/courses/${courseId}/syllabi/`, { method: "POST" });
 }
 
-// Guarda el motivo del cambio y, si viene, un PDF nuevo (multipart). Sin `file`, el PDF queda igual.
-export function saveSyllabus(id, { file, changeReason = "" }) {
+// Guarda el motivo del cambio y, si viene, un PDF nuevo o el texto redactado en Markdown
+// (multipart). Sin `file` ni `content`, el contenido queda igual. Un syllabus es un PDF o un
+// texto: el PDF borra el texto, y un texto con contenido quita el PDF (E3-14).
+export function saveSyllabus(id, { file, content, changeReason = "" }) {
   const form = new FormData();
   form.append("change_reason", changeReason);
   if (file) form.append("file", file);
+  else if (content !== undefined) form.append("content", content);
   return apiFetch(`${BASE}/syllabi/${id}/`, { method: "PUT", body: form });
 }
 
@@ -104,12 +108,13 @@ export function syllabusFileUrl(file) {
 // ---------- Syllabus del curso: Admin de Carrera ----------
 
 // Los syllabus de su carrera, menos los borradores: { id, course, status, submitted_at, submitted_by }.
-// Sin filtro, para contar cuántos hay en cada estado. El PDF y el motivo del cambio están en el detalle.
+// Sin filtro, para contar cuántos hay en cada estado. El PDF o el texto y el motivo del cambio están
+// en el detalle.
 export function getReviewableSyllabi() {
   return apiFetch(`${BASE}/syllabi/`);
 }
 
-// El mismo detalle que ve el profesor, con `file` y `change_reason`.
+// El mismo detalle que ve el profesor, con `file` o `content` y `change_reason`.
 export const getSyllabusForReview = getSyllabus;
 
 export function approveSyllabus(id) {

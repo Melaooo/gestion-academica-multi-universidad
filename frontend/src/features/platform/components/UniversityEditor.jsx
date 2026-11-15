@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button, Card, Field, FormGrid, Notice, PageActions, Toggle } from "../../../components/ui";
 import useSuperadminApi from "../hooks/useSuperadminApi";
+import PaletteField from "../PaletteField";
 import { adminError, fieldMessage } from "./adminErrors";
 import ConfirmDialog from "./ConfirmDialog";
 
 const SUPPORT_ERROR_ID = "university-support-error";
 
-// Formulario de alta y edición de una universidad para el SuperAdmin (E1-03 y E1-05).
-// El Admin de Universidad usa UniversityForm.
+// Formulario de alta y edición de una universidad para el SuperAdmin (E1-03 y E1-05), con su
+// paleta de colores (E1-30). El Admin de Universidad usa UniversityForm.
 export default function UniversityEditor({ university, onSaved }) {
   const { request, isActive } = useSuperadminApi();
   const editing = Boolean(university);
@@ -64,6 +65,7 @@ export default function UniversityEditor({ university, onSaved }) {
     const body = {
       name: form.get("name").trim(),
       domain: form.get("domain").trim().toLowerCase(),
+      palette: form.get("palette"),
     };
     if (editing) {
       body.uses_support_roles = form.get("uses_support_roles") === "on";
@@ -162,6 +164,7 @@ export default function UniversityEditor({ university, onSaved }) {
               )}
             </>
           )}
+          <PaletteField defaultValue={university?.palette} disabled={pending} error={fieldMessage(errors.palette)} />
           <PageActions>
             <Button type="submit" size="lg" pending={pending}>
               {pending ? "Guardando…" : editing ? "Guardar cambios" : "Registrar universidad"}

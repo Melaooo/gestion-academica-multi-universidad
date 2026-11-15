@@ -200,6 +200,197 @@
   letter-spacing: normal;
 }
 
+/* ---------- Syllabus redactado en la plataforma (E3-14) ---------- */
+/* Elegir entre subir un PDF y redactarlo: chips de filtro (components/ui), sobre el contenido. */
+.sga-syllabus-format {
+  display: grid;
+  gap: var(--sga-space-2);
+}
+
+.sga-syllabus-editor {
+  display: grid;
+  gap: var(--sga-space-3);
+}
+
+/* Pestañas «Escribir» y «Vista previa», con el aspecto de los chips de filtro. */
+.sga-syllabus-tabs {
+  display: flex;
+  gap: var(--sga-space-2);
+}
+
+.sga-syllabus-tabs .sga-filter[aria-selected="true"] {
+  background: var(--sga-neutral-bg);
+  border-color: var(--sga-control);
+  color: var(--sga-text);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-editor .sga-textarea {
+  width: 100%;
+  font-variant-numeric: normal;
+}
+
+.sga-syllabus-counter {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+  text-align: right;
+}
+
+/* El Markdown ya convertido: títulos por debajo del h1 de la pantalla, listas y tablas legibles. */
+.sga-syllabus-text {
+  display: grid;
+  gap: var(--sga-space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sga-syllabus-text h1,
+.sga-syllabus-text h2 {
+  font-size: var(--sga-fs-section);
+  line-height: var(--sga-lh-section);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-text h3,
+.sga-syllabus-text h4,
+.sga-syllabus-text h5,
+.sga-syllabus-text h6 {
+  font-size: var(--sga-fs-card);
+  line-height: var(--sga-lh-card);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-text ul,
+.sga-syllabus-text ol {
+  display: grid;
+  gap: var(--sga-space-1);
+  padding-left: var(--sga-space-6);
+}
+
+.sga-syllabus-text a {
+  color: var(--sga-accent-ink);
+  text-decoration: underline;
+}
+
+.sga-syllabus-text blockquote {
+  margin: 0;
+  padding-left: var(--sga-space-4);
+  border-left: 3px solid var(--sga-border);
+  color: var(--sga-muted);
+}
+
+.sga-syllabus-text code {
+  padding: 0 var(--sga-space-1);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-raised);
+  font-size: var(--sga-fs-label);
+}
+
+.sga-syllabus-text pre {
+  overflow-x: auto;
+  padding: var(--sga-space-3);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-raised);
+}
+
+.sga-syllabus-text pre code {
+  padding: 0;
+}
+
+.sga-syllabus-text table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.sga-syllabus-text th,
+.sga-syllabus-text td {
+  padding: var(--sga-space-2) var(--sga-space-3);
+  border: 1px solid var(--sga-border);
+  text-align: left;
+}
+
+.sga-syllabus-text th {
+  background: var(--sga-raised);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-syllabus-text hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--sga-rule);
+}
+
+/* La vista previa y el texto en la revisión van en un recuadro, como un documento. */
+.sga-syllabus-text--preview,
+.sga-syllabus-text--boxed {
+  padding: var(--sga-card-pad);
+  border: 1px solid var(--sga-border);
+  border-radius: var(--sga-radius-card);
+  background: var(--sga-surface);
+}
+
+.sga-syllabus-text--boxed {
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+/* Título del texto vigente o propuesto, con su fecha y el botón para descargarlo. */
+.sga-syllabus-text-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sga-space-2) var(--sga-space-4);
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* «Descargar PDF» (DownloadPdfButton): al imprimir, solo se ve la hoja del syllabus. En
+   pantalla la hoja nunca se muestra. */
+.sga-syllabus-print {
+  display: none;
+}
+
+@media print {
+  body.sga-printing {
+    background: var(--sga-surface);
+  }
+
+  body.sga-printing > :not(.sga-syllabus-print) {
+    display: none !important;
+  }
+
+  body.sga-printing > .sga-syllabus-print {
+    display: grid;
+    gap: var(--sga-space-6);
+    color: var(--sga-text);
+  }
+
+  .sga-syllabus-print header {
+    display: grid;
+    gap: var(--sga-space-1);
+    padding-bottom: var(--sga-space-4);
+    border-bottom: 1px solid var(--sga-border);
+  }
+
+  .sga-syllabus-print h1 {
+    font-size: var(--sga-fs-title);
+    line-height: var(--sga-lh-title);
+    font-weight: var(--sga-fw-semibold);
+  }
+
+  .sga-syllabus-print header p {
+    color: var(--sga-muted);
+  }
+
+  .sga-syllabus-print .sga-syllabus-text table {
+    display: table;
+  }
+}
+
 @media (max-width: 767px) {
   .sga-syllabus-grid,
   .sga-syllabus-fields {

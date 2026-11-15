@@ -202,7 +202,7 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     rows[1].focus();
     fireEvent.keyDown(rows[1], { key: "Enter" });
 
-    expect(await screen.findByText("PDF adjunto")).toBeTruthy();
+    expect(await screen.findByText("PDF adjunto o texto redactado")).toBeTruthy();
     expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["false", "true"]);
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "ICC2304 · Bases de Datos" }));
     // La columna de acciones tiene encabezado para lectores de pantalla.
@@ -253,8 +253,8 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Revisar syllabus de ICC2304" }));
 
-    expect(await screen.findByText("PDF adjunto")).toBeTruthy();
-    expect(check("PDF adjunto")).toBe("cumple");
+    expect(await screen.findByText("PDF adjunto o texto redactado")).toBeTruthy();
+    expect(check("PDF adjunto o texto redactado")).toBe("cumple");
     expect(api.getSyllabusForReview).toHaveBeenCalledWith(3);
     expect(screen.getByRole("link", { name: "Abrir PDF: Syllabus_ICC2304.pdf (abre en otra pestaña)" }).getAttribute("href")).toBe(
       "http://api/api/syllabus/syllabi/3/file/",
@@ -296,5 +296,32 @@ describe("ReviewQueuePage (E3-07, E3-08, E3-09)", () => {
     ).toBeTruthy();
     // El tipo que falló se cuenta como "—", no como 0.
     expect(document.querySelector(".sga-metric__caption").textContent).toBe("por revisar: — syllabus · 1 cronograma");
+  });
+});
+
+describe("ReviewQueuePage: syllabus redactado (E3-14)", () => {
+  it("revisa el texto en la misma tarjeta, sin PDF, y lo puede descargar", async () => {
+    mockQueue([], [SYLLABUS_SUMMARY]);
+    api.getSyllabusForReview.mockResolvedValue({ ...SYLLABUS, file: null, content: "## Evaluaciones\n\n- Dos pruebas." });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar syllabus de ICC2304" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Evaluaciones" })).toBeTruthy();
+    expect(check("PDF adjunto o texto redactado")).toBe("cumple");
+    expect(screen.getByText("Texto redactado · propuesta enviada el 17-10-2026")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Abrir PDF/ })).toBeNull();
+  });
+
+  it("sin PDF ni texto, la revisión automática no se cumple", async () => {
+    mockQueue([], [SYLLABUS_SUMMARY]);
+    api.getSyllabusForReview.mockResolvedValue({ ...SYLLABUS, file: null, content: null });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar syllabus de ICC2304" }));
+
+    expect(await screen.findByText("PDF adjunto o texto redactado")).toBeTruthy();
+    expect(check("PDF adjunto o texto redactado")).toBe("no cumple");
   });
 });

@@ -8,6 +8,7 @@ import UniversityActionsMenu from "./components/UniversityActionsMenu";
 import UniversityOperationDialog from "./components/UniversityOperationDialog";
 import useUniversityOperations from "./hooks/useUniversityOperations";
 import useUniversityResource from "./hooks/useUniversityResource";
+import { paletteLabel } from "./palette";
 
 const SUMMARY_COLUMNS = [
   { key: "field", label: "Campo", width: "40%", header: true },
@@ -51,6 +52,7 @@ function UniversityContent({ university, operations }) {
           rows={[
             { id: "name", field: "Nombre", value: university.name },
             { id: "domain", field: "Dominio institucional", value: university.domain },
+            { id: "palette", field: "Paleta de colores", value: paletteLabel(university.palette) },
           ]}
           caption={`Datos de ${university.name}`}
         />
