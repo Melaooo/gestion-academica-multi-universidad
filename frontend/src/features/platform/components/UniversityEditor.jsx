@@ -65,7 +65,10 @@ export default function UniversityEditor({ university, onSaved }) {
       name: form.get("name").trim(),
       domain: form.get("domain").trim().toLowerCase(),
     };
-    if (editing) body.uses_support_roles = form.get("uses_support_roles") === "on";
+    if (editing) {
+      body.uses_support_roles = form.get("uses_support_roles") === "on";
+      body.min_attendance = Number(form.get("min_attendance"));
+    }
     const invalid = {};
     if (!body.name) invalid.name = "Escribe el nombre de la universidad.";
     if (!body.domain) invalid.domain = "Escribe el dominio institucional.";
@@ -128,6 +131,20 @@ export default function UniversityEditor({ university, onSaved }) {
           </FormGrid>
           {editing && (
             <>
+              <Field
+                label="Asistencia mínima (%)"
+                name="min_attendance"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                inputMode="numeric"
+                defaultValue={university.min_attendance ?? 70}
+                required
+                readOnly={pending}
+                hint="Entre 0 y 100. La auditoría del curso marca a los alumnos con menos asistencia (E7-03)."
+                error={fieldMessage(errors.min_attendance)}
+              />
               <Toggle
                 name="uses_support_roles"
                 label="Usa ayudantes y correctores"

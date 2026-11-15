@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import Role, RoleAssignment, User
 
-from .models import University
+from .models import MIN_ATTENDANCE_OUT_OF_RANGE, University
 
 UNIVERSITIES_URL = '/api/institutions/universities/'
 SESSION_URL = '/api/accounts/session/'
@@ -179,7 +179,7 @@ class ListUniversitiesTests(UniversityApiTestCase):
 
         response = self.client.get(UNIVERSITIES_URL)
 
-        self.assertEqual(set(response.json()[0]), {'id', 'name', 'domain', 'is_active', 'uses_support_roles'})
+        self.assertEqual(set(response.json()[0]), {'id', 'name', 'domain', 'is_active', 'uses_support_roles', 'min_attendance'})
 
 
 class DeactivateUniversityTests(UniversityApiTestCase):
@@ -314,6 +314,7 @@ class UniversityDetailTests(UniversityApiTestCase):
                 'domain': 'prueba.cl',
                 'is_active': True,
                 'uses_support_roles': True,
+                'min_attendance': 70,
             },
         )
 
@@ -811,3 +812,40 @@ class DeleteUniversityAdminTests(UniversityApiTestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertTrue(User.objects.filter(pk=profesor.pk).exists())
+
+
+class MinAttendanceTests(UniversityApiTestCase):
+    """La asistencia mínima de la universidad, que usa la auditoría del curso (E7-03)."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin_client = APIClient()
+        self.admin_client.force_login(self.add_user(self.prueba))
+
+    def configure(self, value):
+        return self.admin_client.patch(university_url(self.prueba), {'min_attendance': value}, format='json')
+
+    def test_una_universidad_nueva_tiene_70_por_ciento(self):
+        response = self.client.post(UNIVERSITIES_URL, {'name': 'Nueva', 'domain': 'nueva.cl'}, format='json')
+
+        self.assertEqual(response.json()['min_attendance'], 70)
+
+    def test_el_admin_de_universidad_la_cambia(self):
+        response = self.configure(75)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['min_attendance'], 75)
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).min_attendance, 75)
+        self.assertEqual(self.admin_client.get(university_url(self.prueba)).json()['min_attendance'], 75)
+
+    def test_acepta_los_extremos(self):
+        self.assertEqual(self.configure(0).status_code, 200)
+        self.assertEqual(self.configure(100).status_code, 200)
+
+    def test_rechaza_un_valor_fuera_de_rango(self):
+        for value in (-1, 101):
+            response = self.configure(value)
+
+            self.assertEqual(response.status_code, 400, value)
+            self.assertEqual(response.json()['min_attendance'], [MIN_ATTENDANCE_OUT_OF_RANGE])
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).min_attendance, 70)

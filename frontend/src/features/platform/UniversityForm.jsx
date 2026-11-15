@@ -6,8 +6,8 @@ import "./platform.css";
 
 const errorText = (value) => (Array.isArray(value) ? value.join(" ") : value);
 
-// Formulario para editar una universidad: nombre y dominio (E1-05) y roles de apoyo
-// (E1-09). Lo usa el Admin de Universidad; SuperAdmin usa UniversityEditor.
+// Formulario para editar una universidad: nombre y dominio (E1-05), roles de apoyo (E1-09) y
+// asistencia mínima (E7-03). Lo usa el Admin de Universidad; SuperAdmin usa UniversityEditor.
 // onSaved recibe la universidad guardada.
 export default function UniversityForm({ university, onSaved, cancelTo }) {
   // Errores de la API: uno por campo, o un detail general.
@@ -25,6 +25,7 @@ export default function UniversityForm({ university, onSaved, cancelTo }) {
       name: form.get("name"),
       domain: form.get("domain").trim().toLowerCase(),
       uses_support_roles: form.get("uses_support_roles") === "on",
+      min_attendance: Number(form.get("min_attendance")),
     };
   }
 
@@ -67,6 +68,19 @@ export default function UniversityForm({ university, onSaved, cancelTo }) {
           autoCapitalize="none"
           required
           error={errorText(errors.domain)}
+        />
+        <Field
+          label="Asistencia mínima (%)"
+          name="min_attendance"
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          inputMode="numeric"
+          defaultValue={university.min_attendance ?? 70}
+          required
+          hint="Entre 0 y 100. La auditoría del curso marca a los alumnos con menos asistencia (E7-03)."
+          error={errorText(errors.min_attendance)}
         />
       </FormGrid>
       <Toggle

@@ -1,8 +1,9 @@
-from django.core.validators import DomainNameValidator
+from django.core.validators import DomainNameValidator, MaxValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
 ACTIVE_NAME_TAKEN = 'Ya existe una universidad activa con este nombre.'
+MIN_ATTENDANCE_OUT_OF_RANGE = 'La asistencia mínima debe estar entre 0 y 100 %.'
 
 
 class UniversityManager(models.Manager):
@@ -30,6 +31,10 @@ class University(models.Model):
     is_active = models.BooleanField('activa', default=True)
     # E1-09: si se desactiva, no se asignan nuevos ayudantes ni correctores (E2-18).
     uses_support_roles = models.BooleanField('usa ayudantes y correctores', default=True)
+    # Asistencia mínima de la universidad, en %: la auditoría del curso marca a quien esté por debajo (E7-03).
+    min_attendance = models.PositiveSmallIntegerField(
+        'asistencia mínima (porcentaje)', default=70, validators=[MaxValueValidator(100)]
+    )
 
     objects = UniversityManager()
 

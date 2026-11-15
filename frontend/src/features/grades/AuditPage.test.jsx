@@ -39,14 +39,14 @@ afterEach(() => {
 });
 
 describe("AuditPage (E7-02)", () => {
-  it("muestra las secciones con sus cambios de notas y enlaza al historial", async () => {
+  it("muestra las secciones con sus cambios de notas y enlaza a su revisión", async () => {
     apiFetch.mockResolvedValue([SOFTWARE, DATABASES]);
     renderPage();
 
     await screen.findByText(/ICC4204 ·/);
     expect(screen.getByText("1 sección con notas modificadas")).toBeTruthy();
     expect(within(row("ICC4204")).getByText("2")).toBeTruthy();
-    expect(within(row("ICC4204")).getByRole("link", { name: /Ver el historial de ICC4204/ }).getAttribute("href")).toBe(
+    expect(within(row("ICC4204")).getByRole("link", { name: /Revisar ICC4204/ }).getAttribute("href")).toBe(
       "/auditoria/1",
     );
   });

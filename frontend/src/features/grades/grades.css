@@ -157,3 +157,12 @@
     text-align: left;
   }
 }
+
+/* Revisión automática de una sección antes del cierre del acta (E7-03): un chequeo por línea. */
+.sga-audit-checks {
+  display: grid;
+  gap: var(--sga-space-2);
+  margin: var(--sga-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}

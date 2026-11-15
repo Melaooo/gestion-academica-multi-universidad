@@ -2,10 +2,10 @@ import OrgGuard from "../organization/OrgGuard";
 import AuditPage from "./AuditPage";
 import GradeEntryPage from "./GradeEntryPage";
 import GradebookPage from "./GradebookPage";
-import GradeHistoryPage from "./GradeHistoryPage";
 import MyGradesPage from "./MyGradesPage";
 import PendingGradesPage from "./PendingGradesPage";
 import RecordsPage from "./RecordsPage";
+import SectionAuditPage from "./SectionAuditPage";
 import SectionEvaluationsPage from "./SectionEvaluationsPage";
 import SupportGradesPage from "./SupportGradesPage";
 
@@ -33,14 +33,14 @@ export const gradesRoutes = [
     element: <OrgGuard roles={["student"]} allowSuperadmin={false} />,
     children: [{ path: "mis-notas", element: <MyGradesPage /> }],
   },
-  // El estado de las actas de su facultad (E7-04) y el historial de cambios de notas (E7-02), solo
-  // del Admin de Facultad.
+  // El estado de las actas de su facultad (E7-04), y la revisión de cada sección (E7-03) con su historial
+  // de cambios de notas (E7-02), solo del Admin de Facultad.
   {
     element: <OrgGuard roles={["faculty_admin"]} allowSuperadmin={false} />,
     children: [
       { path: "actas", element: <RecordsPage /> },
       { path: "auditoria", element: <AuditPage /> },
-      { path: "auditoria/:sectionId", element: <GradeHistoryPage /> },
+      { path: "auditoria/:sectionId", element: <SectionAuditPage /> },
     ],
   },
 ];

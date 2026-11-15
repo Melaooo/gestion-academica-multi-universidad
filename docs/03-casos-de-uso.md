@@ -125,7 +125,7 @@ Como Admin de Universidad, quiero editar los datos de mi propia universidad, par
 
 **En la aplicación**
 
-- Pantalla `/mi-universidad`, enlazada desde `/inicio`. API: `GET` y `PATCH /api/institutions/universities/<id>/`, con nombre, dominio y uso de roles de apoyo (E1-09).
+- Pantalla `/mi-universidad`, enlazada desde `/inicio`. API: `GET` y `PATCH /api/institutions/universities/<id>/`, con nombre, dominio, uso de roles de apoyo (E1-09) y asistencia mínima (`min_attendance`, un entero de 0 a 100, 70 % por defecto), que usa la auditoría del curso (E7-03). Un valor fuera de rango responde 400 en `min_attendance`.
 - Para el Admin de Universidad, otra universidad responde 404, como si no existiera. Los demás roles reciben 403.
 - El nuevo dominio no puede ser el de otra universidad, aunque esté desactivada, ni uno que ya usen otras cuentas, como el del SuperAdmin.
 - Al cambiar el dominio, cambia también el correo de todos los usuarios de la universidad (la misma parte antes del arroba con el dominio nuevo). La pantalla pide confirmación antes de guardar.
@@ -1793,9 +1793,31 @@ Como Admin de Facultad, quiero consultar el historial de modificaciones de una n
 
 **En la aplicación**
 
-- `/auditoria` lista las secciones de su facultad con cuántas notas se modificaron (`GET /api/grades/records/`, campo `changes_count`). «Ver historial» lleva a `/auditoria/<id>`.
+- `/auditoria` lista las secciones de su facultad con cuántas notas se modificaron (`GET /api/grades/records/`, campo `changes_count`). «Revisar» lleva a `/auditoria/<id>`, la revisión de la sección (E7-03), donde está el historial.
 - `/auditoria/<id>` muestra los cambios de la sección del más antiguo al más nuevo, con la evaluación y el alumno de cada uno, y un buscador por alumno o evaluación. API: `GET /api/grades/records/<id>/changes/`.
 - Un alumno que se desinscribió después del cambio sigue en el historial y en `changes_count`, marcado como «Retirado» (`enrolled: false` en cada cambio).
+- Una sección de otra facultad o de otra universidad responde 404, igual que una que no existe. Cualquier otro rol recibe 403.
+
+### E7-03 · Auditar curso antes del cierre
+
+Como Admin de Facultad, quiero revisar la información académica de un curso antes de cerrar su acta, para detectar problemas pendientes.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede revisar la información académica de una sección antes de cerrar su acta.
+2. La revisión permite identificar el estado de las notas, asistencia e historial de cambios disponibles para la sección.
+3. La auditoría se limita a secciones de la propia facultad.
+4. Desde la revisión se puede identificar si el acta todavía permanece abierta.
+
+**En la aplicación**
+
+- `/auditoria` lista las secciones de la facultad; «Revisar» lleva a `/auditoria/<id>`, la revisión de la sección. API: `GET /api/grades/records/<id>/audit/`, y `GET /api/grades/records/<id>/changes/` para los cambios de notas (E7-02).
+- Arriba dice si el acta está abierta («se cierra al terminar el …») o cerrada («se cerró al terminar el …»), porque el acta se cierra al terminar el día de cierre de notas (E7-05).
+- **Revisión automática:** marca los problemas pendientes antes del cierre: la sección no tiene evaluaciones, las ponderaciones no suman 100 %, hay notas pendientes de validación, algún alumno no tiene nota oficial en alguna evaluación, no hay clases de asistencia registradas (si tiene alumnos), o algún alumno está bajo la asistencia mínima de la universidad.
+- **Notas:** cuántas evaluaciones hay, cuánto suman las ponderaciones, cuántas notas oficiales, pendientes y rechazadas, y qué alumnos no tienen nota oficial en qué evaluaciones. «Ver reporte de notas» lleva al reporte de la sección (E10-04).
+- **Asistencia:** cuántas clases hay registradas y el porcentaje de la sección: las marcas de todos los inscritos sumadas, con la regla de E5-04, como los reportes de E10 (punto 12 del acuerdo de indicadores). Además, los alumnos con marcas cuyo porcentaje (E5-04) es menor que la asistencia mínima de la universidad (`min_attendance`, 70 % por defecto), con su porcentaje.
+- **Historial:** los cambios de notas (E7-02) y las correcciones de asistencia (E5-03, `AttendanceEvent`), en orden cronológico, con los alumnos retirados marcados.
+- Cuentan los alumnos inscritos hoy, como en el libro de notas y la asistencia consolidada.
 - Una sección de otra facultad o de otra universidad responde 404, igual que una que no existe. Cualquier otro rol recibe 403.
 
 ### E7-04 · Consultar estado del acta
@@ -2312,4 +2334,4 @@ Las historias que siguen todavía no tienen código aprobado. Sus historias comp
 
 | Épica | Historias |
 |---|---|
-| **E7 · Auditoría y cierre de actas** (2 pendientes) | E7-03 Auditar curso antes del cierre · E7-09 Aprobar excepción |
+| **E7 · Auditoría y cierre de actas** (1 pendiente) | E7-09 Aprobar excepción |

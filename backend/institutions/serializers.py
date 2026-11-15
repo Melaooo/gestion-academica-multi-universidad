@@ -5,20 +5,32 @@ from rest_framework import serializers
 from accounts.models import Role, User
 from accounts.services import create_account
 
-from .models import ACTIVE_NAME_TAKEN, University
+from .models import ACTIVE_NAME_TAKEN, MIN_ATTENDANCE_OUT_OF_RANGE, University
 
 
 class UniversitySerializer(serializers.ModelSerializer):
     """
-    Universidad (E1-03 y E1-05), con su configuración de roles de apoyo (E1-09).
+    Universidad (E1-03 y E1-05), con su configuración de roles de apoyo (E1-09) y su asistencia
+    mínima, que usa la auditoría del curso (E7-03).
 
     Al cambiar el dominio cambia también el correo de todos sus usuarios: misma
     parte antes del arroba, con el dominio nuevo.
     """
 
+    # Django arma estos mensajes con `%`: el «%» del texto va escapado como «%%».
+    min_attendance = serializers.IntegerField(
+        min_value=0,
+        max_value=100,
+        required=False,
+        error_messages={
+            'min_value': MIN_ATTENDANCE_OUT_OF_RANGE.replace('%', '%%'),
+            'max_value': MIN_ATTENDANCE_OUT_OF_RANGE.replace('%', '%%'),
+        },
+    )
+
     class Meta:
         model = University
-        fields = ['id', 'name', 'domain', 'is_active', 'uses_support_roles']
+        fields = ['id', 'name', 'domain', 'is_active', 'uses_support_roles', 'min_attendance']
         read_only_fields = ['is_active']
         # La unicidad del dominio se revisa en validate_domain, después de pasarlo a minúsculas.
         extra_kwargs = {'domain': {'validators': []}}

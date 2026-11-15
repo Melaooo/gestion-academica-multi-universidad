@@ -252,7 +252,7 @@ describe("Edición SuperAdmin e integración institucional", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mutations()[0][0]).toBe(`${URL}1/`);
     expect(mutations()[0][1].method).toBe("PATCH");
-    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: "Nuevo nombre", domain: "austral.cl", uses_support_roles: false });
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: "Nuevo nombre", domain: "austral.cl", uses_support_roles: false, min_attendance: 70 });
   });
   it("exige confirmar el cambio de dominio, permite cancelar y evita dobles PATCH", async () => {
     mount("/superadmin/universidades/1/editar"); await screen.findByDisplayValue(active.name);
@@ -322,6 +322,16 @@ describe("Edición SuperAdmin e integración institucional", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mutations()).toHaveLength(0);
+  });
+  it("el Admin de Universidad cambia la asistencia mínima de su universidad (E7-03)", async () => {
+    session = { authenticated: true, user: { email: "admin@austral.cl", roles: ["university_admin"], university: { id: 1, name: active.name } } };
+    mount("/mi-universidad"); await screen.findByDisplayValue(active.name);
+    const field = screen.getByLabelText("Asistencia mínima (%)");
+    expect(field.value).toBe("70");
+    fireEvent.change(field, { target: { value: "75" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({ name: active.name, domain: "austral.cl", uses_support_roles: true, min_attendance: 75 });
   });
 });
 

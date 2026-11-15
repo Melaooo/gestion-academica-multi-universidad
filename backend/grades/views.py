@@ -11,6 +11,8 @@ from academics.views import SECTION_INACTIVE, SECTION_NOT_FOUND, _taught_section
 from accounts.models import Role
 from accounts.permissions import HasRole
 from accounts.scoping import filter_by_university
+from attendance.models import AttendanceEvent, AttendanceStatus
+from attendance.services import attendance_percentage, student_totals
 from organization.permissions import IsFacultyAdmin
 from organization.views import _get_or_404
 from user_management.services import SUPPORT_ROLES_DISABLED
@@ -532,5 +534,93 @@ def grade_changes(request, pk):
                 }
                 for change in changes
             ],
+        }
+    )
+
+
+@api_view(['GET'])
+@permission_classes([IsFacultyAdmin])
+def section_audit(request, pk):
+    """
+    La revisión de una sección de la facultad del Admin de Facultad antes de que se cierre su acta
+    (E7-03): el estado del acta, de las notas y de la asistencia (con los alumnos bajo la asistencia
+    mínima de la universidad), y las correcciones de asistencia.
+    Los cambios de notas están en `grade_changes` (E7-02). Solo consulta: los problemas los detecta
+    la pantalla con estos datos. Una sección de otra facultad o de otra universidad responde 404,
+    igual que una que no existe.
+
+    Cuentan los alumnos inscritos hoy, como en el libro de notas (E6-07) y en la asistencia
+    consolidada (E5-04).
+    """
+    section = _get_or_404(_faculty_sections(request), SECTION_NOT_FOUND, pk=pk)
+    evaluations = list(section.evaluations.all())
+    enrollments = list(section.enrollments.filter(is_active=True).select_related('student__profile'))
+
+    # Notas: cuántas hay en cada estado y qué evaluaciones le faltan a cada alumno (sin nota oficial).
+    status_counts = dict.fromkeys(Grade.Status.values, 0)
+    official = set()
+    for enrollment_id, evaluation_id, grade_status in Grade.objects.filter(
+        evaluation__section=section, enrollment__in=enrollments
+    ).values_list('enrollment_id', 'evaluation_id', 'status'):
+        status_counts[grade_status] += 1
+        if grade_status == Grade.Status.OFFICIAL:
+            official.add((enrollment_id, evaluation_id))
+    incomplete = []
+    for enrollment in enrollments:
+        missing = [evaluation.name for evaluation in evaluations if (enrollment.pk, evaluation.pk) not in official]
+        if missing:
+            incomplete.append({'student': user_data(enrollment.student), 'missing': missing})
+
+    # Asistencia de la sección: las marcas de todos los inscritos sumadas, con la regla de E5-04, como los
+    # reportes (punto 12 del acuerdo de indicadores). Debajo del mínimo de la universidad queda cada alumno
+    # con marcas cuyo porcentaje (E5-04) es menor.
+    totals = student_totals(section)
+    marked = [(enrollment, totals[enrollment.pk]) for enrollment in enrollments if enrollment.pk in totals]
+    section_counts = dict.fromkeys(AttendanceStatus.values, 0)
+    for _, counts in marked:
+        for mark, total in counts.items():
+            section_counts[mark] += total
+    minimum = section.academic_period.university.min_attendance
+    below = []
+    for enrollment, counts in marked:
+        percentage = attendance_percentage(**counts)
+        if percentage < minimum:
+            below.append({'student': user_data(enrollment.student), 'percentage': percentage})
+    corrections = (
+        AttendanceEvent.objects.filter(record__class_session__section=section)
+        .select_related('record__class_session', 'record__enrollment__student__profile', 'user__profile')
+        .order_by('created_at', 'pk')
+    )
+    labels = dict(AttendanceStatus.choices)
+
+    return Response(
+        {
+            'section': {**_record_data(section), 'course_id': section.course_id},
+            'students': len(enrollments),
+            'grades': {
+                'evaluations': [evaluation_data(evaluation) for evaluation in evaluations],
+                'weights': weights_summary(evaluations),
+                'counts': status_counts,
+                'incomplete': incomplete,
+            },
+            'attendance': {
+                'classes': section.class_sessions.count(),
+                'average': attendance_percentage(**section_counts),
+                'minimum': minimum,
+                'below': below,
+                'corrections': [
+                    {
+                        'id': event.pk,
+                        'date': event.record.class_session.date,
+                        'student': user_data(event.record.enrollment.student),
+                        'enrolled': event.record.enrollment.is_active,
+                        'previous_status': labels[event.previous_status],
+                        'new_status': labels[event.new_status],
+                        'changed_by': user_data(event.user),
+                        'changed_at': event.created_at,
+                    }
+                    for event in corrections
+                ],
+            },
         }
     )

@@ -171,7 +171,20 @@ E7-01 no decía cuándo se pide la justificación ni qué cuenta como modificaci
 - **Venga de donde venga:** todo cambio de una nota oficial deja registro. El guardado está en `save_official_grades` (`grades/services.py`), que usan el ingreso de notas y las excepciones: una solicitud aplicada al reabrirse el acta queda con su justificación como motivo y a nombre de quien la pidió, y E7-09 usará la misma función: al aprobar una excepción, el registro lleva la justificación de la solicitud como motivo y a quien la pidió como autor, igual que al aplicarse sola, y quien la autorizó queda en la solicitud. La adapta el PR que se integre segundo entre #80 y #93. Así `exceptions` sigue usando `grades` sin que `grades` dependa de ella. Se decidió en la revisión del PR #80, para que el historial no tenga saltos.
 - **Inmutable:** el registro no se edita ni se borra desde la aplicación ni desde `/admin/`, y una nota con registro no se puede borrar.
 - **Alumnos retirados:** el cambio de la nota de un alumno que después se desinscribió sigue en el historial, marcado como «Retirado».
-- **Dónde se consulta:** en «Auditoría», por sección, en orden cronológico (E7-02). La auditoría del curso (E7-03) se sumará a esa misma sección.
+- **Dónde se consulta:** en «Auditoría», por sección, en orden cronológico (E7-02), dentro de la revisión de la sección (E7-03).
+
+## Auditoría del curso (E7-03)
+
+E7-03 no dice qué cuenta como problema pendiente ni cómo se ve la revisión. Se definió:
+
+- **Una pantalla por sección:** `/auditoria/<id>` junta el estado del acta, las notas, la asistencia y los historiales de cambios de notas y de correcciones de asistencia. Se entra desde «Auditoría», junto al historial de E7-02.
+- **Problemas pendientes:** una revisión automática, como la de las propuestas de E3, marca lo que conviene resolver antes del cierre: sin evaluaciones, ponderaciones que no suman 100 %, notas pendientes de validación, alumnos sin nota oficial en alguna evaluación, y una sección con alumnos sin clases de asistencia registradas, y alumnos bajo la asistencia mínima.
+- **Asistencia mínima:** cada universidad define la suya (`min_attendance`, de 0 a 100, 70 % por defecto), en «Mi universidad» o el SuperAdmin al editarla. La revisión marca a cada alumno inscrito con marcas cuyo porcentaje (E5-04) es menor. Se decidió en la revisión del PR #95; antes ninguna tarjeta definía un mínimo.
+- **Asistencia de la sección:** suma las marcas de todos los inscritos y aplica la regla de E5-04 una sola vez, sin promediar los porcentajes de cada alumno, y redondea los ,5 hacia arriba. Sigue el punto 12 del acuerdo de indicadores, como los reportes de E10, para que una sección muestre el mismo porcentaje en todas partes. Se decidió en la revisión del PR #95.
+- **Cuándo se cerró:** el acta se cierra al terminar el día de cierre de notas, así que la revisión dice «se cerró al terminar el …», no «cerrada desde el …».
+- **Solo consulta:** la revisión no cambia nada ni bloquea el cierre automático (E7-05). El detalle de las notas está en el reporte de la sección (E10-04), al que enlaza.
+- **Correcciones de asistencia:** se muestran por primera vez (quedaban en `AttendanceEvent` sin pantalla), en orden cronológico, con la marca anterior y la nueva.
+- **Datos de otras apps:** la revisión está en `grades` y lee la asistencia con las funciones de `attendance` (`student_totals`, `attendance_percentage`), sin duplicar sus reglas ni cambiar esa app.
 
 ## Excepciones de notas
 
@@ -272,7 +285,7 @@ Decisiones al construir los reportes del Admin de Facultad (notas por curso y se
 | Eliminar una clase o cambiar su fecha | Ninguna historia lo pide; solo se corrigen las marcas (E5-03) |
 | Mínimo de asistencia | Ninguna tarjeta lo define; el resumen muestra el porcentaje sin destacar a nadie (E5-04) |
 | Registrar un Directorio desde la aplicación | Ninguna historia lo pide; hoy solo se asigna el rol y sus universidades desde `/admin/` (ver [Reportes y el Directorio](#reportes-y-el-directorio-épica-10)) |
-| Bitácora de auditoría de otros cambios (asistencia, material) | Ya quedan en `AttendanceEvent` y `MaterialEvent`, pero sin pantalla; E7-03 podría mostrarlos |
+| Bitácora de cambios del material | Queda en `MaterialEvent`, sin pantalla; las correcciones de asistencia ya se ven en la auditoría del curso (E7-03) |
 | Copias de seguridad de la base | El plan Free de Render no las tiene |
 | Espacio para el material | La base Free de Render tiene 1 GB para todo; con archivos de hasta 10 MB, caben unos 100 grandes |
 | Límite de intentos de inicio de sesión | El contador es de cada proceso de Gunicorn ([05-arquitectura.md](05-arquitectura.md#limitaciones-conocidas)) |

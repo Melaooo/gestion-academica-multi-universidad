@@ -14,6 +14,7 @@ urlpatterns = [
     path('my-grades/', views.my_grades),
     path('records/', views.records),
     path('records/<int:pk>/changes/', views.grade_changes),
+    path('records/<int:pk>/audit/', views.section_audit),
     path('my-support-sections/<int:pk>/grades/', views.support_grades),
     path('my-support-sections/<int:pk>/evaluations/<int:evaluation_pk>/grades/', views.support_evaluation_grades),
 ]

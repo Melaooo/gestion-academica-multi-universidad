@@ -134,6 +134,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 |---|---|---|---|---|
 | E7-01 Modificar nota con justificación | `/mis-secciones/<id>/evaluaciones/<id>/notas` | `reason` en cada nota de `PUT grades/my-sections/<id>/evaluations/<id>/grades/` | #80 | Terminado |
 | E7-02 Consultar historial de cambios | `/auditoria`, `/auditoria/<id>` | `GET grades/records/`, `GET grades/records/<id>/changes/` | #80 | Terminado |
+| E7-03 Auditar curso antes del cierre | `/auditoria/<id>` | `GET grades/records/<id>/audit/` | [#95](https://github.com/Reth01/berline-grupo04/pull/95) | En revisión |
 | E7-04 Consultar estado del acta | `/actas` | `GET grades/records/` | #79 | Terminado |
 | E7-05 Cerrar acta | Aviso en las pantallas de notas | 409 en los cambios de `grades/` con el acta cerrada | #79 | Terminado |
 | E7-06 Solicitar excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/grades/`, `POST exceptions/my-sections/<id>/requests/` | #81 | Terminado |
@@ -235,7 +236,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mi-historial/<id>/material` | Alumno | E9-04, E9-05 |
 | `/actas` | Admin de Facultad | E7-04 |
 | `/excepciones` | Admin de Facultad | E7-08, E7-10 |
-| `/auditoria`, `/auditoria/<id>` | Admin de Facultad | E7-02 |
+| `/auditoria`, `/auditoria/<id>` | Admin de Facultad | E7-02, E7-03 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |

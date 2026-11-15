@@ -69,6 +69,7 @@ export default function MyUniversityPage() {
               value={university.uses_support_roles ? "Habilitados" : "Deshabilitados"}
               caption="Configuración de nuevas asignaciones"
             />
+            <Metric label="Asistencia mínima" value={`${university.min_attendance ?? 70} %`} caption="Para la auditoría del curso" />
           </MetricStrip>
           <Card title="Resumen" flush>
             <DataTable

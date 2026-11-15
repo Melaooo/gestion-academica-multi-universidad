@@ -44,16 +44,16 @@ const COLUMNS = [
       <Button
         variant="ghost"
         to={`/auditoria/${section.id}`}
-        aria-label={`Ver el historial de ${section.course.code} sección ${section.number}, período ${section.period.code}`}
+        aria-label={`Revisar ${section.course.code} sección ${section.number}, período ${section.period.code}`}
       >
-        Ver historial
+        Revisar
       </Button>
     ),
   },
 ];
 
-// Auditoría del Admin de Facultad: las secciones de su facultad con cuántas notas oficiales se
-// modificaron, para entrar al historial de cada una (E7-02).
+// Auditoría del Admin de Facultad: las secciones de su facultad con su acta y cuántas notas oficiales
+// se modificaron, para entrar a la revisión de cada una (E7-03), con su historial (E7-02).
 export default function AuditPage() {
   const [sections, setSections] = useState(null);
   const [loadError, setLoadError] = useState(null);
