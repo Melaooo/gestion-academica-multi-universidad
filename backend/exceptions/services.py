@@ -8,6 +8,8 @@ from grades.services import save_grades
 from .models import PENDING_REQUEST_EXISTS, SAME_VALUE, ExceptionRequest, ExceptionStatus
 
 GRADE_NOT_OFFICIAL = 'Solo se puede pedir una excepción para una nota oficial.'
+NOT_PENDING = 'Esta solicitud ya fue resuelta.'
+REASON_REQUIRED = 'El motivo de rechazo es obligatorio.'
 
 
 class ExceptionConflict(Exception):
@@ -45,6 +47,32 @@ def request_exception(grade, proposed_value, justification, user):
             justification=justification,
             requested_by=user,
         )
+
+
+def reject_request(exception_request, user, reason):
+    """
+    Rechaza una solicitud pendiente (E7-10) a nombre de `user`, con un motivo que el profesor ve en
+    su sección. La nota oficial no cambia. Devuelve la solicitud, ya rechazada.
+
+    Lanza ExceptionConflict si la solicitud ya no está pendiente. Un motivo vacío es un dato inválido
+    y no un conflicto: lanza ValidationError en el campo 'reason'. El estado va antes que el dato, y
+    se revisa con la solicitud bloqueada.
+    """
+    reason = (reason or '').strip()
+    with transaction.atomic():
+        # Con la solicitud bloqueada, dos resoluciones a la vez se revisan una después de la otra, y
+        # tampoco se cruza con la reapertura del acta (apply_pending_requests).
+        current = ExceptionRequest.objects.select_for_update().get(pk=exception_request.pk)
+        if current.status != ExceptionStatus.PENDING:
+            raise ExceptionConflict(NOT_PENDING)
+        if not reason:
+            raise ValidationError({'reason': [REASON_REQUIRED]})
+        exception_request.status = ExceptionStatus.REJECTED
+        exception_request.rejection_reason = reason
+        exception_request.reviewed_by = user
+        exception_request.reviewed_at = timezone.now()
+        exception_request.save(update_fields=['status', 'rejection_reason', 'reviewed_by', 'reviewed_at'])
+    return exception_request
 
 
 def apply_pending_requests(period):

@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6, el cierre de actas, la solicitud de excepción, la consulta de su estado y las excepciones pendientes (E7-04 a E7-08) y el Directorio de la Épica 10, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6, el cierre de actas, la solicitud de excepción, la consulta de su estado, las excepciones pendientes y su rechazo (E7-04 a E7-08 y E7-10) y el Directorio de la Épica 10, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -164,7 +164,7 @@ Por pedido del cliente, E7-05 pasó de un cierre manual del Admin de Facultad a 
 
 ## Excepciones de notas
 
-El Informe 4 respondió la Q2 de la Entrega 2: con el acta cerrada, el profesor pide una excepción para cambiar una nota y el Admin de Facultad la aprueba o la rechaza (E7-06 a E7-10). Las tarjetas no dicen qué notas admiten una excepción, cuántas solicitudes puede tener una nota ni dónde consulta el profesor las suyas. Para E7-06 a E7-08 se definió:
+El Informe 4 respondió la Q2 de la Entrega 2: con el acta cerrada, el profesor pide una excepción para cambiar una nota y el Admin de Facultad la aprueba o la rechaza (E7-06 a E7-10). Las tarjetas no dicen qué notas admiten una excepción, cuántas solicitudes puede tener una nota ni dónde consulta el profesor las suyas. Para E7-06 a E7-08 y E7-10 se definió:
 
 - **Qué nota:** solo una nota oficial. Las pendientes y las rechazadas de un ayudante o corrector no admiten excepción: las resuelve el profesor (E6-09 a E6-11).
 - **Nota propuesta:** en la escala de 1,0 a 7,0 con un decimal, y distinta de la nota oficial. La justificación es obligatoria.
@@ -178,6 +178,7 @@ El Informe 4 respondió la Q2 de la Entrega 2: con el acta cerrada, el profesor 
 - **Acta cerrada:** la excepción solo se pide con el acta cerrada (E7-05), que además bloquea el ingreso normal de notas. Con el acta abierta responde 409, porque la nota todavía se cambia por el flujo normal.
 - **Si el acta se reabre:** ninguna tarjeta define qué pasa con una solicitud pendiente cuando el Admin de Universidad atrasa la fecha de cierre (E2-03) y el acta se reabre. Se decidió en la revisión del PR #81 que se aplica sola: con el acta abierta el profesor ya cambia la nota sin pedir permiso, y si quedara pendiente, el ingreso de notas (E6-06) podría cambiar la nota y aprobarla después (E7-09) pisaría ese cambio. La nota toma el valor propuesto, oficial y a nombre de quien pidió la excepción, como si la hubiera ingresado, y la solicitud pasa a **Aplicada**, un estado propio, porque nadie la aprobó ni la rechazó. Lo hace una señal de `exceptions` sobre el período, en la misma transacción que lo guarda (por eso la edición del período quedó en una transacción): si algo falla, el acta no se reabre. Solo actúa si el acta pasa de cerrada a abierta, y no con `loaddata`. Mientras el acta esté abierta no se piden excepciones nuevas.
 - **Pendientes de la facultad (E7-08):** el Admin de Facultad las ve en `/excepciones`, una ruta de primer nivel como `/actas`, con su opción en el panel. Vienen de la más antigua a la más nueva, que es el orden para revisarlas, como las propuestas de syllabus (E3-07). La solicitud de un alumno que ya no está inscrito sigue en la lista, marcada: en la pantalla del profesor esos alumnos no cuentan, pero esta lista es para resolver, y una solicitud oculta quedaría Pendiente sin que nadie la viera (se decidió en la revisión del PR #89). La de una sección desactivada también sigue, marcada, y no se aprueba ni se rechaza mientras la sección lo esté, igual que una sección desactivada no recibe notas: E7-09 y E7-10 responden 409, y al reactivarla se puede resolver. El SuperAdmin no entra, igual que en «Mi facultad» y en las actas, porque no tiene una facultad propia.
+- **Rechazo (E7-10):** el Admin de Facultad rechaza una pendiente desde `/excepciones`, con un motivo obligatorio que el profesor ve en las solicitudes de su sección (E7-07). El motivo va en `reason`, como al rechazar una propuesta de syllabus (E3-09). La nota oficial no se toca y, como deja de tener una solicitud pendiente, el profesor puede pedir otra. Una solicitud ya resuelta responde 409 y la pantalla recarga la lista; el estado se revisa con la solicitud bloqueada, para que dos resoluciones a la vez, o un rechazo y la reapertura del acta, no se pisen. También se rechaza la de un alumno que ya no está inscrito, que sigue en la lista para eso. En una sección desactivada no se rechaza (409), como quedó definido para E7-08, y la pantalla no ofrece la acción.
 
 ## Anuncios del curso
 

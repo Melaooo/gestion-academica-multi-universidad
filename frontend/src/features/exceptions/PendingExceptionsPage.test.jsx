@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -68,6 +68,29 @@ function renderPage() {
 
 function row(code) {
   return screen.getByText(new RegExp(`${code} ·`)).closest("tr");
+}
+
+const REJECT_URL = `${URL}40/reject/`;
+const REASON = "La nota coincide con la pauta del control.";
+
+function apiError(status, data) {
+  return Object.assign(new Error(String(status)), { status, data });
+}
+
+function rejectButton(label) {
+  return screen.getByRole("button", { name: `Rechazar la solicitud para la nota de ${label}` });
+}
+
+async function openReject() {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Rechazar la solicitud para la nota de Control 1 de Ana Pérez" }),
+  );
+}
+
+async function fillAndReject(reason = REASON) {
+  await openReject();
+  fireEvent.change(screen.getByLabelText("Motivo del rechazo"), { target: { value: reason } });
+  fireEvent.click(screen.getByRole("button", { name: "Rechazar solicitud" }));
 }
 
 afterEach(() => {
@@ -173,5 +196,128 @@ describe("PendingExceptionsPage (E7-08)", () => {
     expect(await screen.findByText("No se pudieron cargar las solicitudes.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }));
     expect(await screen.findByText(/ICC4204 ·/)).toBeTruthy();
+  });
+});
+
+describe("PendingExceptionsPage (E7-10)", () => {
+  it("ofrece rechazar cada solicitud, también la de un alumno que ya no está inscrito, salvo la de una sección desactivada", async () => {
+    apiFetch.mockResolvedValue([
+      { ...SOFTWARE, enrollment_active: false },
+      { ...DATABASES, section: { ...DATABASES.section, is_active: false } },
+    ]);
+    renderPage();
+
+    await screen.findByText(/ICC4204 ·/);
+    expect(within(row("ICC4204")).getByText("Ya no está inscrito")).toBeTruthy();
+    expect(rejectButton("Control 1 de Ana Pérez")).toBeTruthy();
+    expect(within(row("ICC2304")).queryByRole("button")).toBeNull();
+  });
+
+  it("rechaza una solicitud con su motivo y la saca de la lista", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE, DATABASES]);
+    apiFetch.mockResolvedValueOnce({ ...SOFTWARE, status: "rejected", rejection_reason: REASON });
+    renderPage();
+    await openReject();
+
+    expect(
+      screen.getByRole("heading", { name: "Rechazar la solicitud para la nota de Control 1 de Ana Pérez" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "ICC4204 · sección 2 · pide cambiar la nota de 5,0 a 6,5. Al rechazarla, la nota oficial no cambia.",
+      ),
+    ).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Motivo del rechazo")));
+    expect(rejectButton("Examen de Bruno Soto").disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Motivo del rechazo"), { target: { value: `  ${REASON}  ` } });
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar solicitud" }));
+
+    const message = await screen.findByText(/^Se rechazó la solicitud para la nota de Control 1 de Ana Pérez\./);
+    expect(message.closest("[aria-live]")).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledWith(REJECT_URL, { method: "POST", body: { reason: REASON } });
+    expect(screen.queryByLabelText("Motivo del rechazo")).toBeNull();
+    expect(screen.queryByText(/ICC4204 ·/)).toBeNull();
+    expect(screen.getByText(/ICC2304 ·/)).toBeTruthy();
+    expect(screen.getByText("1 solicitud pendiente")).toBeTruthy();
+    expect(rejectButton("Examen de Bruno Soto").disabled).toBe(false);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("region", { name: "Solicitudes pendientes" })),
+    );
+  });
+
+  it("exige el motivo antes de enviar", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    renderPage();
+    await openReject();
+
+    fireEvent.change(screen.getByLabelText("Motivo del rechazo"), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar solicitud" }));
+
+    expect(await screen.findByText("El motivo de rechazo es obligatorio.")).toBeTruthy();
+    const reason = screen.getByLabelText("Motivo del rechazo");
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(reason));
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("muestra en el campo el error de la API y conserva lo escrito", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    apiFetch.mockRejectedValueOnce(apiError(400, { reason: ["El motivo de rechazo es obligatorio."] }));
+    renderPage();
+    await fillAndReject();
+
+    expect(await screen.findByText("El motivo de rechazo es obligatorio.")).toBeTruthy();
+    const reason = screen.getByLabelText("Motivo del rechazo");
+    expect(reason.value).toBe(REASON);
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(within(screen.getByRole("table")).getByText(/ICC4204 ·/)).toBeTruthy();
+  });
+
+  it("si la solicitud ya fue resuelta, muestra el aviso de la API y recarga la lista", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE, DATABASES]);
+    apiFetch.mockRejectedValueOnce(apiError(409, { detail: "Esta solicitud ya fue resuelta." }));
+    apiFetch.mockResolvedValueOnce([DATABASES]);
+    renderPage();
+    await fillAndReject();
+
+    const message = await screen.findByText("Esta solicitud ya fue resuelta.");
+    expect(message.closest('[role="alert"]')).toBeTruthy();
+    expect(screen.queryByLabelText("Motivo del rechazo")).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/ICC4204 ·/)).toBeNull());
+    expect(screen.getByText("1 solicitud pendiente")).toBeTruthy();
+    expect(apiFetch.mock.calls.slice(2)).toEqual([[URL]]);
+  });
+
+  it("muestra el aviso de la API si la facultad se desactivó mientras tanto", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    apiFetch.mockRejectedValueOnce(apiError(403, { detail: "Tu facultad está desactivada." }));
+    renderPage();
+    await fillAndReject();
+
+    expect(await screen.findByText("Tu facultad está desactivada.")).toBeTruthy();
+    expect(screen.getByLabelText("Motivo del rechazo").value).toBe(REASON);
+  });
+
+  it("muestra el error si no se puede rechazar y conserva lo escrito", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    apiFetch.mockRejectedValueOnce(apiError(500, null));
+    renderPage();
+    await fillAndReject();
+
+    expect(await screen.findByText("No se pudo rechazar la solicitud.")).toBeTruthy();
+    expect(screen.getByLabelText("Motivo del rechazo").value).toBe(REASON);
+    expect(screen.getByRole("button", { name: "Rechazar solicitud" }).disabled).toBe(false);
+    expect(within(screen.getByRole("table")).getByText(/ICC4204 ·/)).toBeTruthy();
+  });
+
+  it("cancelar cierra el formulario sin rechazar y devuelve el foco al botón de la solicitud", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    renderPage();
+    await openReject();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByLabelText("Motivo del rechazo")).toBeNull();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.activeElement).toBe(rejectButton("Control 1 de Ana Pérez")));
   });
 });

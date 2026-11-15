@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-08, de E8-01 a E8-04, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-08 y E7-10, de E8-01 a E8-04, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -1754,7 +1754,7 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ## Épica 7: Auditoría y cierre de actas
 
-El acta de una sección se cierra sola al pasar la fecha de cierre de notas del período. Después del cierre, una nota solo cambia con una excepción: el profesor la pide y el Admin de Facultad la aprueba o la rechaza. Por ahora están el estado y el cierre del acta (E7-04 y E7-05), la solicitud de excepción y la consulta de su estado (E7-06 y E7-07), y la lista de solicitudes pendientes del Admin de Facultad (E7-08). Siguen pendientes el historial de cambios y la auditoría (E7-01 a E7-03), y aprobar y rechazar las solicitudes (E7-09 y E7-10).
+El acta de una sección se cierra sola al pasar la fecha de cierre de notas del período. Después del cierre, una nota solo cambia con una excepción: el profesor la pide y el Admin de Facultad la aprueba o la rechaza. Por ahora están el estado y el cierre del acta (E7-04 y E7-05), la solicitud de excepción y la consulta de su estado (E7-06 y E7-07), y la lista de solicitudes pendientes del Admin de Facultad y su rechazo (E7-08 y E7-10). Siguen pendientes el historial de cambios y la auditoría (E7-01 a E7-03), y aprobar las solicitudes (E7-09).
 
 - Una solicitud de excepción es para una nota oficial. Guarda la nota que había al pedirla, la nota propuesta, la justificación, quién la pidió y cuándo. Su estado es **Pendiente**, **Aprobada**, **Rechazada** o **Aplicada**: una rechazada lleva su motivo, y una aplicada es la que se aplicó sola porque el acta se reabrió mientras estaba pendiente.
 - Una nota tiene a lo más una solicitud pendiente; las resueltas se conservan.
@@ -1795,7 +1795,7 @@ Como Admin de Universidad, quiero que el acta de cada sección se cierre automá
 - Las pantallas de notas siguen disponibles para consultar, con el aviso «El acta de la sección está cerrada.».
 - Si el Admin de Universidad atrasa la fecha de cierre (E2-03), el acta se reabre.
 - La asistencia y el material no se bloquean: la tarjeta solo se refiere a las notas.
-- El flujo de excepción es de E7-06 a E7-10; por ahora el profesor pide la excepción y consulta su estado (E7-06 y E7-07) y el Admin de Facultad ve las pendientes (E7-08); aprobarlas y rechazarlas está pendiente.
+- El flujo de excepción es de E7-06 a E7-10; por ahora el profesor pide la excepción y consulta su estado (E7-06 y E7-07) y el Admin de Facultad ve las pendientes y las rechaza (E7-08 y E7-10); aprobarlas (E7-09) está pendiente.
 
 ### E7-06 · Solicitar excepción
 
@@ -1837,9 +1837,9 @@ Como Profesor, quiero consultar el estado de mis solicitudes de excepción, para
 - Cada solicitud muestra la evaluación, el alumno, el cambio de nota pedido, la justificación, cuándo y quién la pidió, y su estado: Pendiente, Aprobada, Rechazada o Aplicada (criterio 2). Una resuelta dice cuándo y quién la resolvió; una aplicada, cuándo se aplicó sola al reabrirse el acta (E7-06).
 - Una solicitud rechazada muestra el motivo que registró el Admin de Facultad (criterio 3).
 - El estado se lee de la API cada vez que se abre la pantalla. Una solicitud recién enviada aparece primera, como Pendiente.
-- Solo se consultan las solicitudes de una sección del profesor (criterio 4). Otra sección, una de otra universidad o el SuperAdmin reciben 404. El alumno, el ayudante, el corrector y el Admin de Facultad reciben 403; el Admin de Facultad tendrá su propia lista en E7-08.
+- Solo se consultan las solicitudes de una sección del profesor (criterio 4). Otra sección, una de otra universidad o el SuperAdmin reciben 404. El alumno, el ayudante, el corrector y el Admin de Facultad reciben 403; el Admin de Facultad tiene su propia lista (E7-08).
 - Las solicitudes son de la sección: si se traspasa (E2-22), el profesor nuevo ve las que pidió el anterior, con su nombre, y el anterior deja de verlas. Una sección desactivada se sigue consultando, y no cuentan los alumnos que ya no están inscritos.
-- Por ahora quedan Pendiente, salvo que el acta se reabra y se apliquen solas, porque aprobarlas y rechazarlas llega con E7-09 y E7-10.
+- El Admin de Facultad ya las rechaza (E7-10). Aprobarlas llega con E7-09: hasta entonces, las demás quedan Pendiente, salvo que el acta se reabra y se apliquen solas.
 
 ### E7-08 · Consultar excepciones pendientes
 
@@ -1859,9 +1859,31 @@ Como Admin de Facultad, quiero ver las solicitudes de excepción pendientes, par
 - Solo trae las de las secciones de su facultad: no hay forma de pedir las de otra, ni las de una facultad de otra universidad (criterio 3).
 - Solo trae las pendientes: una aprobada, rechazada o aplicada al reabrirse el acta deja de aparecer (criterio 4).
 - La solicitud de un alumno que ya no está inscrito sigue en la lista, marcada ("Ya no está inscrito"), para que se pueda resolver: oculta, quedaría Pendiente sin que nadie la viera. La pantalla del profesor, en cambio, solo muestra a los alumnos inscritos.
-- La solicitud de una sección desactivada también sigue en la lista, marcada ("Sección desactivada: no se puede resolver mientras lo esté"). No se aprueba ni se rechaza mientras la sección esté desactivada, igual que una sección desactivada no recibe notas: E7-09 y E7-10 responderán 409, y al reactivarla se podrá resolver.
+- La solicitud de una sección desactivada también sigue en la lista, marcada ("Sección desactivada: no se puede resolver mientras lo esté"). No se aprueba ni se rechaza mientras la sección esté desactivada, igual que una sección desactivada no recibe notas: rechazarla responde 409 (E7-10), y aprobarla también lo hará (E7-09). Al reactivarla se puede resolver.
 - Solo entra el Admin de Facultad: los demás roles reciben 403, y el SuperAdmin también, porque no tiene una facultad propia. Con la facultad desactivada responde 403 ("Tu facultad está desactivada.").
-- Por ahora solo se consultan: aprobarlas y rechazarlas llega con E7-09 y E7-10.
+- Desde esta pantalla se rechazan (E7-10). Aprobarlas llega con E7-09.
+
+### E7-10 · Rechazar excepción
+
+Como Admin de Facultad, quiero rechazar una excepción indicando el motivo, para mantener bloqueada una modificación no autorizada.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede rechazar una solicitud de excepción pendiente.
+2. Al rechazarla, la nota oficial no cambia.
+3. El rechazo registra un motivo visible para el profesor solicitante.
+4. La solicitud cambia su estado a rechazada.
+
+**En la aplicación**
+
+- En `/excepciones` (E7-08), cada solicitud pendiente tiene la acción "Rechazar", que abre un formulario con el motivo (criterio 1). API: `POST /api/exceptions/my-faculty/requests/<id>/reject/`, con `{"reason": "..."}`.
+- Rechazar no toca la nota: sigue oficial y con el valor que tenía (criterio 2).
+- El motivo es obligatorio: sin él, la pantalla lo avisa antes de enviar y la API responde 400 en `reason`. Queda guardado en la solicitud, y el profesor lo ve en la tarjeta "Solicitudes de excepción" de su sección (E7-07), con quién la resolvió y cuándo (criterio 3).
+- La solicitud pasa a Rechazada y sale de la lista de pendientes (criterio 4). Como la nota ya no tiene una solicitud pendiente, el profesor puede pedir otra.
+- Solo se rechaza una pendiente: una ya aprobada, rechazada o aplicada al reabrirse el acta responde 409 ("Esta solicitud ya fue resuelta."), y la pantalla muestra el aviso y recarga la lista. El estado se revisa con la solicitud bloqueada, así dos resoluciones a la vez, o un rechazo y la reapertura del acta, se atienden una después de la otra.
+- En una sección desactivada no se rechaza: la API responde 409 y la pantalla no ofrece la acción, igual que el profesor no pide excepciones en ella. La solicitud sigue en la lista, marcada, y se resuelve si la sección se reactiva.
+- La solicitud de un alumno que ya no está inscrito se rechaza igual: sigue en la lista, marcada, para que se pueda resolver (E7-08).
+- Solo rechaza el Admin de Facultad, y solo las de su facultad: una de otra facultad responde 404. Los demás roles y el SuperAdmin reciben 403, y con la facultad desactivada también.
 
 ---
 
@@ -2233,5 +2255,5 @@ Las historias que siguen todavía no tienen código aprobado. Sus historias comp
 
 | Épica | Historias |
 |---|---|
-| **E7 · Auditoría y cierre de actas** (5 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
+| **E7 · Auditoría y cierre de actas** (4 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-09 Aprobar excepción |
 | **E8 · Anuncios del curso** (1 pendiente) | E8-05 Ver anuncios |

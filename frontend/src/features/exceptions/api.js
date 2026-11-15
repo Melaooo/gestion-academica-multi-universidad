@@ -39,3 +39,10 @@ export function requestException(sectionId, body) {
 export function getFacultyRequests() {
   return apiFetch(`${BASE}/my-faculty/requests/`);
 }
+
+// Rechaza una solicitud pendiente de la facultad (E7-10) con { reason }, el motivo que el profesor
+// ve en su sección. Responde la solicitud, ya rechazada, como las de getFacultyRequests. La nota
+// oficial no cambia. Una solicitud ya resuelta o de una sección desactivada responde 409.
+export function rejectFacultyRequest(requestId, reason) {
+  return apiFetch(`${BASE}/my-faculty/requests/${requestId}/reject/`, { method: "POST", body: { reason } });
+}

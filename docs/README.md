@@ -14,11 +14,11 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 | E4 · Material del curso | 6 | 6 | Terminado |
 | E5 · Asistencia | 6 | 6 | Terminado |
 | E6 · Registro de notas | 12 | 12 | Terminado |
-| E7 · Auditoría y cierre de actas | 10 | 5 | E7-04 a E7-08 en Terminado; el resto, sin integrar |
+| E7 · Auditoría y cierre de actas | 10 | 6 | E7-04 a E7-08 en Terminado; E7-10, en revisión; el resto, sin integrar |
 | E10 · Reportes y métricas | 7 | 7 | Terminado (E10-01 a E10-05 y E10-07); E10-06, en revisión |
 | E8 · Anuncios del curso | 5 | 4 | E8-01 a E8-04 en Terminado; E8-05 por hacer |
 | E9 · Historial académico | 5 | 5 | E9-01 a E9-03 en Terminado; E9-04 y E9-05, en revisión |
-| **Total** | **115** | **109** | |
+| **Total** | **115** | **110** | |
 
 El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó durante la iteración.
 
@@ -28,7 +28,7 @@ El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó dur
 |---|---|---|
 | [01-problema-y-alcance.md](01-problema-y-alcance.md) | Cliente, problema, restricciones y cómo se respetan, alcance, primera iteración y preguntas abiertas | Entregas 1 y 2 |
 | [02-roles-y-permisos.md](02-roles-y-permisos.md) | Roles, cuentas, matriz de permisos implementada y equivalencia con los roles anteriores | Informe 4, sección 4.3; Entrega 3, sección 4.3 |
-| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E6, de E7-04 a E7-08, de E8-01 a E8-04, de E9-01 a E9-05 y de la E10 (E10-01 a E10-07): historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog del resto | Informe 4, Anexo A; tablero |
+| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E6, de E7-04 a E7-08 y E7-10, de E8-01 a E8-04, de E9-01 a E9-05 y de la E10 (E10-01 a E10-07): historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog del resto | Informe 4, Anexo A; tablero |
 | [04-trazabilidad.md](04-trazabilidad.md) | Historia → pantalla → API → PR, pantalla → historia, y funcionalidades sin tarjeta propia | Código y repositorio |
 | [05-arquitectura.md](05-arquitectura.md) | Vista general, tecnologías, código, modelo de datos, API, seguridad, despliegue, pruebas y datos de prueba | Entrega 3, secciones 4, 6 y 7 |
 | [06-proceso.md](06-proceso.md) | Tablero Kanban, Definition of Ready y of Done, organización del equipo y flujo en GitHub | Informe 4, secciones 3, 5 y 6 |

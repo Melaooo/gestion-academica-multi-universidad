@@ -11,12 +11,14 @@ from accounts.permissions import HasRole
 from grades.models import MAX_GRADE, MIN_GRADE, Grade
 from grades.views import _own_section, _section_data
 from organization.permissions import IsFacultyAdmin
+from organization.views import _get_or_404
 
 from .models import ExceptionRequest, ExceptionStatus
 from .serializers import ExceptionRequestSerializer, exception_request_data
-from .services import ExceptionConflict, request_exception
+from .services import ExceptionConflict, reject_request, request_exception
 
 RECORD_OPEN = 'El acta de la sección está abierta: sus notas todavía se cambian sin pedir una excepción.'
+REQUEST_NOT_FOUND = 'La solicitud no existe.'
 
 
 def _pending_data(exception_request):
@@ -124,6 +126,23 @@ def _faculty_request_data(exception_request):
     }
 
 
+def _faculty_requests(user):
+    """
+    Las solicitudes de las secciones de la facultad del Admin de Facultad, pendientes o resueltas.
+    También las de alumnos que ya no están inscritos: siguen en la lista para que se puedan
+    resolver (E7-08).
+    """
+    faculty_id = user.role_assignments.get(role=Role.FACULTY_ADMIN).faculty_id
+    return ExceptionRequest.objects.filter(
+        grade__evaluation__section__course__program__faculty=faculty_id,
+    ).select_related(
+        'grade__evaluation__section__course',
+        'grade__evaluation__section__academic_period',
+        'grade__enrollment__student__profile',
+        'requested_by__profile',
+    )
+
+
 @api_view(['GET'])
 @permission_classes([IsFacultyAdmin])
 def faculty_requests(request):
@@ -139,18 +158,31 @@ def faculty_requests(request):
     Admin de Facultad con su facultad activa (IsFacultyAdmin); el SuperAdmin no tiene facultad
     propia.
     """
-    faculty_id = request.user.role_assignments.get(role=Role.FACULTY_ADMIN).faculty_id
-    pending = (
-        ExceptionRequest.objects.filter(
-            status=ExceptionStatus.PENDING,
-            grade__evaluation__section__course__program__faculty=faculty_id,
-        )
-        .select_related(
-            'grade__evaluation__section__course',
-            'grade__evaluation__section__academic_period',
-            'grade__enrollment__student__profile',
-            'requested_by__profile',
-        )
-        .order_by('requested_at', 'id')
-    )
+    pending = _faculty_requests(request.user).filter(status=ExceptionStatus.PENDING).order_by('requested_at', 'id')
     return Response([_faculty_request_data(exception_request) for exception_request in pending])
+
+
+@api_view(['POST'])
+@permission_classes([IsFacultyAdmin])
+def reject_faculty_request(request, pk):
+    """
+    Rechaza una solicitud pendiente de la facultad del Admin de Facultad (E7-10), con un motivo que
+    el profesor ve en su sección. Body: {"reason": "..."}. La nota oficial no cambia y la solicitud
+    queda rechazada, con quién la resolvió y cuándo. Devuelve la solicitud.
+
+    Una solicitud de otra facultad responde 404; la de un alumno que ya no está inscrito se rechaza
+    igual, porque sigue en la lista (E7-08). Una sección desactivada o una solicitud que ya fue
+    resuelta responden 409, y un motivo vacío o que no es texto, 400 en `reason`.
+    """
+    exception_request = _get_or_404(_faculty_requests(request.user), REQUEST_NOT_FOUND, pk=pk)
+    if not exception_request.grade.evaluation.section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+
+    reason = request.data.get('reason')
+    try:
+        reject_request(exception_request, request.user, reason if isinstance(reason, str) else None)
+    except ExceptionConflict as error:
+        return Response({'detail': str(error)}, status=status.HTTP_409_CONFLICT)
+    except DjangoValidationError as error:
+        raise ValidationError(error.message_dict) from error
+    return Response(_faculty_request_data(exception_request))

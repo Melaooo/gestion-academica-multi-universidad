@@ -137,6 +137,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E7-06 Solicitar excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/grades/`, `POST exceptions/my-sections/<id>/requests/` | #81 | Terminado |
 | E7-07 Consultar estado de excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/requests/` | #82 | Terminado |
 | E7-08 Consultar excepciones pendientes | `/excepciones` | `GET exceptions/my-faculty/requests/` | #89 | Terminado |
+| E7-10 Rechazar excepción | `/excepciones` | `POST exceptions/my-faculty/requests/<id>/reject/` | #92 | En revisión |
 
 ### Épica 8
 
@@ -230,7 +231,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mi-historial` | Alumno | E9-01, E9-02, E9-03 |
 | `/mi-historial/<id>/material` | Alumno | E9-04, E9-05 |
 | `/actas` | Admin de Facultad | E7-04 |
-| `/excepciones` | Admin de Facultad | E7-08 |
+| `/excepciones` | Admin de Facultad | E7-08, E7-10 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13 |
 | `/mis-cursos/<sectionId>/cronograma` | Profesor y Alumno | E3-04, E3-05, E3-06, E3-10, E3-11, E3-13 |

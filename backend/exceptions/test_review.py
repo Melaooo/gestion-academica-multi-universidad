@@ -3,21 +3,29 @@ from django.utils import timezone
 
 from academics.models import Enrollment, Section
 from academics.tests import create_course, create_program
+from academics.views import SECTION_INACTIVE
 from accounts.models import Role
-from grades.models import Evaluation
+from grades.models import Evaluation, Grade
 from institutions.models import University
 from organization.models import Faculty
 
-from .models import ExceptionStatus
+from .models import ExceptionRequest, ExceptionStatus
+from .services import NOT_PENDING, REASON_REQUIRED
 from .testing import ExceptionsScenario
+from .views import REQUEST_NOT_FOUND
 
 FACULTY_REQUESTS_URL = '/api/exceptions/my-faculty/requests/'
+REASON = 'La nota está bien ingresada: coincide con la pauta del control.'
 
 
-class FacultyRequestsApiTests(ExceptionsScenario, TestCase):
+def reject_url(pk):
+    return f'{FACULTY_REQUESTS_URL}{pk}/reject/'
+
+
+class FacultyReviewScenario(ExceptionsScenario):
     """
-    Las solicitudes de excepción pendientes de la facultad, para el Admin de Facultad (E7-08). El acta
-    está cerrada, que es cuando hay solicitudes pendientes.
+    El Admin de Facultad, con la sesión iniciada, revisa las solicitudes de su facultad. El acta está
+    cerrada, que es cuando hay solicitudes pendientes.
     """
 
     def setUp(self):
@@ -25,12 +33,6 @@ class FacultyRequestsApiTests(ExceptionsScenario, TestCase):
         self.close_record()
         self.decana = self.faculty_admin()
         self.client.force_login(self.decana)
-
-    def get(self):
-        return self.client.get(FACULTY_REQUESTS_URL)
-
-    def listed(self):
-        return [item['id'] for item in self.get().json()]
 
     def medicine_request(self):
         """Una solicitud pendiente en una sección de la Facultad de Medicina, de la misma universidad."""
@@ -45,6 +47,16 @@ class FacultyRequestsApiTests(ExceptionsScenario, TestCase):
         enrollment = Enrollment.objects.create(section=section, student=self.registered('beto', Role.STUDENT))
         evaluation = Evaluation.objects.create(section=section, name='Control 1')
         return self.exception_request(grade=self.official_grade(enrollment, '4.0', evaluation=evaluation))
+
+
+class FacultyRequestsApiTests(FacultyReviewScenario, TestCase):
+    """Las solicitudes de excepción pendientes de la facultad, para el Admin de Facultad (E7-08)."""
+
+    def get(self):
+        return self.client.get(FACULTY_REQUESTS_URL)
+
+    def listed(self):
+        return [item['id'] for item in self.get().json()]
 
     def test_lista_las_pendientes_de_la_facultad_de_la_mas_antigua_a_la_mas_nueva(self):
         primera = self.exception_request('6.5')
@@ -154,3 +166,196 @@ class FacultyRequestsApiTests(ExceptionsScenario, TestCase):
         self.login_as_superadmin()
 
         self.assertEqual(self.get().status_code, 403)
+
+
+class RejectFacultyRequestApiTests(FacultyReviewScenario, TestCase):
+    """Rechazar una solicitud de excepción pendiente de la facultad, con un motivo (E7-10)."""
+
+    def setUp(self):
+        super().setUp()
+        self.pending = self.exception_request('6.5')
+
+    def reject(self, exception_request=None, body=None):
+        body = {'reason': REASON} if body is None else body
+        return self.client.post(reject_url((exception_request or self.pending).pk), body, format='json')
+
+    def assert_still_pending(self, exception_request=None):
+        exception_request = exception_request or self.pending
+        exception_request.refresh_from_db()
+        self.assertEqual(
+            (exception_request.status, exception_request.rejection_reason, exception_request.reviewed_by),
+            (ExceptionStatus.PENDING, '', None),
+        )
+
+    def test_el_admin_de_facultad_rechaza_una_solicitud_pendiente(self):
+        response = self.reject()
+
+        self.assertEqual(response.status_code, 200)
+        self.pending.refresh_from_db()
+        self.assertEqual(
+            (self.pending.status, self.pending.rejection_reason, self.pending.reviewed_by),
+            (ExceptionStatus.REJECTED, REASON, self.decana),
+        )
+        self.assertIsNotNone(self.pending.reviewed_at)
+
+    def test_la_nota_oficial_no_cambia(self):
+        self.reject()
+
+        self.ana_grade.refresh_from_db()
+        self.assertEqual((str(self.ana_grade.value), self.ana_grade.status), ('5.0', Grade.Status.OFFICIAL))
+
+    def test_responde_la_solicitud_rechazada_con_el_motivo_y_quien_la_resolvio(self):
+        body = self.reject().json()
+
+        self.assertEqual(
+            (body['id'], body['status'], body['rejection_reason']), (self.pending.pk, 'rejected', REASON)
+        )
+        self.assertEqual(
+            body['reviewed_by'], {'id': self.decana.pk, 'email': 'decana@prueba.cl', 'full_name': 'Decana'}
+        )
+        self.assertIsNotNone(body['reviewed_at'])
+        self.assertEqual((body['previous_value'], body['proposed_value']), ('5.0', '6.5'))
+        self.assertEqual(body['section']['id'], self.section.pk)
+
+    def test_el_profesor_ve_el_motivo_en_su_seccion(self):
+        self.reject()
+        self.client.force_login(self.profe)
+
+        [rechazada] = self.client.get(f'/api/exceptions/my-sections/{self.section.pk}/requests/').json()
+
+        self.assertEqual((rechazada['status'], rechazada['rejection_reason']), ('rejected', REASON))
+        self.assertEqual(rechazada['reviewed_by']['email'], 'decana@prueba.cl')
+
+    def test_la_rechazada_deja_de_estar_entre_las_pendientes(self):
+        self.reject()
+
+        self.assertEqual(self.client.get(FACULTY_REQUESTS_URL).json(), [])
+
+    def test_despues_del_rechazo_el_profesor_puede_pedir_otra_para_la_misma_nota(self):
+        self.reject()
+        self.client.force_login(self.profe)
+
+        response = self.client.post(
+            f'/api/exceptions/my-sections/{self.section.pk}/requests/',
+            {'grade': self.ana_grade.pk, 'proposed_value': '6.0', 'justification': 'Adjunto la pauta corregida.'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            sorted(ExceptionRequest.objects.values_list('status', flat=True)),
+            [ExceptionStatus.PENDING, ExceptionStatus.REJECTED],
+        )
+
+    def test_guarda_el_motivo_sin_los_espacios_de_los_extremos(self):
+        self.reject(body={'reason': f'  {REASON}\n'})
+
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.rejection_reason, REASON)
+
+    def test_exige_un_motivo(self):
+        for body in [{}, {'reason': ''}, {'reason': '   '}, {'reason': None}, {'reason': 7}, {'reason': ['x']}]:
+            with self.subTest(body=body):
+                response = self.reject(body=body)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {'reason': [REASON_REQUIRED]})
+                self.assert_still_pending()
+
+    def test_una_solicitud_ya_resuelta_no_se_rechaza(self):
+        resolved = {'reviewed_by': self.decana, 'reviewed_at': timezone.now()}
+        self.pending.delete()
+        resueltas = [
+            self.exception_request(status=ExceptionStatus.APPROVED, **resolved),
+            self.exception_request(status=ExceptionStatus.REJECTED, rejection_reason='Ya se revisó.', **resolved),
+            self.exception_request(status=ExceptionStatus.APPLIED, reviewed_at=timezone.now()),
+        ]
+
+        for resuelta in resueltas:
+            with self.subTest(status=resuelta.status):
+                response = self.reject(resuelta)
+
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {'detail': NOT_PENDING})
+                anterior = (resuelta.status, resuelta.rejection_reason)
+                resuelta.refresh_from_db()
+                self.assertEqual((resuelta.status, resuelta.rejection_reason), anterior)
+
+    def test_que_ya_fue_resuelta_se_avisa_antes_de_revisar_el_motivo(self):
+        ExceptionRequest.objects.filter(pk=self.pending.pk).update(
+            status=ExceptionStatus.APPROVED, reviewed_by=self.decana, reviewed_at=timezone.now()
+        )
+
+        response = self.reject(body={'reason': ''})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': NOT_PENDING})
+
+    def test_en_una_seccion_desactivada_no_se_rechaza(self):
+        Section.objects.filter(pk=self.section.pk).update(is_active=False)
+
+        response = self.reject()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'detail': SECTION_INACTIVE})
+        self.assert_still_pending()
+
+    def test_una_solicitud_de_otra_facultad_responde_como_si_no_existiera(self):
+        de_medicina = self.medicine_request()
+
+        response = self.reject(de_medicina)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': REQUEST_NOT_FOUND})
+        self.assert_still_pending(de_medicina)
+
+    def test_el_admin_de_una_facultad_de_otra_universidad_no_llega_a_la_solicitud(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+        self.client.force_login(self.faculty_admin('intruso', faculty=create_program(otra).faculty))
+
+        self.assertEqual(self.reject().status_code, 404)
+        self.assert_still_pending()
+
+    def test_tambien_se_rechaza_la_de_un_alumno_que_ya_no_esta_inscrito(self):
+        Enrollment.objects.filter(pk=self.ana_enrollment.pk).update(is_active=False)
+
+        response = self.reject()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()['enrollment_active'], False)
+        self.pending.refresh_from_db()
+        self.assertEqual(
+            (self.pending.status, self.pending.rejection_reason), (ExceptionStatus.REJECTED, REASON)
+        )
+
+    def test_una_solicitud_que_no_existe_responde_404(self):
+        response = self.client.post(reject_url(self.pending.pk + 1000), {'reason': REASON}, format='json')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {'detail': REQUEST_NOT_FOUND})
+
+    def test_solo_se_rechaza_con_post(self):
+        self.assertEqual(self.client.get(reject_url(self.pending.pk)).status_code, 405)
+
+    def test_con_la_facultad_desactivada_no_hay_acceso(self):
+        Faculty.objects.filter(pk=self.program.faculty_id).update(is_active=False)
+
+        response = self.reject()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {'detail': 'Tu facultad está desactivada.'})
+        self.assert_still_pending()
+
+    def test_solo_el_admin_de_facultad_rechaza(self):
+        for user in [self.profe, self.ana, self.registered('rectora', Role.UNIVERSITY_ADMIN)]:
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+
+                self.assertEqual(self.reject().status_code, 403)
+                self.assert_still_pending()
+
+    def test_el_superadmin_no_tiene_facultad_propia(self):
+        self.login_as_superadmin()
+
+        self.assertEqual(self.reject().status_code, 403)
+        self.assert_still_pending()

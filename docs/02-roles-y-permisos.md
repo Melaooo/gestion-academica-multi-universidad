@@ -8,7 +8,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 |---|---|---|---|
 | SuperAdmin | Administra las universidades de la plataforma y a sus administradores. Además ve y opera en todas las universidades, para que alguien tenga acceso total. | Toda la plataforma; no pertenece a ninguna universidad | E1 |
 | Admin de Universidad | Configura su universidad: datos, roles de apoyo, facultades, usuarios y períodos académicos. Compara el rendimiento de sus facultades, carreras y cursos (E10-05 y E10-06). | Su universidad | E1, E2, E10 |
-| Admin de Facultad | Administra las carreras de su facultad y a sus Admins de Carrera. Consulta el estado de las actas de su facultad (E7-04), sus solicitudes de excepción pendientes (E7-08) y las notas de sus cursos (E10-04). Más adelante audita las notas y resuelve las excepciones. | Su facultad | E1, E7, E10 |
+| Admin de Facultad | Administra las carreras de su facultad y a sus Admins de Carrera. Consulta el estado de las actas de su facultad (E7-04) y las notas de sus cursos (E10-04), y revisa las solicitudes de excepción pendientes de su facultad y las rechaza (E7-08 y E7-10). Más adelante audita las notas y aprueba las excepciones. | Su facultad | E1, E7, E10 |
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
 | Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial y consulta el estado de esas solicitudes. En E8-01 y E8-02 publica y consulta los anuncios de las secciones asignadas. | Las secciones donde es responsable | E2 a E8 |
 | Ayudante y Corrector | Apoyan la sección. El ayudante consulta el material y, si la universidad usa roles de apoyo, lo sube, reemplaza y elimina (E4-01 a E4-04). Ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08). | Las secciones donde fueron asignados | E2, E4, E6 |
@@ -29,7 +29,7 @@ Los nueve están implementados en `accounts.models.Role`. El Directorio no perte
 
 ## Permisos implementados
 
-Cubren E1 a E6, la solicitud de excepción, la consulta de su estado y las pendientes de la facultad (E7-06 a E7-08), la publicación, consulta, edición y retiro de anuncios por sección (E8-01 a E8-04) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
+Cubren E1 a E6, la solicitud de excepción, la consulta de su estado, las pendientes de la facultad y su rechazo (E7-06 a E7-08 y E7-10), la publicación, consulta, edición y retiro de anuncios por sección (E8-01 a E8-04) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -73,6 +73,7 @@ Cubren E1 a E6, la solicitud de excepción, la consulta de su estado y las pendi
 | Consultar y descargar el material de las secciones que cursé, desde mi historial (E9-04, E9-05) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — | — |
 | Pedir una excepción para cambiar una nota oficial, con el acta cerrada, y consultar el estado de las solicitudes (E7-06, E7-07) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar las solicitudes de excepción pendientes (E7-08) | — | — | Sí, de su facultad | — | — | — | — | — |
+| Rechazar una solicitud de excepción pendiente, con un motivo (E7-10) | — | — | Sí, de su facultad | — | — | — | — | — |
 | Consultar el resumen consolidado (E10-01) | Todas | — | — | — | — | — | — | Sus universidades |
 | Filtrar el resumen y los reportes por universidad (E10-02) | Todas | — | — | — | — | — | — | Sus universidades |
 | Filtrar el resumen y los reportes por período (E10-03) | Todas | — | — | — | — | — | — | Sus universidades |
