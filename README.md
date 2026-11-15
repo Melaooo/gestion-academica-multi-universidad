@@ -118,6 +118,33 @@ cd frontend && npm test                              # frontend
 cd frontend && npm run build                         # compila el frontend
 ```
 
+**Cobertura de las pruebas**
+
+La cobertura es el porcentaje del código de la aplicación que ejecutan las pruebas. Se mide con [coverage.py](https://coverage.readthedocs.io/) en el backend (configurada en `backend/.coveragerc`) y con [Vitest + V8](https://vitest.dev/guide/coverage) en el frontend (en `frontend/vite.config.js`). En ambos casos las pruebas y las migraciones no cuentan como código a cubrir.
+
+```
+# Backend: ejecuta las pruebas midiendo, y luego muestra el porcentaje por archivo y el total
+docker compose exec backend coverage run manage.py test
+docker compose exec backend coverage report          # tabla en la terminal, con las líneas sin cubrir
+docker compose exec backend coverage html            # detalle en backend/htmlcov/index.html
+
+# Frontend: ejecuta las pruebas y muestra el resumen y la tabla por archivo
+cd frontend && npm run test:coverage                 # detalle en frontend/coverage/index.html
+```
+
+El total del backend es la última fila (`TOTAL`) de `coverage report`, y el del frontend, la línea `Lines` del resumen. **Dónde verla.** En la terminal sale el resumen y la tabla por archivo; para ver qué líneas exactas no se ejecutaron, abrir en el navegador `backend/htmlcov/index.html` (backend) o `frontend/coverage/index.html` (frontend), que marca en rojo el código sin cubrir.
+
+Cobertura al 15 de noviembre de 2026, con las dos suites en verde:
+
+| | Statements | Líneas | Funciones | Ramas | Pruebas |
+|---|---:|---:|---:|---:|---:|
+| Backend (coverage.py) | 99 % | 99 % | — | — | 2.230 |
+| Frontend (Vitest + V8) | 96,7 % | 97,8 % | 96,1 % | 91,4 % | 1.110 |
+
+El CI ejecuta las pruebas con cobertura y falla si baja de los mínimos: 95 % en el backend (`fail_under` en `backend/.coveragerc`) y 95 % de statements, líneas y funciones, y 90 % de ramas, en el frontend (`thresholds` en `frontend/vite.config.js`).
+
+Las carpetas `htmlcov/` y `coverage/` no se suben a git. Si el contenedor del backend se construyó antes de agregar `coverage`, reconstruirlo con `docker compose up -d --build`.
+
 ## Despliegue
 
 El entorno de prueba en Render, con su arquitectura, servicios y variables, está en [docs/deploy-render.md](docs/deploy-render.md).

@@ -17,5 +17,24 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.js"],
+    // Cobertura con V8: `npm run test:coverage`. Mide el código de la aplicación (src/), sin los
+    // propios archivos de prueba. El resumen sale en la terminal y el detalle por archivo en
+    // coverage/index.html (carpeta ignorada por git).
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{js,jsx}"],
+      // Sin los archivos de prueba ni sus apoyos (testUtils, fixtures y la carpeta test/).
+      exclude: [
+        "src/**/*.test.{js,jsx}",
+        "src/test-setup.js",
+        "src/**/testUtils.{js,jsx}",
+        "src/**/*Fixtures.{js,jsx}",
+        "src/**/test/**",
+        "src/main.jsx",
+      ],
+      reporter: ["text-summary", "text", "html"],
+      // Mínimos: si la cobertura baja de estos porcentajes, `npm run test:coverage` falla (y el CI).
+      thresholds: { statements: 95, lines: 95, functions: 95, branches: 90 },
+    },
   },
 });

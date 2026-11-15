@@ -1,0 +1,25 @@
+# Cobertura del backend: `coverage run manage.py test` y `coverage report` (ver el README).
+[run]
+source = .
+omit =
+    */migrations/*
+    */tests.py
+    */test_*.py
+    */testing.py
+    */testutils.py
+    manage.py
+    config/wsgi.py
+    config/asgi.py
+
+[report]
+# `coverage report` termina con error si el total baja de este porcentaje (lo usa el CI).
+fail_under = 95
+show_missing = True
+skip_empty = True
+exclude_lines =
+    pragma: no cover
+    raise NotImplementedError
+    if __name__ == .__main__.:
+
+[html]
+directory = htmlcov
