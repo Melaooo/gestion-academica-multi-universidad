@@ -3,12 +3,21 @@ from rest_framework import serializers
 
 from academics.models import Course, Section
 
-from .models import CourseSyllabus, ScheduleEntry, SectionStructure, StructureUnit, date_outside_period_message
+from .models import (
+    CONTENT_MAX_LENGTH,
+    PDF_AND_CONTENT,
+    CourseSyllabus,
+    ScheduleEntry,
+    SectionStructure,
+    StructureUnit,
+    date_outside_period_message,
+)
 
-# El syllabus es un PDF de hasta 10 MB.
+# El syllabus es un PDF de hasta 10 MB o un texto redactado de hasta 50.000 caracteres.
 PDF_MAX_SIZE = 10 * 1024 * 1024
 NOT_A_PDF = 'El archivo debe ser un PDF.'
 PDF_TOO_LARGE = 'El archivo no puede pesar más de 10 MB.'
+CONTENT_TOO_LONG = 'El syllabus redactado no puede tener más de 50.000 caracteres.'
 
 
 class SectionSerializer(serializers.ModelSerializer):
@@ -253,12 +262,15 @@ class MyCourseSerializer(CourseSerializer):
 class SyllabusSerializer(serializers.ModelSerializer):
     """
     Propuesta de syllabus, con el formato del contrato de E3. Un motivo de rechazo
-    vacío, y quien todavía no la envía o no la revisa, salen como null.
+    vacío, y quien todavía no la envía o no la revisa, salen como null. Trae `file`
+    si el syllabus es un PDF y `content`, el Markdown, si es un texto redactado
+    (E3-14); el otro sale como null.
     """
 
     course = CourseSerializer(read_only=True)
     rejection_reason = serializers.SerializerMethodField()
     file = serializers.SerializerMethodField()
+    content = serializers.SerializerMethodField()
     submitted_by = serializers.SerializerMethodField()
     reviewed_by = serializers.SerializerMethodField()
 
@@ -270,6 +282,7 @@ class SyllabusSerializer(serializers.ModelSerializer):
             'status',
             'rejection_reason',
             'file',
+            'content',
             'change_reason',
             'updated_at',
             'submitted_at',
@@ -291,6 +304,9 @@ class SyllabusSerializer(serializers.ModelSerializer):
             'url': reverse('syllabus-file', args=[syllabus.pk]),
         }
 
+    def get_content(self, syllabus):
+        return syllabus.content or None
+
     def get_submitted_by(self, syllabus):
         return syllabus.submitted_by and syllabus.submitted_by.email
 
@@ -300,7 +316,7 @@ class SyllabusSerializer(serializers.ModelSerializer):
 
 class StudentSyllabusSerializer(SyllabusSerializer):
     """
-    El syllabus vigente tal como lo ve el alumno (E3-13): su PDF y desde cuándo rige. Sin los datos
+    El syllabus vigente tal como lo ve el alumno (E3-13): su PDF o su texto redactado (E3-14) y desde cuándo rige. Sin los datos
     internos de la revisión: ni el motivo de un rechazo anterior ni el del cambio, ni quién lo envió
     y lo aprobó.
     """
@@ -310,13 +326,13 @@ class StudentSyllabusSerializer(SyllabusSerializer):
     reviewed_by = None
 
     class Meta(SyllabusSerializer.Meta):
-        fields = ['id', 'course', 'status', 'file', 'reviewed_at']
+        fields = ['id', 'course', 'status', 'file', 'content', 'reviewed_at']
 
 
 class ReviewSyllabusSerializer(serializers.ModelSerializer):
     """
     Propuesta de syllabus en la lista del Admin de Carrera: su curso, su estado y quién la
-    envió y cuándo (E3-07). El detalle completo, con el PDF, está en syllabi/<id>/.
+    envió y cuándo (E3-07). El detalle completo, con el PDF o el texto, está en syllabi/<id>/.
     """
 
     course = CourseSerializer(read_only=True)
@@ -330,15 +346,39 @@ class ReviewSyllabusSerializer(serializers.ModelSerializer):
         return syllabus.submitted_by and syllabus.submitted_by.email
 
 
+class NewlineCharField(serializers.CharField):
+    """
+    Texto con los saltos de línea como \\n. Al enviar un formulario multipart, el navegador manda
+    cada salto como \\r\\n; sin esto, el largo no coincidiría con el contador de la pantalla, que los
+    cuenta como uno. DRF corre to_internal_value antes de revisar max_length.
+    """
+
+    def to_internal_value(self, data):
+        return super().to_internal_value(data).replace('\r\n', '\n').replace('\r', '\n')
+
+
 class SyllabusContentSerializer(serializers.Serializer):
     """
     Lo que guarda el profesor (PUT, en multipart/form-data): el motivo del cambio y, si
-    viene, un PDF de hasta 10 MB en `file` que reemplaza al anterior. El motivo puede ir
-    vacío, pero tiene que venir.
+    viene, un PDF de hasta 10 MB en `file` o el syllabus redactado en `content` (E3-14),
+    en Markdown y de hasta 50.000 caracteres. No vienen los dos: guardar uno borra el
+    otro (ver save_syllabus). El motivo puede ir vacío, pero tiene que venir.
     """
 
     change_reason = serializers.CharField(allow_blank=True)
     file = serializers.FileField(required=False)
+    content = NewlineCharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+        max_length=CONTENT_MAX_LENGTH,
+        error_messages={'max_length': CONTENT_TOO_LONG},
+    )
+
+    def validate(self, data):
+        if 'file' in data and 'content' in data:
+            raise serializers.ValidationError({'content': [PDF_AND_CONTENT]})
+        return data
 
     def validate_file(self, file):
         if file.size > PDF_MAX_SIZE:

@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.models import Role, User
+from grades.services import is_passing
 from user_management.services import assignable_users
 
 from .models import (
@@ -43,12 +44,14 @@ class AcademicPeriodSerializer(serializers.ModelSerializer):
     code = serializers.CharField(read_only=True)
     university = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
+    # Si las actas de sus secciones ya se cerraron (E7-05 y E7-11): se calcula con la fecha de cierre de notas.
+    grades_closed = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = AcademicPeriod
         fields = [
             'id', 'code', 'year', 'term', 'start_date', 'end_date', 'grades_deadline',
-            'is_active', 'university', 'status',
+            'is_active', 'university', 'status', 'grades_closed',
         ]
         read_only_fields = ['is_active']
 
@@ -390,6 +393,53 @@ def my_section_data(section):
         'faculty': {'id': program.faculty_id, 'name': program.faculty.name},
         'university': {'id': program.faculty.university_id, 'name': program.faculty.university.name},
     }
+
+
+def history_period_data(period):
+    """El período de una fila del historial (E9-01)."""
+    return {'id': period.pk, 'code': period.code, 'year': period.year, 'term': period.term}
+
+
+def history_section_data(section, final):
+    """
+    Una sección cursada: el curso, el número de sección (E9-01) y su nota final (E9-02).
+
+    `final` es `(promedio, evaluado)` de `final_averages`. `final_average` sale como texto ('5.50'),
+    igual que las notas del resto de la API, o null; `passed` sale null si no hay nota.
+    `evaluated_weight` es el porcentaje de la sección que entró al promedio (como en el libro de
+    notas, E6-07): menos de 100 quiere decir que falta una evaluación y la nota es parcial. Sale null
+    si no hay nota final.
+
+    Aprobar se decide aquí, en el backend, con `is_passing` (grades/services.py): el historial y
+    los reportes usan la misma regla (4,0 con el promedio redondeado a 1 decimal) y el front no
+    repite la regla.
+    """
+    average, evaluated = final
+    return {
+        'id': section.pk,
+        'number': section.number,
+        'course': {'id': section.course_id, 'code': section.course.code, 'name': section.course.name},
+        'final_average': None if average is None else str(average),
+        'passed': None if average is None else is_passing(average),
+        'evaluated_weight': None if average is None else str(evaluated),
+    }
+
+
+def group_by_period(enrollments, finals):
+    """
+    Agrupa las inscripciones por período: [{'period': {...}, 'sections': [{...}, ...]}, ...].
+
+    Se apoya en que `enrollments` llega ordenado por período (lo hace student_history);
+    con otro orden quedarían períodos repetidos. `finals` es `{id de la inscripción: (promedio, evaluado)}`
+    (lo que entrega `final_averages`).
+    """
+    periods = []
+    for enrollment in enrollments:
+        period = enrollment.section.academic_period
+        if not periods or periods[-1]['period']['id'] != period.id:
+            periods.append({'period': history_period_data(period), 'sections': []})
+        periods[-1]['sections'].append(history_section_data(enrollment.section, finals[enrollment.pk]))
+    return periods
 
 
 def support_data(member):

@@ -11,9 +11,11 @@ export default function LoginPage() {
   const { session, setSession } = useOutletContext();
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
+  // Recién iniciada la sesión, el panel invita a cambiar la contraseña (E1-29).
+  const [loggedIn, setLoggedIn] = useState(false);
 
   if (isInstitutional(session)) {
-    return <Navigate to="/inicio" replace />;
+    return <Navigate to="/inicio" replace state={loggedIn ? { passwordPrompt: true } : undefined} />;
   }
   if (isSuperadmin(session)) {
     return <Navigate to="/superadmin" replace />;
@@ -29,6 +31,7 @@ export default function LoginPage() {
         method: "POST",
         body: { email: form.get("email"), password: form.get("password") },
       });
+      setLoggedIn(true);
       setSession(data);
     } catch (err) {
       setError(err.data?.detail ?? "No se pudo iniciar sesión. Intenta de nuevo.");

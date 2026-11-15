@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import Role, RoleAssignment, User
 
-from .models import University
+from .models import MIN_ATTENDANCE_OUT_OF_RANGE, Palette, University
 
 UNIVERSITIES_URL = '/api/institutions/universities/'
 SESSION_URL = '/api/accounts/session/'
@@ -179,7 +179,10 @@ class ListUniversitiesTests(UniversityApiTestCase):
 
         response = self.client.get(UNIVERSITIES_URL)
 
-        self.assertEqual(set(response.json()[0]), {'id', 'name', 'domain', 'is_active', 'uses_support_roles'})
+        self.assertEqual(
+            set(response.json()[0]),
+            {'id', 'name', 'domain', 'is_active', 'uses_support_roles', 'min_attendance', 'palette'},
+        )
 
 
 class DeactivateUniversityTests(UniversityApiTestCase):
@@ -314,6 +317,8 @@ class UniversityDetailTests(UniversityApiTestCase):
                 'domain': 'prueba.cl',
                 'is_active': True,
                 'uses_support_roles': True,
+                'min_attendance': 70,
+                'palette': 'terracotta',
             },
         )
 
@@ -479,6 +484,88 @@ class SupportRolesTests(UniversityApiTestCase):
 
         self.assertEqual(self.configure(False, university=otra).status_code, 404)
         self.assertTrue(University.objects.get(pk=otra.pk).uses_support_roles)
+
+
+class PaletteTests(UniversityApiTestCase):
+    """E1-30 · Configurar paleta de colores institucional."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin_client = APIClient()
+        self.admin_client.force_login(self.add_user(self.prueba))
+
+    def choose(self, palette, university=None, client=None):
+        return (client or self.admin_client).patch(
+            university_url(university or self.prueba), {'palette': palette}, format='json'
+        )
+
+    def test_una_universidad_nueva_usa_la_paleta_por_defecto(self):
+        response = self.client.post(UNIVERSITIES_URL, {'name': 'Nueva', 'domain': 'nueva.cl'}, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['palette'], Palette.TERRACOTTA)
+
+    def test_el_superadmin_elige_la_paleta_al_registrar(self):
+        response = self.client.post(
+            UNIVERSITIES_URL, {'name': 'Nueva', 'domain': 'nueva.cl', 'palette': 'teal'}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(University.objects.get(domain='nueva.cl').palette, Palette.TEAL)
+
+    def test_el_admin_elige_y_guarda_la_paleta_de_su_universidad(self):
+        response = self.choose('blue')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['palette'], 'blue')
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).palette, Palette.BLUE)
+
+    def test_al_volver_a_consultar_muestra_la_paleta_guardada_y_se_puede_cambiar(self):
+        self.choose('violet')
+        self.assertEqual(self.admin_client.get(university_url(self.prueba)).json()['palette'], 'violet')
+
+        self.choose('green')
+        self.assertEqual(self.admin_client.get(university_url(self.prueba)).json()['palette'], 'green')
+
+    def test_rechaza_una_paleta_que_no_existe(self):
+        response = self.choose('fucsia')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'palette'})
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).palette, Palette.TERRACOTTA)
+
+    def test_no_cambia_la_paleta_de_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        self.choose('blue')
+
+        self.assertEqual(University.objects.get(pk=otra.pk).palette, Palette.TERRACOTTA)
+
+    def test_el_admin_no_cambia_la_paleta_de_otra_universidad(self):
+        otra = University.objects.create(name='Otra Universidad', domain='otra.cl')
+
+        self.assertEqual(self.choose('blue', university=otra).status_code, 404)
+        self.assertEqual(University.objects.get(pk=otra.pk).palette, Palette.TERRACOTTA)
+
+    def test_otros_roles_no_cambian_la_paleta(self):
+        profesor_client = APIClient()
+        profesor_client.force_login(self.add_user(self.prueba, name='profesor', role=Role.PROFESSOR))
+
+        self.assertEqual(self.choose('blue', client=profesor_client).status_code, 403)
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).palette, Palette.TERRACOTTA)
+
+    def test_el_superadmin_cambia_la_paleta_de_cualquier_universidad(self):
+        response = self.choose('teal', client=self.client)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).palette, Palette.TEAL)
+
+    def test_no_cambia_la_paleta_de_una_universidad_desactivada(self):
+        self.prueba.is_active = False
+        self.prueba.save()
+
+        self.assertEqual(self.choose('blue', client=self.client).status_code, 409)
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).palette, Palette.TERRACOTTA)
 
 
 class RegisterUniversityAdminTests(UniversityApiTestCase):
@@ -811,3 +898,40 @@ class DeleteUniversityAdminTests(UniversityApiTestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertTrue(User.objects.filter(pk=profesor.pk).exists())
+
+
+class MinAttendanceTests(UniversityApiTestCase):
+    """La asistencia mínima de la universidad, que usa la auditoría del curso (E7-03)."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin_client = APIClient()
+        self.admin_client.force_login(self.add_user(self.prueba))
+
+    def configure(self, value):
+        return self.admin_client.patch(university_url(self.prueba), {'min_attendance': value}, format='json')
+
+    def test_una_universidad_nueva_tiene_70_por_ciento(self):
+        response = self.client.post(UNIVERSITIES_URL, {'name': 'Nueva', 'domain': 'nueva.cl'}, format='json')
+
+        self.assertEqual(response.json()['min_attendance'], 70)
+
+    def test_el_admin_de_universidad_la_cambia(self):
+        response = self.configure(75)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['min_attendance'], 75)
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).min_attendance, 75)
+        self.assertEqual(self.admin_client.get(university_url(self.prueba)).json()['min_attendance'], 75)
+
+    def test_acepta_los_extremos(self):
+        self.assertEqual(self.configure(0).status_code, 200)
+        self.assertEqual(self.configure(100).status_code, 200)
+
+    def test_rechaza_un_valor_fuera_de_rango(self):
+        for value in (-1, 101):
+            response = self.configure(value)
+
+            self.assertEqual(response.status_code, 400, value)
+            self.assertEqual(response.json()['min_attendance'], [MIN_ATTENDANCE_OUT_OF_RANGE])
+        self.assertEqual(University.objects.get(pk=self.prueba.pk).min_attendance, 70)

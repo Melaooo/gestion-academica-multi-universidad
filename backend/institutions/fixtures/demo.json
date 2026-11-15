@@ -5,7 +5,35 @@
       "name": "Universidad de Prueba",
       "domain": "prueba.cl",
       "is_active": true,
-      "uses_support_roles": true
+      "uses_support_roles": true,
+      "palette": "terracotta"
+    }
+  },
+  {
+    "model": "institutions.university",
+    "fields": {
+      "name": "Universidad de Ensayo",
+      "domain": "ensayo.cl",
+      "is_active": true,
+      "uses_support_roles": false,
+      "palette": "blue"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "admin@ensayo.cl",
+      "username": "admin",
+      "university": ["ensayo.cl"],
+      "password": "pbkdf2_sha256$1500000$S8cCNdkaoLUz4H5bTV29FQ$0oVbb7jzCG5lj9SGmiX2bBm39KRBZCsKjTC9IcbobEM=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": ["admin@ensayo.cl"],
+      "role": "university_admin"
     }
   }
 ]

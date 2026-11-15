@@ -128,6 +128,51 @@ describe("E3Layout: panel del curso", () => {
     expect(within(panel).getByText("Módulos").getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("el profesor y el alumno entran al material desde el panel", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos/7/cronograma", session(["professor"]), { shell: true });
+
+    const panel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(panel).getByRole("link", { name: "Material" }).getAttribute("href")).toBe("/mis-cursos/7/material");
+
+    cleanup();
+    renderLayout("/mis-cursos/7/cronograma", session(["student"], "alumno@prueba.cl"), { shell: true });
+
+    const studentPanel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(studentPanel).getByRole("link", { name: "Material" }).getAttribute("href")).toBe("/mis-cursos/7/material");
+  });
+
+  it("el profesor y el alumno entran a la asistencia desde el panel", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos/7/cronograma", session(["professor"]), { shell: true });
+
+    const panel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(panel).getByRole("link", { name: "Asistencia" }).getAttribute("href")).toBe("/mis-cursos/7/asistencia");
+
+    cleanup();
+    renderLayout("/mis-cursos/7/cronograma", session(["student"], "alumno@prueba.cl"), { shell: true });
+
+    const studentPanel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(studentPanel).getByRole("link", { name: "Asistencia" }).getAttribute("href")).toBe("/mis-cursos/7/asistencia");
+  });
+
+  it("el profesor y el alumno entran a los anuncios desde el panel", async () => {
+    api.getMySections.mockResolvedValue([section()]);
+
+    renderLayout("/mis-cursos/7/cronograma", session(["professor"]), { shell: true });
+
+    const panel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(panel).getByRole("link", { name: "Anuncios" }).getAttribute("href")).toBe("/mis-cursos/7/anuncios");
+
+    cleanup();
+    renderLayout("/mis-cursos/7/cronograma", session(["student"], "alumno@prueba.cl"), { shell: true });
+
+    const studentPanel = await screen.findByRole("navigation", { name: "ICC4204 · Introducción a la Ingeniería de Software" });
+    expect(within(studentPanel).getByRole("link", { name: "Anuncios" }).getAttribute("href")).toBe("/mis-cursos/7/anuncios");
+  });
+
   it("fuera de un curso deja el panel del marco", async () => {
     api.getMySections.mockResolvedValue([section()]);
 

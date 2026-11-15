@@ -6,7 +6,7 @@ import { getMySections } from "./api";
 
 // Secciones del panel dentro de un curso que todavía no existen (Figma J2): se muestran
 // desactivadas para que la navegación se vea completa.
-const COURSE_SOON = ["Módulos", "Material", "Tareas", "Notas", "Asistencia", "Personas", "Configuración"];
+const COURSE_SOON = ["Módulos", "Tareas", "Notas", "Personas", "Configuración"];
 
 // Layout de las pantallas del profesor y del alumno (E3) y del admin de carrera dentro del marco.
 // Carga las secciones una vez y, dentro de un curso, reemplaza el panel del marco por
@@ -48,6 +48,14 @@ export default function E3Layout() {
             { label: "Inicio", to: "/mis-cursos", end: true },
             { label: "Syllabus", to: `/mis-cursos/${sectionId}/syllabus` },
             { label: "Cronograma", to: `/mis-cursos/${sectionId}/cronograma` },
+            // Material (E4) es de la feature materials, para el profesor y el alumno.
+            { label: "Material", to: `/mis-cursos/${sectionId}/material` },
+            // Asistencia (E5) es de la feature attendance: el profesor ve las clases de la sección
+            // (E5-01 a E5-04) y el alumno, sus marcas y su porcentaje (E5-05 y E5-06).
+            { label: "Asistencia", to: `/mis-cursos/${sectionId}/asistencia` },
+            // Anuncios (E8) es de la feature announcements: el profesor publica y consulta los de la
+            // sección (E8-01 y E8-02) y el alumno inscrito los lee.
+            { label: "Anuncios", to: `/mis-cursos/${sectionId}/anuncios` },
             ...COURSE_SOON.map((label) => ({ label, disabled: true })),
           ],
         }

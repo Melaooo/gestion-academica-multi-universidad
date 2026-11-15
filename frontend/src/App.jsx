@@ -4,7 +4,8 @@ import { Outlet, useLocation, useMatches } from "react-router-dom";
 import { apiFetch } from "./api/client";
 import AppShell from "./components/AppShell";
 import { Button, Notice } from "./components/ui";
-import { isSuperadmin } from "./features/platform/session";
+import { useUniversityPalette } from "./features/platform/palette";
+import { isDirectorio, isSuperadmin } from "./features/platform/session";
 
 // Raíz de la aplicación: consulta la sesión una vez y la comparte con las pantallas por
 // useOutletContext(). Con sesión iniciada, las pantallas van dentro del marco (AppShell);
@@ -20,6 +21,8 @@ export default function App() {
   const [logoutError, setLogoutError] = useState(null);
   const { pathname } = useLocation();
   const standaloneLayout = useMatches().some((match) => match.handle?.standaloneLayout);
+  // Los colores de la universidad de la sesión, en todas las pantallas (E1-30).
+  useUniversityPalette(session);
 
   // El aviso es de la pantalla donde se intentó salir: al navegar, se descarta.
   useEffect(() => setLogoutError(null), [pathname]);
@@ -55,7 +58,11 @@ export default function App() {
   // igual. Si la petición no llegó (sin red), la cookie puede seguir valiendo: la sesión local
   // se mantiene, el marco muestra el error y se relanza para que el botón que llamó lo sepa.
   async function handleLogout() {
-    const path = isSuperadmin(session) ? "/api/accounts/superadmin/logout/" : "/api/accounts/logout/";
+    const path = isSuperadmin(session)
+      ? "/api/accounts/superadmin/logout/"
+      : isDirectorio(session)
+        ? "/api/accounts/directorio/logout/"
+        : "/api/accounts/logout/";
     setLogoutError(null);
     try {
       await apiFetch(path, { method: "POST" });

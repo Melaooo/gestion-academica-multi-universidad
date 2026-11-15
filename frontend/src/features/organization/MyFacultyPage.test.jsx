@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -40,8 +40,11 @@ describe("MyFacultyPage (E1-20)", () => {
 
     expect(await screen.findByRole("heading", { name: "Facultad de Ingeniería" })).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith("/api/organization/my-faculty/");
-    expect(apiFetch).toHaveBeenCalledWith("/api/organization/programs/?faculty=7");
-    expect(apiFetch).toHaveBeenCalledWith("/api/organization/program-admins/?faculty=7");
+    // Las tablas de carreras y de administradores cargan en sus propios efectos, después del título.
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith("/api/organization/programs/?faculty=7");
+      expect(apiFetch).toHaveBeenCalledWith("/api/organization/program-admins/?faculty=7");
+    });
   });
 
   it("resume en métricas las carreras y los administradores que cargan sus tablas", async () => {

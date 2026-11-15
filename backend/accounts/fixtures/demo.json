@@ -4,7 +4,7 @@
     "fields": {
       "email": "superadmin@example.com",
       "username": "superadmin",
-      "password": "pbkdf2_sha256$1500000$APLd3ALUpfu6gF94ls17AY$pnmssmgsYY8y4YTAVyLl9itAgghf9pkn234wdPKCiqI=",
+      "password": "pbkdf2_sha256$1500000$Qz7PwWBl65ruwv4jgvByRM$kqPKCr/qgjfU1CvDgJ9mBpL5AM/mVwJyTSXkQLpoKXg=",
       "is_active": true
     }
   },
@@ -30,6 +30,23 @@
     "fields": {
       "user": ["admin@prueba.cl"],
       "role": "university_admin"
+    }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "directorio@example.com",
+      "username": "directorio",
+      "password": "pbkdf2_sha256$1500000$jYuJRBAVdFbq8YAkZFnVj6$b2Y6skeFpn1jxIFdUCe5Zywe9J8ICS9nICdnT5wgBBI=",
+      "is_active": true,
+      "directorio_universities": [["prueba.cl"]]
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": ["directorio@example.com"],
+      "role": "directorio"
     }
   }
 ]

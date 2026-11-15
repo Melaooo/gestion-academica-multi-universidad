@@ -1,0 +1,61 @@
+/* Hojas de notas (E6-06, E6-08) y notas pendientes (E6-09 a E6-11). Solo lo que components/ui
+   no cubre; todo valor sale de las variables --sga-* de tokens.css. */
+
+/* La tarjeta de la tabla recibe el foco cuando se vacía o tras guardar: anillo con su radio. */
+.sga-grade-card:focus-visible {
+  border-radius: var(--sga-radius-card);
+}
+
+/* Alumno y estado: dos líneas apiladas, también en teléfono (donde la celda es flex). */
+.sga-grade-stack {
+  display: grid;
+  gap: var(--sga-space-1);
+  justify-items: start;
+  min-width: 0;
+}
+
+/* Campo de nota: angosto y a la derecha; el error del alumno, debajo. */
+.sga-grade-input {
+  display: grid;
+  gap: var(--sga-space-1);
+  justify-items: end;
+}
+
+.sga-grade-input .sga-input {
+  width: 80px;
+  text-align: right;
+}
+
+.sga-grade-input .sga-field__error {
+  max-width: 240px;
+  text-align: right;
+}
+
+/* Pista, errores y botón bajo la tabla (la tarjeta va sin padding). */
+.sga-grade-sheet__footer {
+  display: grid;
+  gap: var(--sga-gap);
+  padding: var(--sga-card-pad);
+  border-top: 1px solid var(--sga-rule);
+}
+
+.sga-grade-sheet__footer .sga-page-actions {
+  margin-top: 0;
+}
+
+.sga-grade-sheet__hint {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* Selector de evaluación sobre la hoja del ayudante: no ocupa todo el ancho en escritorio. */
+.sga-grade-picker {
+  max-width: 360px;
+}
+
+@media (max-width: 640px) {
+  .sga-grade-picker {
+    max-width: none;
+  }
+}

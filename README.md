@@ -24,6 +24,10 @@ backend/
   user_management/   Administradores y usuarios
   academics/         Períodos, cursos y secciones
   syllabus/          Syllabus y planificación
+  grades/            Evaluaciones, ponderaciones y notas
+  materials/         Material de la sección
+  attendance/        Asistencia
+  reports/           Reportes y métricas (área Directorio)
 
 frontend/
   DESIGN.md          Sistema de diseño
@@ -37,6 +41,10 @@ frontend/
       academics/     Períodos, cursos, secciones, inscripciones, ayudantes y correctores
       assignments/   Reservada; las asignaciones quedaron en academics/
       syllabus/      Syllabus, cronograma y aprobación
+      grades/        Evaluaciones, ponderaciones y notas
+      materials/     Material de la sección
+      attendance/    Asistencia
+      reports/       Reportes y métricas, área Directorio
 
 docs/                Documentación del proyecto
 ```
@@ -55,22 +63,30 @@ docker compose up --build
 
 La API queda en http://localhost:8000 (`/api/health/` responde `{"status": "ok"}`) y aplica las migraciones al iniciar. Si ya tienes PostgreSQL usando el puerto 5432, usa otro: `POSTGRES_PORT=55432 docker compose up --build`.
 
-Para cargar los datos de prueba, que no se cargan en producción:
+Al iniciar, también se cargan los datos de prueba. Lo que crees se mantiene, pero los datos de prueba que edites vuelven a sus valores originales en el siguiente arranque. Si un registro tuyo choca con uno de prueba, por ejemplo un usuario con el RUT de una cuenta de prueba en la misma universidad, no se carga ninguno, el backend arranca igual y el error queda en sus logs. Para cargarlos a mano:
 
 ```
 docker compose exec backend python manage.py loaddata demo
 ```
 
+Son cuentas exclusivamente de demostración, con contraseñas públicas: no se usan con datos reales. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`. Las cuentas de universidad entran por `/login`, el SuperAdmin por `/superadmin/login` y el Directorio por `/directorio/login`. En Render, el SuperAdmin de prueba queda desactivado y se entra con el del servicio ([docs/deploy-render.md](docs/deploy-render.md#credenciales-de-demostración)).
+
 | Cuenta | Rol | Contraseña |
 |---|---|---|
-| `superadmin@example.com` | SuperAdmin (entra por `/superadmin/login`) | `superadmin` |
+| `superadmin@example.com` | SuperAdmin (solo en desarrollo) | `super-admin` |
+| `directorio@example.com` | Directorio, con acceso a la Universidad de Prueba | `directorio-prueba` |
 | `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
-| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `admin-prueba` |
-| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `admin-prueba` |
-| `profesor@prueba.cl` | Profesor | `admin-prueba` |
-| `alumno@prueba.cl` | Alumno | `admin-prueba` |
+| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `decano-prueba` |
+| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |
+| `profesor@prueba.cl`, `profesor2@prueba.cl` | Profesor | `profesor-prueba`, `profesor2-prueba` |
+| `alumno@prueba.cl`, `alumno2@prueba.cl`, `alumno3@prueba.cl` | Alumno | `alumno-prueba`, `alumno2-prueba`, `alumno3-prueba` |
+| `ayudante@prueba.cl` | Ayudante | `ayudante-prueba` |
+| `corrector@prueba.cl` | Corrector | `corrector-prueba` |
+| `admin@ensayo.cl` | Admin de Universidad de la Universidad de Ensayo | `admin-ensayo` |
+| `profesor@ensayo.cl` | Profesor | `profesor-ensayo` |
+| `alumno@ensayo.cl` | Alumno | `alumno-ensayo` |
 
-Incluyen además dos períodos académicos activos. Las cuentas de la universidad entran por `/login`.
+Incluyen además períodos, cursos, secciones e inscripciones de las dos universidades; el detalle está en [docs/05-arquitectura.md](docs/05-arquitectura.md#datos-de-prueba).
 
 Para crear el SuperAdmin de la plataforma, con la contraseña en la variable `DJANGO_SUPERADMIN_PASSWORD`:
 

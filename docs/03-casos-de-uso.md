@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E3
+# Casos de uso: historias de usuario de E1 a E6, de E7-01 a E7-08, E7-10 y E7-11, de E8-01 a E8-05, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -23,6 +23,12 @@ Salvo los inicios de sesión, todas las pantallas van dentro de un marco común:
 - [Épica 1: Acceso y plataforma multi-universidad](#épica-1-acceso-y-plataforma-multi-universidad)
 - [Épica 2: Creación y mantenimiento de cursos](#épica-2-creación-y-mantenimiento-de-cursos)
 - [Épica 3: Syllabus y planificación del curso](#épica-3-syllabus-y-planificación-del-curso)
+- [Épica 4: Material del curso](#épica-4-material-del-curso)
+- [Épica 5: Asistencia](#épica-5-asistencia)
+- [Épica 6: Registro de notas](#épica-6-registro-de-notas)
+- [Épica 7: Auditoría y cierre de actas](#épica-7-auditoría-y-cierre-de-actas)
+- [Épica 8: Anuncios del curso](#épica-8-anuncios-del-curso)
+- [Épica 10: Reportes y métricas](#épica-10-reportes-y-métricas)
 - [Historias pendientes](#historias-pendientes)
 
 ---
@@ -119,7 +125,7 @@ Como Admin de Universidad, quiero editar los datos de mi propia universidad, par
 
 **En la aplicación**
 
-- Pantalla `/mi-universidad`, enlazada desde `/inicio`. API: `GET` y `PATCH /api/institutions/universities/<id>/`, con nombre, dominio y uso de roles de apoyo (E1-09).
+- Pantalla `/mi-universidad`, enlazada desde `/inicio`. API: `GET` y `PATCH /api/institutions/universities/<id>/`, con nombre, dominio, uso de roles de apoyo (E1-09) y asistencia mínima (`min_attendance`, un entero de 0 a 100, 70 % por defecto), que usa la auditoría del curso (E7-03). Un valor fuera de rango responde 400 en `min_attendance`.
 - Para el Admin de Universidad, otra universidad responde 404, como si no existiera. Los demás roles reciben 403.
 - El nuevo dominio no puede ser el de otra universidad, aunque esté desactivada, ni uno que ya usen otras cuentas, como el del SuperAdmin.
 - Al cambiar el dominio, cambia también el correo de todos los usuarios de la universidad (la misma parte antes del arroba con el dominio nuevo). La pantalla pide confirmación antes de guardar.
@@ -554,6 +560,51 @@ Como Admin de Universidad, quiero desactivar un usuario de mi universidad, para 
 
 **Agregado en la implementación:** reactivar la cuenta (`POST /api/users/<id>/activate/`), salvo que la universidad esté desactivada (409).
 
+### E1-29 · Cambiar mi contraseña
+
+Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contraseña, para controlar personalmente el acceso a mi cuenta.
+
+**Criterios de aceptación**
+
+1. Todos los usuarios de la plataforma, excepto el SuperAdmin, pueden cambiar su propia contraseña desde una sesión iniciada.
+2. Para realizar el cambio, el usuario debe ingresar su contraseña actual, su nueva contraseña y la confirmación de la nueva contraseña.
+3. Si la contraseña actual es incorrecta o la confirmación no coincide con la nueva contraseña, el cambio se rechaza y se conserva la contraseña anterior.
+4. Cuando el cambio es válido, la contraseña nueva reemplaza a la anterior: permite iniciar sesión y la anterior deja de ser válida.
+5. En cada inicio de sesión institucional se muestra un aviso que invita al usuario a cambiar su contraseña; puede omitirlo y continuar utilizando la plataforma.
+
+**En la aplicación**
+
+- Pantalla `/mi-cuenta/contrasena`, que se abre con "Cuenta" en la barra de navegación. API: `POST /api/accounts/password/`, con `current_password`, `new_password` y `new_password_confirmation`; responde 204.
+- La usan todos los usuarios institucionales, con cualquier rol. El SuperAdmin no ve la opción y la API le responde 403: su contraseña se cambia con el comando `crear_superadmin`.
+- Se rechaza con 400, sin cambiar nada, si la contraseña actual es incorrecta, si la confirmación no coincide, si la nueva no pasa los validadores de Django o si es igual a la actual. La respuesta trae todos los errores juntos, uno por campo.
+- La sesión de quien la cambia sigue abierta. Desde ese momento solo se puede iniciar sesión con la nueva (prueba `ChangePasswordTests`).
+- Después de cada inicio de sesión institucional, el panel (`/inicio`) muestra el aviso "Te recomendamos cambiar tu contraseña", con "Cambiar contraseña" y "Omitir". Omitirlo no bloquea nada, y el aviso no vuelve hasta el siguiente inicio de sesión.
+
+**Agregado en la implementación:** al cambiar la contraseña se cierran las demás sesiones abiertas de la cuenta, por ejemplo en otro navegador.
+
+### E1-30 · Configurar paleta de colores institucional
+
+Cambio solicitado por el cliente: personalizar los colores de la interfaz por universidad.
+
+Como Admin de Universidad, quiero seleccionar la paleta de colores de mi universidad, para que su entorno en la plataforma refleje su identidad institucional.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede seleccionar y guardar una paleta de colores para su propia universidad.
+2. La paleta guardada se aplica a la interfaz institucional de los usuarios de esa universidad.
+3. La configuración de colores de una universidad no modifica la apariencia de los entornos de otras universidades.
+4. Al volver a consultar la configuración institucional, se muestra la paleta guardada y el Admin de Universidad puede cambiarla.
+
+**En la aplicación**
+
+- Opción "Paleta de colores" en `/mi-universidad`, guardada en `University.palette` con el mismo `PATCH` de E1-05. El resumen de la pantalla muestra la paleta guardada.
+- Seis paletas predefinidas: Terracota (la del sistema de diseño, por defecto), Azul, Petróleo, Verde, Burdeo y Violeta. La API guarda la clave (`terracotta`, `blue`, `teal`, `green`, `burgundy`, `violet`) y responde 400 con un error en `palette` si no es una de ellas. Cada opción del selector se muestra con sus propios colores.
+- Cambian los colores de acento (botón primario, ítem activo, logo, foco, interruptores y avisos informativos) y el rail de navegación, con sus textos. El contraste de cada paleta cumple las mismas reglas que la original ([DESIGN.md](../frontend/DESIGN.md#paletas-institucionales)).
+- La paleta llega en la sesión de todos los usuarios de la universidad (`session.user.university.palette`), y el frontend la aplica en todas sus pantallas. Al guardarla, se ve en seguida.
+- El login, el área del SuperAdmin y la del Directorio usan siempre los colores por defecto: antes de entrar no se sabe la universidad, y el SuperAdmin y el Directorio no tienen una. Al cerrar sesión se vuelve a los colores por defecto.
+- El SuperAdmin también la elige al registrar una universidad (E1-03) y la cambia al editarla (E1-05). Una universidad desactivada no se edita (409), tampoco su paleta.
+- En los datos de prueba, la Universidad de Ensayo usa la paleta Azul, para mostrar que la de una universidad no cambia la otra.
+
 ---
 
 ## Épica 2: Creación y mantenimiento de cursos
@@ -808,7 +859,7 @@ Como Admin de Carrera, quiero eliminar o desactivar una sección creada por erro
 
 - Acciones en la tabla "Secciones del curso" de `/cursos/<id>`. API: `POST .../sections/<id>/deactivate/`, `POST .../sections/<id>/activate/` y `DELETE .../sections/<id>/`.
 - Una sección desactivada no admite profesor, traspaso, inscripciones, ayudantes, cambios de cupos ni propuestas de estructura (409).
-- Eliminar solo funciona con una sección desactivada que sea la última de su curso y período, y sin inscripciones (también de alumnos desinscritos), ayudantes ni estructura; si no, responde 409. Un profesor asignado no impide eliminarla.
+- Eliminar solo funciona con una sección desactivada que sea la última de su curso y período, y sin inscripciones (también de alumnos desinscritos), ayudantes, estructura ni evaluaciones; si no, responde 409. Un profesor asignado no impide eliminarla.
 - No toca las otras secciones ni el curso.
 
 **Agregado en la implementación:** reactivar una sección, salvo que su carrera, facultad o universidad estén desactivadas (409).
@@ -986,7 +1037,7 @@ Como Profesor, quiero crear el syllabus de un curso, para proponer los contenido
 
 **En la aplicación**
 
-- Pantalla `/mis-cursos/<sectionId>/syllabus`, desde "Mis cursos". API: `POST /api/syllabus/courses/<id>/syllabi/` abre un borrador, y `PUT /api/syllabus/syllabi/<id>/` guarda el PDF.
+- Pantalla `/mis-cursos/<sectionId>/syllabus`, desde "Mis cursos". API: `POST /api/syllabus/courses/<id>/syllabi/` abre un borrador, y `PUT /api/syllabus/syllabi/<id>/` guarda el PDF o, desde E3-14, el texto redactado.
 - El PDF puede pesar hasta 10 MB y debe ser realmente un PDF.
 - Solo abre o guarda quien dicta el curso ahora: un profesor con una sección activa del curso en un período activo. Los demás reciben 403.
 - Un curso tiene a lo más una propuesta abierta (409). Un curso desactivado no admite propuestas (409).
@@ -1213,34 +1264,1142 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 - El alumno ve el contenido vigente y desde cuándo rige, sin datos de la revisión ni propuestas. En `/mis-cursos`, cada parte aparece como Disponible o Pendiente.
 - Al aprobarse una versión nueva, la consulta muestra esa.
 
+### E3-14 · Redactar syllabus manualmente
+
+Cambio solicitado por el cliente: permitir la redacción directa del syllabus en la plataforma.
+
+Como Profesor, quiero escribir el contenido del syllabus manualmente dentro de la plataforma, para elaborar una propuesta sin depender de un archivo externo.
+
+**Criterios de aceptación**
+
+1. El profesor asignado a un curso puede redactar directamente el contenido de una propuesta de syllabus desde la plataforma, sin tener que subir un archivo.
+2. El contenido escrito se puede guardar como borrador asociado al curso y se mantiene disponible cuando el profesor vuelve a consultarlo.
+3. El profesor puede modificar el contenido redactado mientras la propuesta permita edición según el flujo vigente.
+4. Una propuesta redactada manualmente puede enviarse al flujo existente de revisión y aprobación del Admin de Carrera; mientras no esté aprobada, no reemplaza el syllabus vigente ni queda visible para los alumnos.
+
+**En la aplicación**
+
+- En `/mis-cursos/<sectionId>/syllabus`, el profesor elige el formato de la propuesta: "Subir PDF" o "Redactar en la plataforma". El texto se escribe en Markdown, con las pestañas "Escribir" y "Vista previa" y un contador de caracteres, y se guarda con el mismo `PUT /api/syllabus/syllabi/<id>/` de E3-03, en el campo `content`.
+- **Un syllabus es un PDF o un texto, no los dos.** Guardar un texto quita el PDF de la propuesta, y subir un PDF borra el texto; la pantalla lo avisa antes de guardar. La base de datos rechaza una propuesta con los dos. Un texto vacío o de solo espacios no quita el PDF. Un `PUT` con PDF y texto a la vez responde 400.
+- El texto puede tener hasta 50.000 caracteres (400 si pasa). Cada salto de línea cuenta como un carácter, igual que en el contador: el navegador lo envía como `\r\n` y la API lo guarda como `\n`.
+- El flujo es el mismo de E3-01 a E3-13: se edita en borrador o rechazada, se envía si tiene PDF o texto ("Para enviarla, falta adjuntar el PDF o redactar el syllabus.", 409), el Admin de Carrera lo lee en la misma tarjeta de revisión y el alumno lo ve recién cuando se aprueba. Al proponer un cambio, la propuesta parte con una copia del texto vigente, como con el PDF (E3-12).
+- La API manda `content` (el Markdown, o `null` si es un PDF) junto a `file` en el detalle, en la versión vigente y en lo que ve el alumno.
+- "Descargar PDF" aparece donde se muestra un texto redactado: el alumno con la versión vigente, el profesor con la vigente y con su propuesta (también sin guardar), y el Admin de Carrera al revisar. Usa la impresión del navegador ("Guardar como PDF"), con una hoja que solo tiene el curso y el syllabus, así que el PDF se ve igual que la pantalla.
+- El Markdown se convierte con `marked` y se limpia con `DOMPurify`, que quita scripts, atributos `on*` y enlaces `javascript:`, porque lo escribe un profesor y lo leen otras personas. Los enlaces abren en otra pestaña.
+- También se quitan, aunque no ejecuten código: los formularios, que podrían mandar datos a otro sitio; `<style>` y el atributo `style`, que podrían ocultar la página o taparla con una imitación; las imágenes, el video y el audio, porque se cargan desde otro sitio, que sabría quién abrió el syllabus y cuándo; y los atributos `class` e `id`, para que el texto no use las clases de la plataforma (por ejemplo, para imitar su navegación) ni repita sus id. Un syllabus con imágenes se sube como PDF.
+
+---
+
+## Épica 4: Material del curso
+
+El profesor publica material en su sección y el alumno lo consulta y lo descarga, en lugar de recibirlo por correo. El profesor y su ayudante lo publican, lo reemplazan y lo eliminan (E4-01 a E4-04), y el alumno inscrito lo ve y lo descarga (E4-05 y E4-06), en la misma pantalla del panel del curso.
+
+- El material es de la sección, no de quien lo sube: si la sección cambia de profesor (E2-22), el nuevo sigue con él.
+- Se guarda en la base de datos, igual que el PDF del syllabus. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso).
+- Además del profesor, lo sube, lo consulta, lo reemplaza y lo elimina el ayudante de la sección. El corrector no.
+
+### E4-01 · Subir material
+
+Como Profesor, quiero subir material a mi curso, para ponerlo a disposición de mis alumnos.
+
+**Criterios de aceptación**
+
+1. El profesor puede subir uno o más archivos de material a una sección que tiene asignada.
+2. Cada archivo queda asociado a la sección y muestra su nombre y fecha de publicación.
+3. El material publicado queda disponible para los alumnos inscritos en la sección.
+4. Un profesor no puede publicar material en una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/material`, desde "Material" en el panel del curso. API: `POST /api/materials/sections/<id>/`, en formato multipart, con un archivo por solicitud.
+- La pantalla deja elegir varios archivos y los sube de a uno, en orden. Cada uno muestra si se subió o por qué no, y al terminar la lista se vuelve a pedir a la API. Lo que no se subió se vuelve a elegir.
+- Se aceptan PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV, PNG, JPG, WEBP y ZIP, de hasta 10 MB. El backend revisa la extensión y los primeros bytes del archivo, y que el CSV esté en UTF-8 (400). El tipo lo fija el backend, no el navegador.
+- Si el nombre ya está en la sección, sin distinguir mayúsculas, el archivo queda con el primer número libre: `guia-1.pdf`, `guia-2.pdf`. Una copia descargada y vuelta a subir sigue esa numeración, y un número que ya venía en el nombre se respeta (`clase-3-1.pdf`). La pantalla avisa con qué nombre quedó.
+- Solo se publica en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos (409). En las demás, la pantalla no ofrece subir.
+- Otra sección, o una de otra universidad, responde 404.
+- Criterio 3: los alumnos inscritos en la sección lo ven y lo descargan (E4-05 y E4-06).
+
+**Agregado en la implementación**
+
+- El ayudante de la sección también publica, desde `/secciones-de-apoyo/<sectionId>/material`. Si la universidad no usa roles de apoyo (E1-09), responde 409, igual que al ingresar notas, y la pantalla le explica que solo puede consultar.
+- Cada subida queda en un registro con el archivo, quién y cuándo, sin copiar su contenido. No tiene pantalla.
+
+### E4-02 · Consultar material publicado
+
+Como Profesor, quiero consultar el material publicado en mi curso, para revisar qué recursos están disponibles.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar el material actualmente publicado en su sección.
+2. La consulta muestra los archivos asociados a la sección con su información de publicación.
+3. No se muestra material de secciones fuera del alcance del profesor.
+4. Los archivos eliminados dejan de aparecer como material vigente.
+
+**En la aplicación**
+
+- En `/mis-cursos/<sectionId>/material`. API: `GET /api/materials/sections/<id>/`, con la sección, si recibe material nuevo y su material, del más nuevo al más antiguo: nombre, tipo, tamaño, quién lo subió y fecha y hora de publicación.
+- El profesor ve el material de todas sus secciones, también las de períodos anteriores, donde ya no puede subir.
+- Al traspasar la sección (E2-22), el profesor nuevo ve su material y el anterior deja de verlo.
+- Otra sección, o una de otra universidad, responde 404.
+- Criterio 4: un material eliminado (E4-04) deja de aparecer en la lista y su descarga responde 404.
+
+**Agregado en la implementación**
+
+- Abrir o descargar cada archivo: `GET /api/materials/<id>/file/`. PDF e imágenes se abren en otra pestaña y el resto se descarga. Es el mismo endpoint que usa el alumno en E4-06.
+- El ayudante de la sección también consulta, desde `/secciones-de-apoyo/<sectionId>/material`.
+
+### E4-03 · Reemplazar material
+
+Como Profesor, quiero reemplazar un archivo publicado, para corregir o actualizar su contenido.
+
+**Criterios de aceptación**
+
+1. El profesor puede reemplazar un archivo previamente publicado en su sección.
+2. Después del reemplazo, el material vigente corresponde al nuevo archivo.
+3. Los alumnos inscritos acceden al archivo actualizado.
+4. El reemplazo no afecta otros materiales de la sección.
+
+**En la aplicación**
+
+- En `/mis-cursos/<sectionId>/material`, con "Reemplazar" en la fila del archivo. API: `PUT /api/materials/<id>/`, en formato multipart, con el archivo nuevo.
+- El archivo nuevo pasa las mismas validaciones que al subir (400) y puede ser de otro tipo aceptado.
+- Sigue siendo el mismo material: conserva quién lo publicó y cuándo, y guarda quién lo reemplazó y cuándo, que la lista muestra bajo la fecha de publicación. La descarga entrega el archivo nuevo.
+- Si el archivo nuevo se llama como el actual, el nombre no cambia. Si no, se numera como al subir, sin contar el nombre del propio material.
+- Solo cambia ese material. Solo se reemplaza en una sección activa de un período activo (409). Otra sección, o una de otra universidad, responde 404, y también un material que otra persona eliminó mientras tanto.
+- Criterio 3: los alumnos inscritos ven el archivo nuevo, con su fecha de actualización, y lo descargan (E4-05 y E4-06).
+
+**Agregado en la implementación**
+
+- El ayudante de la sección también reemplaza, desde `/secciones-de-apoyo/<sectionId>/material`, con la misma condición que al publicar.
+- El reemplazo queda en el registro, con el archivo nuevo, quién y cuándo.
+
+### E4-04 · Eliminar material
+
+Como Profesor, quiero eliminar material publicado, para retirar contenido que ya no corresponde.
+
+**Criterios de aceptación**
+
+1. El profesor puede eliminar un material publicado en su sección.
+2. Después de eliminarlo, el archivo deja de aparecer entre los materiales vigentes para los alumnos.
+3. La eliminación afecta únicamente al material seleccionado.
+4. Un profesor no puede eliminar material de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- En `/mis-cursos/<sectionId>/material`, con "Eliminar" en la fila del archivo, que pide confirmación nombrando el archivo. API: `DELETE /api/materials/<id>/`, que responde 204.
+- Borra el material con su archivo: deja de aparecer en la lista, su descarga responde 404 y su nombre queda libre para otro archivo.
+- Solo se elimina ese material. Solo se elimina en una sección activa de un período activo (409). Un profesor sin la sección asignada, o de otra universidad, recibe 404, y también quien intenta eliminar un material que ya no existe; en ese caso la pantalla cierra el diálogo y lo avisa.
+- Criterio 2: el material deja de existir para todos: el alumno ya no lo ve ni lo descarga (E4-05 y E4-06).
+
+**Agregado en la implementación**
+
+- El ayudante de la sección también elimina, desde `/secciones-de-apoyo/<sectionId>/material`, con la misma condición que al publicar.
+- En el registro queda qué archivo se eliminó, quién y cuándo, sin su contenido.
+
+### E4-05 · Ver material del curso
+
+Como Alumno, quiero ver los materiales disponibles en mis cursos, para identificar los recursos de estudio.
+
+**Criterios de aceptación**
+
+1. El alumno puede ver los materiales vigentes de las secciones en las que está inscrito.
+2. Los materiales se muestran agrupados por su sección.
+3. No se muestran materiales eliminados ni materiales de secciones en las que el alumno no está inscrito.
+4. La vista refleja los reemplazos realizados por el profesor.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/material`, desde "Material" en el panel del curso: la misma del profesor, que al alumno le muestra solo la lista. API: `GET /api/materials/sections/<id>/`, que le responde `viewer: "student"` y `can_upload: false`.
+- Muestra el material de la sección, del más nuevo al más antiguo, con nombre, tipo, tamaño, fecha de publicación y, si se reemplazó, la fecha de actualización. No dice quién lo subió ni quién lo reemplazó, como el syllabus vigente (E3-13), y no ofrece subir, reemplazar ni eliminar.
+- Cada curso de "Mis cursos" es una sección del alumno, así que el material queda agrupado por sección.
+- Solo las secciones con una inscripción activa del alumno, también las de períodos anteriores y las desactivadas, como el syllabus. Otra sección, o una de otra universidad, responde 404, y al desinscribirse deja de verlo.
+- Lo eliminado no aparece, y un reemplazo se ve con el nombre del archivo nuevo y su fecha de actualización.
+
+**Agregado en la implementación**
+
+- Una cuenta con varios roles entra a cada sección según lo que es en ella: la API dice en `viewer` si es del equipo de la sección (`staff`) o alumno (`student`), así que una profesora que también es alumna en otra sección ve en cada una lo que le corresponde.
+
+### E4-06 · Descargar material
+
+Como Alumno, quiero descargar un material de mi curso, para utilizarlo fuera de la plataforma.
+
+**Criterios de aceptación**
+
+1. El alumno puede descargar un archivo de material visible en una sección en la que está inscrito.
+2. La descarga entrega el archivo vigente publicado por el profesor.
+3. No se permite descargar material de una sección a la que el alumno no tenga acceso.
+4. La descarga no modifica el material almacenado en la plataforma.
+
+**En la aplicación**
+
+- Desde el nombre de cada archivo en `/mis-cursos/<sectionId>/material`. API: `GET /api/materials/<id>/file/`, el mismo endpoint del profesor y del ayudante (E4-02).
+- PDF e imágenes se abren en otra pestaña y el resto se descarga. Entrega el archivo vigente, también después de un reemplazo.
+- El material de una sección donde el alumno no tiene una inscripción activa, o uno eliminado, responde 404.
+- Descargar no cambia el material ni deja registro. Subir, reemplazar o eliminar como alumno responde 403.
+
+---
+
+## Épica 5: Asistencia
+
+El profesor registra la asistencia de cada clase de su sección, la consulta, corrige sus marcas y ve la situación acumulada de cada alumno, en lugar de llevarla en planillas. El alumno consulta sus marcas y su porcentaje.
+
+- Una clase es una fecha de la sección, y cada alumno inscrito tiene en ella una marca: Presente, Ausente o Justificado.
+- El porcentaje de un alumno son sus presentes sobre las clases en que tiene marca, como entero. Justificado cuenta como ausencia: solo Presente es asistencia (E5-04, E5-06 y los reportes de la Épica 10, incluidos los de rendimiento por facultad y por carrera, E10-05 y E10-06).
+- La asistencia es de la sección, no del profesor: si la sección cambia de profesor (E2-22), el nuevo sigue con ella.
+- La registra, la corrige y la consulta el profesor de la sección; el alumno inscrito ve solo lo suyo. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#asistencia).
+
+### E5-01 · Registrar asistencia
+
+Como Profesor, quiero registrar la asistencia de los alumnos en una clase, para mantener un registro académico del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede registrar la asistencia de los alumnos inscritos para una clase o fecha de su sección.
+2. Se puede guardar una marca de asistencia para cada alumno inscrito.
+3. El registro queda asociado a la sección y a la clase o fecha correspondiente.
+4. Un profesor no puede registrar asistencia en una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/asistencia/nueva`, desde "Registrar clase" en la asistencia de la sección ("Asistencia" en el panel del curso). API: `POST /api/attendance/sections/<id>/`, con la fecha y una marca por alumno inscrito: Presente, Ausente o Justificado.
+- Todos los alumnos parten sin marca. La pantalla no envía mientras falte alguno y dice cuántos faltan; la API rechaza lo mismo (400 en `records`), y también un alumno repetido o que no está inscrito. Si algo falla, no se guarda nada.
+- La fecha parte en hoy y debe estar dentro del período de la sección, sin pasar de hoy (400 en `date`). Una sección tiene una sola clase por fecha: una fecha ya registrada responde 400, y sus marcas se corrigen desde la clase (E5-03).
+- Al guardar, lleva a la clase con las marcas guardadas (E5-02).
+- Solo se registra en una sección activa de un período activo que ya comenzó, con su universidad, facultad, carrera y curso activos (409). Tampoco en una sección sin alumnos inscritos (400). En esos casos la pantalla no ofrece registrar y explica por qué; la API lo dice en `record_blocker`, por ejemplo «El período 2027-10 comienza el 01/03/2027.».
+- Un profesor sin la sección asignada, o de otra universidad, recibe 404, igual que el SuperAdmin, que no tiene secciones propias. El alumno, el ayudante y el corrector reciben 403.
+
+**Agregado en la implementación**
+
+- La clase guarda quién la registró y cuándo, y la consulta (E5-02) lo muestra.
+
+### E5-02 · Consultar asistencia por clase
+
+Como Profesor, quiero revisar la asistencia registrada para una clase, para verificar las marcas guardadas.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar la asistencia registrada para una clase o fecha de su sección.
+2. La consulta muestra la marca guardada para cada alumno inscrito.
+3. No se muestran registros de asistencia de secciones fuera del alcance del profesor.
+4. Los cambios guardados se reflejan al volver a consultar la clase.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/asistencia`, desde "Asistencia" en el panel del curso: las clases registradas, de la más reciente a la más antigua. API: `GET /api/attendance/sections/<id>/`. Cada fecha abre la clase en `/mis-cursos/<sectionId>/asistencia/<classId>`. API: `GET /api/attendance/classes/<id>/`.
+- La clase muestra la marca de cada alumno inscrito hoy. Quien se inscribió después de la clase aparece "Sin registro", y quien se desinscribió no aparece, aunque su marca se conserva, como en el libro de notas (E6-07).
+- El profesor consulta también las secciones de períodos anteriores y las desactivadas, donde ya no registra clases.
+- Al traspasar la sección (E2-22), el profesor nuevo ve su asistencia y el anterior deja de verla.
+- Una sección o una clase de otro profesor, o de otra universidad, responde 404.
+- Criterio 4: al volver a consultar la clase se ve lo que se guardó al registrarla (E5-01) o al corregirla (E5-03).
+
+**Agregado en la implementación**
+
+- La lista de clases muestra, para cada una, cuántos alumnos inscritos quedaron presentes, ausentes y justificados, cuántos no tienen marca y quién la registró.
+
+### E5-03 · Corregir asistencia
+
+Como Profesor, quiero corregir una marca de asistencia, para solucionar errores de registro.
+
+**Criterios de aceptación**
+
+1. El profesor puede corregir una marca de asistencia previamente registrada.
+2. La corrección queda asociada al mismo alumno, sección y clase o fecha.
+3. Después de guardar, la consulta por clase muestra la nueva marca.
+4. La corrección actualiza los cálculos consolidados de asistencia correspondientes.
+
+**En la aplicación**
+
+- Desde la clase (`/mis-cursos/<sectionId>/asistencia/<classId>`), "Corregir marcas" cambia la columna de marcas por los selectores, en la misma pantalla y con las marcas guardadas. "Guardar cambios" envía solo las que cambiaron, y "Cancelar" deja todo como estaba. API: `PUT /api/attendance/classes/<id>/`, con las marcas que cambian; las demás quedan como estaban.
+- La corrección cambia la marca que ya existe, así que el alumno, la clase y su fecha son los mismos (criterio 2). La fecha de una clase no se cambia y una clase no se elimina.
+- A un alumno "Sin registro", que se inscribió después de la clase, se le puede dar una marca, sin obligación. A nadie se le quita la marca. Un alumno que no está inscrito hoy o que viene repetido responde 400, y no se guarda nada; una corrección sin marcas, también.
+- Al guardar, la clase muestra las marcas nuevas con un aviso (criterio 3). Los totales de la lista de clases y el resumen por alumno (E5-04) se calculan al consultar, así que reflejan la corrección (criterio 4).
+- Lo desactivado responde 409, como al registrar (E5-01): la pantalla no ofrece corregir y dice por qué. La API lo dice en `can_record` y `record_blocker` del detalle de la clase.
+- Un profesor sin la sección asignada, o de otra universidad, recibe 404, igual que el SuperAdmin. El alumno, el ayudante y el corrector reciben 403. Después de un traspaso (E2-22), corrige el profesor nuevo.
+
+**Agregado en la implementación**
+
+- Cada cambio de una marca queda en un registro, sin pantalla: la marca anterior, la nueva, quién la cambió y cuándo (`AttendanceEvent`). Darle marca a un alumno sin registro no queda en él.
+
+### E5-04 · Consultar asistencia consolidada
+
+Como Profesor, quiero ver una vista consolidada de asistencia del curso, para identificar la situación acumulada de cada alumno.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar una vista consolidada de asistencia de su sección.
+2. La vista muestra la situación acumulada de cada alumno a partir de las clases registradas.
+3. Los porcentajes o totales se actualizan cuando se registra o corrige asistencia.
+4. El profesor no puede consultar por esta vista secciones que no tiene asignadas.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/asistencia/resumen`, desde "Ver resumen" en la asistencia de la sección, que aparece cuando hay clases registradas. API: `GET /api/attendance/sections/<id>/summary/`.
+- Una fila por alumno inscrito hoy, con en cuántas clases quedó presente, ausente y justificado, en cuántas no tiene marca y su porcentaje de asistencia. Quien se desinscribió no aparece, como en la consulta por clase.
+- El porcentaje es entero: presentes sobre las clases en que el alumno tiene marca, redondeado al más cercano (,5 hacia arriba). Justificado cuenta como ausencia. Quien se inscribió después no pierde por las clases anteriores, y sin marcas aparece "—". No se destaca a nadie bajo un mínimo, porque ninguna tarjeta lo define.
+- Se calcula al consultar, así que refleja lo registrado (E5-01) y lo corregido (E5-03) (criterio 3).
+- Se consulta también en una sección desactivada o de un período anterior.
+- Una sección de otro profesor, o de otra universidad, responde 404, igual que al SuperAdmin (criterio 4). El alumno, el ayudante y el corrector reciben 403.
+
+### E5-05 · Consultar mi asistencia
+
+Como Alumno, quiero consultar mis marcas de asistencia por clase, para verificar mi registro.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar sus propias marcas de asistencia por clase en cada sección en que está inscrito.
+2. El alumno no puede ver las marcas de asistencia de otros alumnos.
+3. Las correcciones realizadas por el profesor se reflejan en la consulta.
+4. No se muestran registros de secciones a las que el alumno no pertenece.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<sectionId>/asistencia`, desde "Asistencia" en el panel del curso, la misma del profesor. API: `GET /api/attendance/sections/<id>/`, que dice en `viewer` si quien pide es el profesor (`staff`) o un alumno inscrito (`student`), como el material. Una cuenta con los dos roles entra a cada sección según lo que es en ella.
+- El alumno ve cada clase registrada, de la más reciente a la más antigua, con su fecha y su marca. Las clases anteriores a su inscripción aparecen "Sin registro".
+- Solo ve lo suyo: ni las marcas de los demás alumnos ni quién registró o corrigió (criterio 2). Registrar, el detalle de cada clase y el resumen por alumno siguen siendo del profesor, y el alumno recibe 403.
+- Una marca corregida (E5-03) se ve con su valor actual (criterio 3).
+- Ve las secciones donde tiene una inscripción activa, también de períodos anteriores y desactivadas, como el material. Al desinscribirse deja de verla, y la inscripción cuenta mientras la cuenta tenga el rol Alumno. Otra sección, o una de otra universidad, responde 404 (criterio 4).
+
+**Agregado en la implementación**
+
+- Una marca corregida dice "Corregida el DD-MM-AAAA", con el día de la última corrección, sin decir quién ni cuál era la anterior.
+
+### E5-06 · Consultar porcentaje de asistencia
+
+Como Alumno, quiero ver mi porcentaje acumulado de asistencia, para conocer mi situación en el curso.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar su porcentaje acumulado de asistencia en cada sección.
+2. El porcentaje se calcula a partir de las clases con asistencia registrada.
+3. El valor se actualiza después de registrar o corregir una marca.
+4. El alumno solo puede consultar su propio porcentaje.
+
+**En la aplicación**
+
+- En la misma pantalla de E5-05, arriba de sus marcas: su porcentaje y sobre cuántas clases con marca se calcula. La API lo entrega en `percentage`.
+- Es el mismo cálculo del resumen del profesor (E5-04): presentes sobre las clases en que tiene marca, entero, y Justificado cuenta como ausencia. Las clases anteriores a su inscripción no cuentan, y sin marcas aparece "—" (criterio 2).
+- Se calcula al consultar, así que refleja lo registrado (E5-01) y lo corregido (E5-03) (criterio 3).
+- Solo se consulta el propio: la respuesta no trae nada de los demás alumnos, y el resumen por alumno del profesor le responde 403 (criterio 4).
+
+**Agregado en la implementación**
+
+- Además del porcentaje, sus presentes, ausentes y justificados, con una nota que explica cómo se calcula.
+
+---
+
+## Épica 6: Registro de notas
+
+Una nota pertenece a un alumno inscrito y a una evaluación de la sección, y tiene un estado: **Pendiente** de validación, **Oficial** o **Rechazada**. La del profesor es oficial desde que la ingresa; la de un ayudante o corrector queda pendiente hasta que el profesor la aprueba o la rechaza. Solo las oficiales las ve el alumno y entran al promedio. Las decisiones de esta épica están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas).
+
+### E6-01 · Crear evaluación
+
+Como Profesor, quiero crear una evaluación para mi curso, para registrar posteriormente las calificaciones obtenidas.
+
+**Criterios de aceptación**
+
+1. El profesor puede crear una evaluación dentro de una sección que tiene asignada.
+2. La evaluación queda asociada a la sección correspondiente.
+3. Una evaluación creada aparece en la estructura de calificaciones del curso.
+4. Un profesor no puede crear evaluaciones en una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/evaluaciones` (enlace «Evaluaciones» en «Mis secciones»). API: `POST /api/grades/my-sections/<id>/evaluations/`, con el nombre y una fecha opcional.
+- El nombre es obligatorio y no se repite dentro de la sección, sin distinguir mayúsculas. La evaluación nace sin ponderación: se define en E6-05.
+- Una sección de otro profesor, o sin profesor, responde 404. Una sección desactivada responde 409.
+
+### E6-02 · Consultar evaluaciones
+
+Como Profesor, quiero consultar las evaluaciones definidas, para revisar la estructura de calificaciones del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar las evaluaciones definidas en su sección.
+2. La consulta muestra la información vigente de cada evaluación.
+3. No se muestran evaluaciones de secciones fuera del alcance del profesor.
+4. Una evaluación creada aparece al volver a consultar la estructura de calificaciones.
+
+**En la aplicación**
+
+- Misma pantalla. API: `GET /api/grades/my-sections/<id>/evaluations/`.
+- Responde los datos de la sección, sus evaluaciones en el orden en que se crearon y el resumen de las ponderaciones (lo que suman y si son válidas).
+- Una sección desactivada se sigue consultando. Una sección de otro profesor responde 404.
+
+### E6-03 · Editar evaluación
+
+Como Profesor, quiero editar una evaluación, para corregir su información mientras corresponda.
+
+**Criterios de aceptación**
+
+1. El profesor puede editar la información de una evaluación de su sección.
+2. Los cambios se reflejan al volver a consultar la evaluación.
+3. La edición no permite modificar evaluaciones de otra sección.
+4. Si una modificación afecta el cálculo de calificaciones, los valores derivados se actualizan según la configuración vigente.
+
+**En la aplicación**
+
+- El formulario de `/mis-secciones/<id>/evaluaciones` pasa a modo edición. API: `PATCH /api/grades/my-sections/<id>/evaluations/<id>/`, con el nombre, la fecha o ambos.
+- La ponderación no se edita aquí sino para toda la sección a la vez (E6-05). Como el promedio se calcula al consultar, los valores derivados se actualizan solos.
+- Una evaluación de otra sección responde 404. Una sección desactivada responde 409.
+
+### E6-04 · Eliminar evaluación
+
+Como Profesor, quiero eliminar una evaluación creada por error, para mantener correcta la estructura del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede eliminar una evaluación creada en su sección cuando corresponda.
+2. La evaluación eliminada deja de aparecer en la estructura vigente del curso.
+3. La operación afecta únicamente a la evaluación seleccionada.
+4. Un profesor no puede eliminar evaluaciones de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Acción «Eliminar» de la misma pantalla, con confirmación. API: `DELETE /api/grades/my-sections/<id>/evaluations/<id>/`.
+- El criterio «cuando corresponda» se aplica así: una evaluación con notas no se elimina y responde 409, porque borrarla se llevaría las notas de los alumnos. Una sin notas se elimina y afecta solo a esa evaluación.
+- Si tenía ponderación, las demás dejan de sumar 100 % y el promedio no se calcula hasta que el profesor las defina de nuevo.
+
+### E6-05 · Definir ponderaciones
+
+Como Profesor, quiero definir las ponderaciones de las evaluaciones, para permitir el cálculo automático del promedio.
+
+**Criterios de aceptación**
+
+1. El profesor puede asignar una ponderación a las evaluaciones de su sección.
+2. La suma de las ponderaciones utilizadas para el promedio debe ser 100%.
+3. El promedio del alumno se calcula automáticamente usando las ponderaciones vigentes.
+4. Al cambiar una ponderación, los promedios calculados se actualizan.
+
+**En la aplicación**
+
+- Editor de ponderaciones de la misma pantalla, con el total en vivo. API: `PUT /api/grades/my-sections/<id>/weights/`, con todas las evaluaciones de la sección.
+- Cada evaluación trae su porcentaje (entre 0,01 y 100, hasta dos decimales) o `null` si no entra al promedio. Los porcentajes deben sumar exactamente 100 %: si no, no se guarda ninguna y se conserva la anterior (400).
+- El promedio de E6-07 y E6-12 usa las ponderaciones vigentes, así que cambiar una actualiza los promedios al consultar.
+
+### E6-06 · Ingresar notas como profesor
+
+Como Profesor, quiero ingresar las notas de una evaluación, para registrar el rendimiento de mis alumnos.
+
+**Criterios de aceptación**
+
+1. El profesor puede ingresar la nota de cada alumno inscrito para una evaluación de su sección.
+2. No se permite guardar una nota fuera de la escala de evaluación definida por la universidad.
+3. Las notas ingresadas por el profesor quedan registradas como notas oficiales del curso.
+4. Al guardar las notas, se actualizan los promedios correspondientes.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/evaluaciones/<id>/notas`. API: `GET` y `PUT /api/grades/my-sections/<id>/evaluations/<id>/grades/`.
+- Solo se ingresan notas de alumnos con inscripción vigente en la sección. La escala es de 1,0 a 7,0 con un decimal; una nota fuera de ella rechaza todo el envío (400) y no se guarda nada.
+- Las notas del profesor quedan oficiales y reemplazan a las que un ayudante o corrector dejó pendientes o rechazadas. Los promedios se calculan al consultar, por lo que se actualizan al guardar.
+- La tarjeta habla de la escala «definida por la universidad»; ninguna historia permite configurarla, así que la escala es la misma para todas ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas)).
+
+### E6-07 · Consultar libro de notas
+
+Como Profesor, quiero consultar una vista consolidada de las notas del curso, para revisar la situación académica de todos los alumnos.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar una vista consolidada de las notas de su sección.
+2. La vista muestra alumnos, evaluaciones, notas oficiales y promedios calculados.
+3. Las notas pendientes de validación se distinguen y no se consideran oficiales hasta ser aprobadas.
+4. El profesor no puede consultar por esta vista el libro de notas de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/libro-de-notas` (enlace «Libro de notas»). API: `GET /api/grades/my-sections/<id>/gradebook/`.
+- Una fila por alumno con inscripción vigente y una columna por evaluación, con su ponderación. Las notas pendientes y las rechazadas vienen con su estado y se distinguen en la pantalla; no cuentan en el promedio hasta que se aprueban.
+- El promedio es ponderado y se calcula sobre lo ya evaluado; no se calcula si las ponderaciones no suman 100 %. Una sección de otro profesor responde 404.
+
+### E6-08 · Ingresar notas como ayudante o corrector
+
+Como Ayudante o Corrector, quiero ingresar las notas que corregí, para enviarlas al profesor para validación.
+
+**Criterios de aceptación**
+
+1. Un ayudante o corrector puede ingresar notas únicamente en una sección a la que fue asignado.
+2. Las notas ingresadas por un rol de apoyo quedan en estado pendiente de validación.
+3. Las notas pendientes no son visibles para los alumnos ni se consideran en el promedio.
+4. La operación solo está disponible en universidades donde el rol de apoyo correspondiente está habilitado.
+
+**En la aplicación**
+
+- Pantalla `/secciones-de-apoyo/<id>/notas` (enlace «Notas» en «Secciones de apoyo»). API: `GET /api/grades/my-support-sections/<id>/grades/` y `PUT .../evaluations/<id>/grades/`.
+- Solo en las secciones donde el usuario fue asignado, con un rol de apoyo que todavía tiene. Las notas quedan pendientes: el alumno no las ve ni entran al promedio.
+- Si la universidad no usa roles de apoyo (E1-09) o la sección está desactivada, el `PUT` responde 409. Tampoco cambia una nota que ya es oficial ni una que ingresó otra persona (409, y no se guarda nada). Una nota rechazada propia se puede volver a ingresar y queda pendiente de nuevo.
+- La hoja le muestra las notas que él ingresó con su estado, y las que ingresaron otros, con su estado, bloqueadas y sin valor.
+
+### E6-09 · Consultar notas pendientes
+
+Como Profesor, quiero consultar las notas pendientes de validación, para revisar el trabajo ingresado por ayudantes y correctores.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar las notas pendientes de validación de su sección.
+2. Cada registro pendiente identifica la evaluación, el alumno y quién ingresó la nota.
+3. No se muestran notas pendientes pertenecientes a secciones fuera del alcance del profesor.
+4. Una nota deja de aparecer como pendiente después de ser aprobada o rechazada.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/notas-pendientes`. API: `GET /api/grades/my-sections/<id>/pending-grades/`.
+- Cada registro trae la evaluación, el alumno, la nota, quién la ingresó y cuándo. No cuentan los alumnos que ya no están inscritos.
+- Una sección de otro profesor responde 404. Una nota deja de aparecer cuando se aprueba o se rechaza.
+
+### E6-10 · Aprobar notas pendientes
+
+Como Profesor, quiero aprobar notas pendientes, para incorporarlas al registro oficial del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede aprobar una nota pendiente ingresada por un ayudante o corrector de su sección.
+2. Al aprobarla, la nota pasa a ser oficial y queda visible para el alumno.
+3. La nota aprobada se incorpora al cálculo del promedio correspondiente.
+4. El estado de la nota deja de ser pendiente.
+
+**En la aplicación**
+
+- Acción «Aprobar» de la misma pantalla. API: `POST /api/grades/my-sections/<id>/pending-grades/<nota>/approve/`.
+- La nota pasa a oficial, queda visible para el alumno y entra al promedio. Se deja registrado quién la revisó, y se conserva quién la ingresó.
+- Solo se aprueban notas pendientes: una ya revisada responde 409. Una nota de otra sección responde 404.
+
+### E6-11 · Rechazar notas pendientes
+
+Como Profesor, quiero rechazar notas pendientes incorrectas, para evitar que sean publicadas.
+
+**Criterios de aceptación**
+
+1. El profesor puede rechazar una nota pendiente de su sección.
+2. Una nota rechazada no se publica al alumno ni se incorpora al promedio.
+3. El registro deja de aparecer entre las notas pendientes.
+4. El usuario que ingresó la nota puede identificar que fue rechazada.
+
+**En la aplicación**
+
+- Acción «Rechazar» de la misma pantalla, con confirmación. API: `POST /api/grades/my-sections/<id>/pending-grades/<nota>/reject/`.
+- La nota rechazada no se publica ni entra al promedio, y deja de aparecer entre las pendientes. Quien la ingresó la ve marcada como «Rechazada por el profesor» en `/secciones-de-apoyo/<id>/notas` y puede ingresarla de nuevo.
+- Solo se rechazan notas pendientes: una ya revisada responde 409.
+
+### E6-12 · Consultar mis notas
+
+Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi rendimiento en el curso.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar sus notas oficiales por evaluación en cada sección en la que está inscrito.
+2. La consulta muestra su promedio calculado usando las ponderaciones vigentes.
+3. No se muestran notas pendientes de validación.
+4. El alumno no puede consultar las notas de otros alumnos.
+
+**En la aplicación**
+
+- Pantalla `/mis-notas` (ítem «Notas» del panel del alumno). API: `GET /api/grades/my-grades/`.
+- Una tarjeta por sección con inscripción vigente: las evaluaciones con su ponderación, la nota oficial o «Sin nota aún», y el promedio calculado con las ponderaciones vigentes.
+- Nunca trae notas pendientes ni rechazadas, ni siquiera que existan, y solo las del propio alumno: no hay forma de pedir las de otro. Otro rol recibe 403.
+
+---
+
+## Épica 7: Auditoría y cierre de actas
+
+El acta de una sección se cierra sola al pasar la fecha de cierre de notas del período. Después del cierre, una nota solo cambia con una excepción: el profesor la pide y el Admin de Facultad la aprueba o la rechaza. Por ahora están el historial de cambios y la auditoría (E7-01 a E7-03), el estado y el cierre del acta (E7-04 y E7-05), que es por universidad y período (E7-11), la solicitud de excepción y la consulta de su estado (E7-06 y E7-07), y la lista de solicitudes pendientes del Admin de Facultad y su rechazo (E7-08 y E7-10). Sigue pendiente aprobar las solicitudes (E7-09).
+
+- Una solicitud de excepción es para una nota oficial. Guarda la nota que había al pedirla, la nota propuesta, la justificación, quién la pidió y cuándo. Su estado es **Pendiente**, **Aprobada**, **Rechazada** o **Aplicada**: una rechazada lleva su motivo, y una aplicada es la que se aplicó sola porque el acta se reabrió mientras estaba pendiente.
+- Una nota tiene a lo más una solicitud pendiente; las resueltas se conservan.
+- La pide el profesor de la sección y la resuelve el Admin de Facultad. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#excepciones-de-notas).
+
+### E7-01 · Modificar nota con justificación
+
+Como Profesor, quiero modificar una nota indicando el motivo, para corregirla manteniendo trazabilidad.
+
+**Criterios de aceptación**
+
+1. El profesor puede modificar una nota oficial mientras el acta de la sección está abierta.
+2. No se permite guardar una modificación sin escribir una justificación.
+3. Cada modificación registra el valor anterior, el valor nuevo, quién realizó el cambio, la fecha y la justificación.
+4. El registro de auditoría de la modificación no puede ser editado ni eliminado por los usuarios.
+
+**En la aplicación**
+
+- En `/mis-secciones/<id>/evaluaciones/<id>/notas`, cada alumno con nota oficial tiene un campo «Motivo del cambio» en su fila. API: `PUT /api/grades/my-sections/<id>/evaluations/<id>/grades/`, con `reason` en cada nota (`{enrollment, value, reason}`).
+- El motivo es **uno por nota**: si se corrigen varias a la vez por razones distintas, cada una queda con la suya. Es obligatorio en cada nota oficial que cambia de valor, con hasta 500 caracteres; en las demás no se pide ni se guarda. Si falta, responde 400 con el error en la posición de esa nota dentro de `grades`, como los demás errores de la hoja, y no guarda ninguna.
+- Cuenta como modificación solo cambiar el valor de una nota oficial. Ingresar una nota por primera vez, reemplazar una pendiente o rechazada de un ayudante o corrector, o guardar el mismo valor no deja registro.
+- El registro es `GradeChange`: nota anterior, nota nueva, quién, cuándo y motivo. No hay endpoint para editarlo ni borrarlo, el modelo rechaza ambas cosas, `/admin/` lo muestra de solo lectura y una nota con registro no se puede borrar.
+- Todo cambio de una nota oficial deja registro, venga de donde venga: el guardado está en `save_official_grades` (`grades/services.py`), que usan el ingreso de notas y las excepciones. Una solicitud que se aplica al reabrirse el acta (E7-06) queda con su justificación como motivo y a nombre de quien la pidió, y E7-09 usará la misma función.
+- Con el acta cerrada (E7-05) responde 409: solo el flujo de excepción podrá cambiarla.
+
+### E7-02 · Consultar historial de cambios
+
+Como Admin de Facultad, quiero consultar el historial de modificaciones de una nota, para auditar sus cambios.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar el historial de modificaciones de las notas de las secciones de su facultad.
+2. Cada cambio muestra el valor anterior, el valor nuevo, quién lo realizó, cuándo y la justificación.
+3. Los cambios se muestran en orden cronológico.
+4. El Admin de Facultad no puede consultar mediante esta función el historial de otra facultad.
+
+**En la aplicación**
+
+- `/auditoria` lista las secciones de su facultad con cuántas notas se modificaron (`GET /api/grades/records/`, campo `changes_count`). «Revisar» lleva a `/auditoria/<id>`, la revisión de la sección (E7-03), donde está el historial.
+- `/auditoria/<id>` muestra los cambios de la sección del más antiguo al más nuevo, con la evaluación y el alumno de cada uno, y un buscador por alumno o evaluación. API: `GET /api/grades/records/<id>/changes/`.
+- Un alumno que se desinscribió después del cambio sigue en el historial y en `changes_count`, marcado como «Retirado» (`enrolled: false` en cada cambio).
+- Una sección de otra facultad o de otra universidad responde 404, igual que una que no existe. Cualquier otro rol recibe 403.
+
+### E7-03 · Auditar curso antes del cierre
+
+Como Admin de Facultad, quiero revisar la información académica de un curso antes de cerrar su acta, para detectar problemas pendientes.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede revisar la información académica de una sección antes de cerrar su acta.
+2. La revisión permite identificar el estado de las notas, asistencia e historial de cambios disponibles para la sección.
+3. La auditoría se limita a secciones de la propia facultad.
+4. Desde la revisión se puede identificar si el acta todavía permanece abierta.
+
+**En la aplicación**
+
+- `/auditoria` lista las secciones de la facultad; «Revisar» lleva a `/auditoria/<id>`, la revisión de la sección. API: `GET /api/grades/records/<id>/audit/`, y `GET /api/grades/records/<id>/changes/` para los cambios de notas (E7-02).
+- Arriba dice si el acta está abierta («se cierra al terminar el …») o cerrada («se cerró al terminar el …»), porque el acta se cierra al terminar el día de cierre de notas (E7-05).
+- **Revisión automática:** marca los problemas pendientes antes del cierre: la sección no tiene evaluaciones, las ponderaciones no suman 100 %, hay notas pendientes de validación, algún alumno no tiene nota oficial en alguna evaluación, no hay clases de asistencia registradas (si tiene alumnos), o algún alumno está bajo la asistencia mínima de la universidad.
+- **Notas:** cuántas evaluaciones hay, cuánto suman las ponderaciones, cuántas notas oficiales, pendientes y rechazadas, y qué alumnos no tienen nota oficial en qué evaluaciones. «Ver reporte de notas» lleva al reporte de la sección (E10-04).
+- **Asistencia:** cuántas clases hay registradas y el porcentaje de la sección: las marcas de todos los inscritos sumadas, con la regla de E5-04, como los reportes de E10 (punto 12 del acuerdo de indicadores). Además, los alumnos con marcas cuyo porcentaje (E5-04) es menor que la asistencia mínima de la universidad (`min_attendance`, 70 % por defecto), con su porcentaje.
+- **Historial:** los cambios de notas (E7-02) y las correcciones de asistencia (E5-03, `AttendanceEvent`), en orden cronológico, con los alumnos retirados marcados.
+- Cuentan los alumnos inscritos hoy, como en el libro de notas y la asistencia consolidada.
+- Una sección de otra facultad o de otra universidad responde 404, igual que una que no existe. Cualquier otro rol recibe 403.
+
+### E7-04 · Consultar estado del acta
+
+Como Admin de Facultad, quiero consultar si un acta está abierta o cerrada, para saber qué operaciones están permitidas.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar si el acta de una sección está abierta o cerrada.
+2. El estado mostrado corresponde al último cierre realizado sobre la sección.
+3. Una sección con acta cerrada se identifica claramente como bloqueada para modificaciones normales de notas.
+4. La consulta solo incluye secciones dentro del alcance de la facultad.
+
+**En la aplicación**
+
+- Pantalla `/actas`, con buscador y filtro por estado. API: `GET /api/grades/records/`. Solo para el Admin de Facultad; a cualquier otro rol le responde 403.
+- Una sección cerrada dice «Cerrada» y «Notas bloqueadas». El estado se calcula por fecha al consultar, así que siempre corresponde al último cierre.
+- Solo trae las secciones de su facultad; no hay forma de pedir las de otra.
+
+### E7-05 · Cerrar acta
+
+Como Admin de Universidad, quiero que el acta de cada sección se cierre automáticamente al vencer la fecha límite del período de mi universidad, para impedir modificaciones ordinarias posteriores sin intervención manual.
+
+**Criterios de aceptación**
+
+1. Al vencer la fecha límite de cierre de notas del período configurada por el Admin de Universidad, el sistema cierra automáticamente el acta de la sección, sin intervención manual del Admin de Facultad.
+2. Al cerrar el acta, la sección queda marcada como cerrada.
+3. Con el acta cerrada, no se pueden modificar notas mediante el flujo normal.
+4. Las modificaciones posteriores solo pueden realizarse mediante el flujo de excepción.
+
+**En la aplicación**
+
+- El acta se cierra al terminar el día de la fecha de cierre de notas, en la hora de Chile: se usa la fecha, sin hora. El estado se calcula al consultar (`AcademicPeriod.grades_closed`), sin tareas programadas ni un campo guardado.
+- Con el acta cerrada no se puede cambiar nada, y lo que quedó, queda: no se ingresan notas (profesor, ayudante ni corrector), no se aprueban ni rechazan las pendientes, y no se crean, editan ni eliminan evaluaciones ni se cambian ponderaciones. La API responde 409. Una nota pendiente al cierre sigue pendiente y no cuenta en el promedio.
+- Las pantallas de notas siguen disponibles para consultar, con el aviso «El acta de la sección está cerrada.».
+- Si el Admin de Universidad atrasa la fecha de cierre (E2-03), el acta se reabre.
+- La asistencia y el material no se bloquean: la tarjeta solo se refiere a las notas.
+- El flujo de excepción es de E7-06 a E7-10; por ahora el profesor pide la excepción y consulta su estado (E7-06 y E7-07) y el Admin de Facultad ve las pendientes y las rechaza (E7-08 y E7-10); aprobarlas (E7-09) está pendiente.
+
+### E7-06 · Solicitar excepción
+
+Como Profesor, quiero solicitar una excepción para modificar una nota de un acta cerrada, para corregir un error fuera de plazo.
+
+**Criterios de aceptación**
+
+1. Con el acta cerrada, el profesor puede solicitar una excepción para modificar una nota específica de su sección.
+2. La solicitud identifica la nota propuesta y exige una justificación.
+3. La nota oficial no cambia mientras la solicitud está pendiente.
+4. La solicitud queda disponible para revisión del Admin de Facultad.
+
+**En la aplicación**
+
+- Pantalla `/mis-secciones/<id>/excepciones`, desde "Excepciones" en cada sección de `/mis-secciones`: las notas oficiales de los alumnos inscritos, con su evaluación y su alumno. API: `GET /api/exceptions/my-sections/<id>/grades/`.
+- "Pedir excepción" en una nota abre un formulario con la nota propuesta y la justificación. API: `POST /api/exceptions/my-sections/<id>/requests/`, con la nota, la nota propuesta y la justificación.
+- Solo se pide con el acta cerrada (criterio 1, E7-05). Con el acta abierta, la API responde 409 y la pantalla avisa que las notas todavía se cambian en «Evaluaciones», sin ofrecer pedir.
+- La nota propuesta va de 1,0 a 7,0 con un decimal y debe ser distinta de la oficial, y la justificación es obligatoria (400 en `proposed_value` o `justification`). La pantalla revisa lo mismo antes de enviar (criterio 2).
+- La solicitud queda Pendiente, con la nota que había al pedirla, y la nota oficial no cambia (criterio 3): como el acta está cerrada, tampoco se cambia por el ingreso de notas. La fila muestra la solicitud pendiente y la nota que propone, y ya no ofrece pedir otra. Una nota que no es oficial, o que ya tiene una solicitud pendiente, responde 409; la pantalla muestra el aviso y recarga la lista.
+- Si el acta se reabre con la solicitud pendiente, porque el Admin de Universidad atrasó la fecha de cierre (E2-03), la solicitud se aplica sola: la nota toma el valor propuesto, oficial y a nombre de quien la pidió, y la solicitud queda Aplicada, sin nadie que la haya resuelto. Con el acta abierta el profesor ya cambia la nota sin pedir permiso; así el ingreso de notas no deja atrás la solicitud, ni aprobarla después (E7-09) pisa una nota nueva. Atrasar la fecha sin que el acta se reabra no cambia nada.
+- Solo se pide para la nota de un alumno inscrito en la sección; otra nota responde 400 en `grade`. Una sección desactivada se consulta, pero no recibe solicitudes (409): la pantalla lo avisa y no ofrece pedir.
+- Un profesor sin la sección asignada, o de otra universidad, recibe 404, igual que el SuperAdmin, que no tiene secciones propias. El alumno, el ayudante y el corrector reciben 403.
+- Criterio 4: la solicitud queda guardada como Pendiente para el Admin de Facultad, que la ve en `/excepciones` (E7-08).
+
+### E7-07 · Consultar estado de excepción
+
+Como Profesor, quiero consultar el estado de mis solicitudes de excepción, para saber si fueron resueltas.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar el estado de las solicitudes de excepción que ha enviado.
+2. Cada solicitud se muestra como pendiente, aprobada o rechazada.
+3. Si la solicitud fue rechazada, se muestra el motivo registrado al resolverla.
+4. El profesor solo consulta solicitudes correspondientes a sus secciones.
+
+**En la aplicación**
+
+- La pantalla de E7-06, `/mis-secciones/<id>/excepciones`, muestra debajo de las notas la tarjeta "Solicitudes de excepción": las solicitudes de la sección, de la más reciente a la más antigua, y cuántas siguen pendientes (criterio 1). API: `GET /api/exceptions/my-sections/<id>/requests/`.
+- Cada solicitud muestra la evaluación, el alumno, el cambio de nota pedido, la justificación, cuándo y quién la pidió, y su estado: Pendiente, Aprobada, Rechazada o Aplicada (criterio 2). Una resuelta dice cuándo y quién la resolvió; una aplicada, cuándo se aplicó sola al reabrirse el acta (E7-06).
+- Una solicitud rechazada muestra el motivo que registró el Admin de Facultad (criterio 3).
+- El estado se lee de la API cada vez que se abre la pantalla. Una solicitud recién enviada aparece primera, como Pendiente.
+- Solo se consultan las solicitudes de una sección del profesor (criterio 4). Otra sección, una de otra universidad o el SuperAdmin reciben 404. El alumno, el ayudante, el corrector y el Admin de Facultad reciben 403; el Admin de Facultad tiene su propia lista (E7-08).
+- Las solicitudes son de la sección: si se traspasa (E2-22), el profesor nuevo ve las que pidió el anterior, con su nombre, y el anterior deja de verlas. Una sección desactivada se sigue consultando, y no cuentan los alumnos que ya no están inscritos.
+- El Admin de Facultad ya las rechaza (E7-10). Aprobarlas llega con E7-09: hasta entonces, las demás quedan Pendiente, salvo que el acta se reabra y se apliquen solas.
+
+### E7-08 · Consultar excepciones pendientes
+
+Como Admin de Facultad, quiero ver las solicitudes de excepción pendientes, para revisarlas.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar las solicitudes de excepción pendientes de las secciones de su facultad.
+2. Cada solicitud identifica la sección, alumno, nota propuesta, profesor solicitante y justificación.
+3. No se muestran solicitudes pertenecientes a otras facultades.
+4. Las solicitudes resueltas dejan de aparecer como pendientes.
+
+**En la aplicación**
+
+- Pantalla `/excepciones`, desde "Excepciones" en el panel del Admin de Facultad, junto a "Actas" (criterio 1). API: `GET /api/exceptions/my-faculty/requests/`. Vienen de la más antigua a la más nueva, que es el orden para revisarlas, y la pantalla tiene un buscador por curso, alumno, evaluación o profesor.
+- Cada solicitud muestra la sección con su curso y su período, el alumno, la evaluación, la nota oficial y la propuesta, el profesor que la pidió y cuándo, y la justificación (criterio 2).
+- Solo trae las de las secciones de su facultad: no hay forma de pedir las de otra, ni las de una facultad de otra universidad (criterio 3).
+- Solo trae las pendientes: una aprobada, rechazada o aplicada al reabrirse el acta deja de aparecer (criterio 4).
+- La solicitud de un alumno que ya no está inscrito sigue en la lista, marcada ("Ya no está inscrito"), para que se pueda resolver: oculta, quedaría Pendiente sin que nadie la viera. La pantalla del profesor, en cambio, solo muestra a los alumnos inscritos.
+- La solicitud de una sección desactivada también sigue en la lista, marcada ("Sección desactivada: no se puede resolver mientras lo esté"). No se aprueba ni se rechaza mientras la sección esté desactivada, igual que una sección desactivada no recibe notas: rechazarla responde 409 (E7-10), y aprobarla también lo hará (E7-09). Al reactivarla se puede resolver.
+- Solo entra el Admin de Facultad: los demás roles reciben 403, y el SuperAdmin también, porque no tiene una facultad propia. Con la facultad desactivada responde 403 ("Tu facultad está desactivada.").
+- Desde esta pantalla se rechazan (E7-10). Aprobarlas llega con E7-09.
+
+### E7-10 · Rechazar excepción
+
+Como Admin de Facultad, quiero rechazar una excepción indicando el motivo, para mantener bloqueada una modificación no autorizada.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede rechazar una solicitud de excepción pendiente.
+2. Al rechazarla, la nota oficial no cambia.
+3. El rechazo registra un motivo visible para el profesor solicitante.
+4. La solicitud cambia su estado a rechazada.
+
+**En la aplicación**
+
+- En `/excepciones` (E7-08), cada solicitud pendiente tiene la acción "Rechazar", que abre un formulario con el motivo (criterio 1). API: `POST /api/exceptions/my-faculty/requests/<id>/reject/`, con `{"reason": "..."}`.
+- Rechazar no toca la nota: sigue oficial y con el valor que tenía (criterio 2).
+- El motivo es obligatorio: sin él, la pantalla lo avisa antes de enviar y la API responde 400 en `reason`. Queda guardado en la solicitud, y el profesor lo ve en la tarjeta "Solicitudes de excepción" de su sección (E7-07), con quién la resolvió y cuándo (criterio 3).
+- La solicitud pasa a Rechazada y sale de la lista de pendientes (criterio 4). Como la nota ya no tiene una solicitud pendiente, el profesor puede pedir otra.
+- Solo se rechaza una pendiente: una ya aprobada, rechazada o aplicada al reabrirse el acta responde 409 ("Esta solicitud ya fue resuelta."), y la pantalla muestra el aviso y recarga la lista. El estado se revisa con la solicitud bloqueada, así dos resoluciones a la vez, o un rechazo y la reapertura del acta, se atienden una después de la otra.
+- En una sección desactivada no se rechaza: la API responde 409 y la pantalla no ofrece la acción, igual que el profesor no pide excepciones en ella. La solicitud sigue en la lista, marcada, y se resuelve si la sección se reactiva.
+- La solicitud de un alumno que ya no está inscrito se rechaza igual: sigue en la lista, marcada, para que se pueda resolver (E7-08).
+- Solo rechaza el Admin de Facultad, y solo las de su facultad: una de otra facultad responde 404. Los demás roles y el SuperAdmin reciben 403, y con la facultad desactivada también.
+
+### E7-11 · [CC] Aplicar cierre automático de notas por universidad
+
+Como Admin de Universidad, quiero que las actas de las secciones de mi universidad se cierren automáticamente según la fecha límite del período académico que configuré, para aplicar un cierre uniforme sin afectar a otras universidades.
+
+Es un cambio solicitado por el cliente: el cierre es automático y común para las secciones de cada universidad, con fechas independientes entre universidades.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad define la fecha límite de cierre de notas de cada período académico de su universidad mediante la configuración existente del período.
+2. Al vencer esa fecha límite, el sistema cierra automáticamente las actas abiertas de todas las secciones de la universidad asociadas a ese período, sin requerir que el Admin de Facultad las cierre manualmente.
+3. El cierre de una universidad y período no afecta las actas de otras universidades ni de otros períodos; cada universidad utiliza sus propias fechas configuradas.
+4. El estado de las actas cerradas queda reflejado en las consultas correspondientes y se bloquean las modificaciones ordinarias de notas.
+5. Después del cierre automático, las correcciones posteriores solo pueden realizarse mediante el flujo de excepciones existente.
+
+**En la aplicación**
+
+- Reutiliza la regla de E7-05: el acta de una sección se cierra al terminar el día de la fecha de cierre de notas de **su** período (`AcademicPeriod.grades_closed`). La fecha es la de la configuración del período (E2-01 y E2-03), así que cada universidad y cada período cierran con la suya.
+- En `/periodos`, la columna «Actas» muestra al Admin de Universidad si las actas de cada período están «Abiertas» o «Cerradas». API: `grades_closed` en `GET /api/academics/periods/` y en cada período.
+- El estado se ve también en las actas del Admin de Facultad (E7-04), en las pantallas de notas y en la auditoría del curso (E7-03), y los cambios ordinarios responden 409 (E7-05). Después, solo el flujo de excepciones (E7-06 a E7-10) cambia una nota.
+- `grades/test_automatic_close.py` prueba dos períodos de una universidad y otra universidad, cada uno con su fecha: al vencer una, solo se cierran las actas de ese período.
+
+---
+
+## Épica 8: Anuncios del curso
+
+En la pantalla de cada sección, el profesor asignado publica, consulta, edita y retira anuncios (E8-01 a E8-04). Los alumnos con inscripción activa consultan los anuncios vigentes por sección o en una lista que reúne sus secciones con el acta abierta (E8-05). Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#anuncios-del-curso).
+
+- Un anuncio es de una sección y tiene título, mensaje, quién lo publicó y cuándo. La sección, el autor y la fecha los fija el servidor.
+- Lo publica el profesor responsable de la sección, y lo leen él y los alumnos con inscripción activa.
+
+### E8-01 · Publicar anuncio
+
+Como Profesor, quiero publicar un anuncio para mi curso, para comunicar información a todos sus alumnos.
+
+**Criterios de aceptación**
+
+1. El profesor puede publicar un anuncio dirigido a toda una sección que tiene asignada.
+2. El anuncio contiene al menos un título y un mensaje.
+3. El anuncio queda visible para todos los alumnos inscritos en la sección y muestra su fecha de publicación.
+4. La función no permite enviar mensajes uno a uno mediante este flujo.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<id>/anuncios`, desde "Anuncios" en el panel del curso, para el profesor y el alumno. API: `GET` y `POST /api/announcements/sections/<id>/`.
+- El formulario "Publicar anuncio" aparece solo para el profesor responsable de la sección. El anuncio queda para la sección completa (criterio 1) y aparece primero en la lista, sin recargar la pantalla. Solo publica quien tiene la sección asignada y conserva el rol Profesor: otra sección, una de otra universidad o una que se traspasó a otro profesor responden 404. El alumno, el ayudante, el corrector y el SuperAdmin reciben 403.
+- El título, de hasta 150 caracteres, y el mensaje, de hasta 5000, son obligatorios, y los espacios al principio y al final no cuentan (400 en `title` o `body`). La pantalla revisa lo mismo antes de enviar y, si la API rechaza el anuncio, conserva lo escrito (criterio 2).
+- Los alumnos con inscripción activa abren la misma pantalla y ven cada anuncio con su título, su mensaje, su fecha de publicación y quién lo publicó, sin el formulario (criterio 3). Un alumno de otra sección, o que se desinscribió, recibe 404, y la pantalla dice que no puede acceder a la sección.
+- No hay destinatario (criterio 4): el servidor toma la sección de la URL y fija el autor y la fecha. Ignora cualquier otro campo que llegue, como un destinatario, otro autor u otra sección.
+- Una sección desactivada, o con su período, curso, carrera o facultad desactivados, no recibe anuncios (409): la pantalla dice por qué y no muestra el formulario, y los anuncios se siguen consultando. Desactivar la universidad cierra la sesión de sus cuentas, como en el resto de la aplicación.
+
+### E8-02 · Consultar anuncios publicados
+
+Como Profesor, quiero consultar los anuncios que he publicado, para revisar las comunicaciones del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar los anuncios publicados en sus secciones.
+2. La consulta identifica la sección y fecha de cada anuncio.
+3. No se muestran anuncios de secciones fuera del alcance del profesor.
+4. Los anuncios eliminados dejan de aparecer entre las publicaciones vigentes.
+
+**En la aplicación**
+
+- La pantalla de E8-01, `/mis-cursos/<id>/anuncios`, lista los anuncios de la sección, del más reciente al más antiguo (criterio 1). API: `GET /api/announcements/sections/<id>/`. Cada sección del profesor tiene la suya, desde "Anuncios" en su panel del curso. Sin anuncios, la pantalla dice «Todavía no hay anuncios en esta sección.».
+- El encabezado dice el curso, la sección y el período, y cada anuncio, su fecha de publicación y quién lo publicó (criterio 2).
+- Solo se consultan las secciones que el profesor tiene asignadas (criterio 3): otra sección o una de otra universidad responden 404, y el ayudante, el corrector y el SuperAdmin reciben 403. Los anuncios son de la sección: si se traspasa (E2-22), el profesor nuevo ve los que publicó el anterior, con su nombre, y el anterior deja de verlos. Una sección desactivada se sigue consultando.
+- Criterio 4. `test_retirar_por_api_oculta_solo_el_anuncio_elegido_a_profesor_y_alumno` publica dos anuncios y retira uno con `DELETE /api/announcements/<id>/`. Después, `GET` lista solo el otro anuncio para el profesor y el alumno inscrito. [Pruebas de anuncios](../backend/announcements/tests.py).
+
+### E8-03 · Editar anuncio
+
+Como Profesor, quiero editar un anuncio publicado, para corregir información cuando sea necesario.
+
+**Criterios de aceptación**
+
+1. El profesor puede editar un anuncio publicado en una sección que tiene asignada.
+2. Los cambios se reflejan en la versión visible para los alumnos.
+3. La edición afecta únicamente al anuncio seleccionado.
+4. Un profesor no puede editar anuncios de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Desde «Anuncios» en el panel del curso, el profesor asignado pulsa «Editar» en un anuncio propio vigente. El formulario precarga el título y el mensaje y permite guardar o cancelar. `PATCH /api/announcements/<id>/` admite uno o ambos campos, con los límites de publicación, y devuelve 200 (criterio 1). `test_editar_parcialmente_y_validar_sin_modificar_ante_error` comprueba la edición parcial y las validaciones.
+- Al consultar la sección por `GET /api/announcements/sections/<id>/`, el alumno con inscripción activa ve el texto actualizado y la fecha original (criterio 2).
+- La API actualiza el anuncio indicado y registra `updated_at`. Conserva autor, sección y fecha de publicación. La pantalla reemplaza solo la fila editada y conserva el orden. `test_editar_anuncio_conserva_autor_seccion_fecha_y_otros_anuncios` comprueba el resultado para el alumno y que el otro anuncio no cambia (criterios 2 y 3).
+- Se requiere el rol Profesor, la asignación vigente y la autoría. Una sección ajena o de otra universidad responde 404. Tras un traspaso, el profesor nuevo puede leer los anuncios del anterior, pero el endpoint no le permite modificarlos. Lo verifican `test_gestionar_responde_404_fuera_del_alcance_o_inexistente` y `test_traspasar_seccion_transfiere_acceso_pero_conserva_autoria_y_fecha` (criterio 4).
+- Los usuarios autenticados sin permiso de Profesor, el SuperAdmin y las cuentas de una universidad desactivada reciben 403. Si la sección, su período, curso, carrera o facultad están desactivados, la API responde 409 y la pantalla oculta la acción «Editar».
+- Las [pruebas de la pantalla](../frontend/src/features/announcements/AnnouncementsPage.test.jsx) verifican el formulario precargado, cancelar, guardar y mostrar errores. Las [pruebas de la API](../backend/announcements/tests.py) ejecutan el endpoint real.
+
+### E8-04 · Eliminar anuncio
+
+Como Profesor, quiero eliminar un anuncio, para retirar una comunicación que ya no deba mostrarse.
+
+**Criterios de aceptación**
+
+1. El profesor puede eliminar un anuncio publicado en una sección que tiene asignada.
+2. Después de eliminarlo, el anuncio deja de ser visible para los alumnos.
+3. La eliminación afecta únicamente al anuncio seleccionado.
+4. Un profesor no puede eliminar anuncios de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- En «Anuncios», el profesor asignado pulsa «Eliminar» en un anuncio propio vigente. La pantalla identifica el anuncio en un diálogo y permite cancelar sin retirarlo. Al confirmar, `DELETE /api/announcements/<id>/` responde 204 y conserva la fila con `deleted_at` y `deleted_by` (criterio 1).
+- La consulta `GET /api/announcements/sections/<id>/` excluye el anuncio retirado para el profesor y los alumnos inscritos (criterio 2). La lista del profesor se actualiza al confirmar la operación.
+- La prueba `test_retirar_por_api_oculta_solo_el_anuncio_elegido_a_profesor_y_alumno` usa el `DELETE` real y verifica que se conserva el otro anuncio de la sección y el de otra sección, así como la fecha y el responsable del retiro (criterios 1 a 3). `test_no_permitir_editar_ni_retirar_de_nuevo_un_anuncio_retirado` verifica el 404 en intentos posteriores.
+- Solo el autor con rol Profesor y asignación vigente puede retirar el anuncio. Una sección ajena o de otra universidad responde 404. Tras un traspaso, el profesor nuevo lee los anuncios anteriores, pero no puede retirarlos. Lo verifican `test_gestionar_responde_404_fuera_del_alcance_o_inexistente` y `test_traspasar_seccion_transfiere_acceso_pero_conserva_autoria_y_fecha` (criterio 4).
+- Los usuarios autenticados sin permiso de Profesor, el SuperAdmin y las cuentas de una universidad desactivada reciben 403. Si la sección, su período, curso, carrera o facultad están desactivados, la API responde 409 y la pantalla oculta la acción «Eliminar».
+- Las [pruebas de la pantalla](../frontend/src/features/announcements/AnnouncementsPage.test.jsx) verifican la confirmación, la cancelación, los errores y la actualización de la lista. Las [pruebas de la API](../backend/announcements/tests.py) verifican la exclusión para ambos roles.
+
+### E8-05 · Ver anuncios
+
+Como Alumno, quiero consultar los anuncios de mis cursos, para mantenerme informado.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar los anuncios de las secciones en las que está inscrito.
+2. Los anuncios se muestran ordenados desde los más recientes.
+3. El alumno no puede ver anuncios de secciones en las que no está inscrito.
+4. Los anuncios eliminados dejan de aparecer en la consulta.
+
+**En la aplicación**
+
+- El Alumno abre «Anuncios» desde su panel de «Mis cursos». En `/mis-anuncios` ve en una sola lista los anuncios de sus secciones cuya acta sigue abierta, con el curso, la sección, el período, el título, el mensaje, el autor y la fecha de cada uno. La lista es de solo lectura (criterio 1).
+- Una sección sale de la lista el día siguiente a su fecha de cierre de notas, el mismo día en que entra al historial (E9-01). Sus anuncios se siguen consultando en «Anuncios» de esa sección, desde «Mis cursos», y la lista lo indica. Así el criterio 1 se cumple con la lista para las secciones en curso y con la pantalla de cada sección para las anteriores.
+- `GET /api/announcements/my-announcements/` ordena por fecha de publicación descendente y desempata por identificador descendente. El orden abarca las secciones de la lista (criterio 2).
+- La API exige el rol Alumno y filtra por inscripción activa y universidad. Cuando no hay anuncios autorizados, la lista está vacía. Las solicitudes sin sesión, sin rol Alumno o de SuperAdmin reciben 403 (criterio 3).
+- La consulta excluye el anuncio retirado por el `DELETE` de E8-04. Los demás anuncios vigentes siguen visibles (criterio 4). [Pruebas de API](../backend/announcements/tests.py) y [pruebas de pantalla](../frontend/src/features/announcements/MyAnnouncementsPage.test.jsx).
+
+---
+
+## Épica 10: Reportes y métricas
+
+Tiene código toda la épica: el rol Directorio (E10-01 a E10-03 y E10-07), el Admin de Facultad (E10-04) y el Admin de Universidad (E10-05 y E10-06).
+
+### E10-01 · Consultar resumen consolidado
+
+Como Directorio, quiero consultar un resumen consolidado de mis universidades, para tener visibilidad general de su operación académica.
+
+**Criterios de aceptación**
+
+1. El Directorio puede consultar un resumen consolidado de las universidades a las que tiene acceso.
+2. El resumen es de solo lectura.
+3. El resumen utiliza información académica registrada en la plataforma, incluyendo al menos indicadores de notas y asistencia.
+4. El Directorio puede visualizar información agregada sin adquirir permisos de administración académica.
+
+**En la aplicación**
+
+- Pantalla `/directorio` (índice del área). API: `GET /api/reports/summary/`, el único endpoint de la pantalla; no tiene ninguna operación de escritura.
+- Las universidades accesibles se calculan con `accounts.scoping.accessible_universities(user)`, la versión para el Directorio de `filter_by_university` (ver [02-roles-y-permisos.md](02-roles-y-permisos.md#cómo-se-aplican)).
+- El resumen trae la estructura institucional (`universities_count`, `faculties_count`, `programs_count`) y los indicadores académicos: `sections_count` (solo las con profesor asignado), `professors_count`, `students_count` (inscripciones vigentes), `average_grade` y `attendance_percentage`.
+- El Directorio solo tiene el rol Directorio, sin ningún otro: no puede crear, editar ni eliminar nada en `academics`, `organization` ni `institutions` (confirmado con la prueba de que recibe 403 en un endpoint de otra app).
+- Solo el rol Directorio entra; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación:** `average_grade` es el promedio de los promedios ponderados de cada inscripción (el mismo cálculo que el libro de notas, `grades.services.compute_average`), no el promedio plano de todas las notas: una evaluación que pesa menos aporta menos. Una inscripción sin nota oficial, o de una sección cuyas ponderaciones no suman 100 %, no aporta ningún promedio.
+
+### E10-02 · Filtrar métricas por universidad
+
+Como Directorio, quiero filtrar los indicadores por universidad, para analizar cada institución por separado.
+
+**Criterios de aceptación**
+
+1. El Directorio puede filtrar el resumen consolidado por una universidad a la que tenga acceso.
+2. Al aplicar el filtro, los indicadores se recalculan utilizando solo datos de la universidad seleccionada.
+3. No se muestran universidades fuera del alcance del Directorio.
+4. Al quitar el filtro, vuelve a mostrarse el resumen consolidado correspondiente a su alcance.
+
+**En la aplicación**
+
+- Selector "Universidad" (`ReportFilters`) en `/directorio`, con las opciones de `GET /api/reports/universities/`, que solo trae las accesibles para el Directorio (criterio 3).
+- `?university=<id>` en `GET /api/reports/summary/`: un id que no es un número entero responde 400; uno fuera del alcance del Directorio deja los indicadores en 0 o `None`, sin revelar que la universidad existe.
+- Sin el parámetro, se recalcula sobre todas las universidades accesibles (criterio 4).
+
+**Agregado en la implementación:** el mismo filtro, y el mismo parámetro `?university=<id>`, se aplican también al reporte de desempeño docente (E10-07, `GET /api/reports/professors/`), aunque la tarjeta solo menciona el resumen consolidado. La columna "Universidad" de ese reporte solo se muestra si el Directorio tiene acceso a más de una.
+
+### E10-03 · Filtrar métricas por período
+
+Como Directorio, quiero filtrar los indicadores por período académico, para analizar un intervalo específico.
+
+**Criterios de aceptación**
+
+1. El Directorio puede filtrar las métricas por un período académico.
+2. Los indicadores mostrados utilizan únicamente datos del período seleccionado.
+3. El filtro puede aplicarse sobre el resumen consolidado y sobre una universidad seleccionada cuando corresponda.
+4. Al cambiar el período, la vista actualiza los indicadores mostrados.
+
+**En la aplicación**
+
+- Selector "Período" (`ReportFilters`), con las opciones de `GET /api/reports/periods/?university=<id>` (criterio 3: combinado con el filtro de universidad de E10-02).
+- `?period=<id>` en `GET /api/reports/summary/` y `GET /api/reports/professors/`: un id que no es un número entero responde 400; uno fuera del alcance del Directorio deja los indicadores en 0 o `None` (resumen) o la lista vacía (reporte de profesores).
+- Al cambiar la selección, la pantalla vuelve a pedir los indicadores con el nuevo filtro (criterio 4).
+
+**Agregado en la implementación:** el filtro de período no afecta la estructura institucional del resumen (`universities_count`, `faculties_count`, `programs_count`), porque una facultad o una carrera no tienen período: solo afecta los indicadores académicos (secciones, profesores, alumnos, nota y asistencia).
+
+### E10-04 · Reporte de notas por curso
+
+Como Admin de Facultad, quiero consultar un reporte de notas de un curso, para revisar su rendimiento académico.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar un reporte de notas de un curso o sección dentro de su facultad.
+2. El reporte muestra las notas oficiales por alumno y evaluación, junto con los promedios calculados.
+3. No se incluyen notas pendientes de validación como notas oficiales.
+4. El Admin de Facultad no puede consultar por este reporte cursos fuera de su facultad.
+
+**En la aplicación**
+
+- Pantallas `/reportes/notas` (los cursos de su facultad), `/reportes/notas/cursos/<id>` (el reporte del curso) y `/reportes/notas/cursos/<id>/secciones/<id>` (el detalle de una sección, con cada alumno).
+- API: `GET /api/reports/faculty/courses/`, `GET /api/reports/faculty/periods/`, `GET /api/reports/faculty/courses/<id>/grade-report/` y `GET /api/reports/faculty/sections/<id>/grade-report/`. La lista de cursos y el reporte del curso aceptan `?period=<id>`: un id que no es un número entero responde 400, y uno que no es de la universidad deja la lista vacía o el reporte sin secciones. `periods/` devuelve solo los períodos con alguna sección de un curso de la facultad, más el período por defecto, marcado con `is_default`.
+- Criterio 1: el reporte del curso trae el resumen de todo el curso y una tarjeta por sección; el detalle de una sección trae su resumen y a cada alumno.
+- Criterio 2: por alumno, su nota oficial en cada evaluación y su promedio, calculado con `grades.services.compute_average` (el mismo del libro de notas y de «mis notas»). Por evaluación, promedio, mínimo, máximo y porcentaje de alumnos con nota.
+- Criterio 3: solo cuentan las notas oficiales. Las pendientes se cuentan aparte: el reporte del curso avisa cuántas hay y que no entran a ningún promedio. Las rechazadas no aparecen.
+- Criterio 4: un curso o una sección de otra facultad, o de otra universidad, responde 404, igual que uno que no existe.
+- Solo el Admin de Facultad entra, con su facultad activa; cualquier otro rol, o sin sesión, recibe 403. También el SuperAdmin, que no administra ninguna facultad.
+
+**Agregado en la implementación**
+
+- **Período:** la lista de cursos y el reporte del curso se acotan a un período, con un selector que ofrece los períodos con alguna sección de un curso de la facultad más el período por defecto (el activo más cercano a hoy, el mismo criterio de E10-05), que es el que se muestra al abrir. No hay opción «Todos los períodos». En la lista solo salen los cursos con alguna sección en el período elegido. El período viaja en la URL (`?period=12`) y se conserva al abrir un curso o una sección y al volver.
+- **Resumen del grupo** (curso o sección): promedio, aprobación, avance medio, nota mínima y máxima, y cuántas inscripciones quedan fuera por no tener promedio, con la razón: `no_grades` (sin notas oficiales) o `invalid_weights` (ponderaciones que no suman 100 %). Cada indicador llega como `{"value", "reason"}`: con valor, `reason` es `null`; sin valor, `value` es `null`.
+- **Los promedios son «a la fecha»:** cuentan las notas oficiales ya registradas, no son finales. El avance medio es el porcentaje de la ponderación que ya está evaluada, e indica qué tan firme es el promedio.
+- **Aprobación:** aprueba el promedio redondeado a un decimal, con la mitad hacia arriba, que llega a 4,0 (3,95 aprueba; 3,94 no). Por eso el resumen se muestra con un decimal; la lista de alumnos sigue a dos decimales, igual que el libro de notas, y la pantalla lo explica en una nota.
+- Un curso sin evaluaciones muestra «las ponderaciones no suman 100 %», porque el backend lo cuenta como `invalid_weights`.
+
+### E10-05 · Reporte de rendimiento por facultad
+
+Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cursos de mi universidad, para identificar áreas que requieren atención.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede consultar indicadores de rendimiento agrupados por facultad dentro de su universidad.
+2. El reporte utiliza datos académicos disponibles, incluyendo notas y asistencia.
+3. La vista permite comparar las facultades o sus cursos mediante los mismos indicadores.
+4. No se muestran datos de universidades fuera del alcance del administrador.
+
+**En la aplicación**
+
+- Pantallas `/reportes/rendimiento` (una fila por facultad) y `/reportes/rendimiento/facultades/<id>` (una fila por curso de esa facultad). Se llega desde «Rendimiento por facultad» en el panel del Admin de Universidad y en el del SuperAdmin.
+- API: `GET /api/reports/university/faculties/performance/`, `GET /api/reports/university/faculties/<id>/courses/performance/` y `GET /api/reports/university/periods/`. Los dos reportes aceptan `?period=<id>`.
+- Criterio 1: una fila por cada facultad activa de su universidad. Una facultad sin datos aparece igual, con la razón de cada indicador.
+- Criterio 2: promedio, aprobación, nota mínima, nota máxima y avance medio, calculados como en E10-04 (solo notas oficiales), y el porcentaje de asistencia, calculado como en el resto del proyecto.
+- Criterio 3: la tabla de facultades y la de cursos de una facultad tienen exactamente las mismas columnas, y se pueden ordenar por cualquiera de ellas. Los que no tienen valor quedan siempre al final.
+- Criterio 4: el Admin de Universidad siempre ve la suya; si envía `?university=`, se ignora. Una facultad de otra universidad, desactivada o que no existe responde 404.
+- Solo el Admin de Universidad y el SuperAdmin entran; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación**
+
+- **Asistencia:** presentes sobre todas las marcas del grupo, como entero (`attendance.services.attendance_percentage`). Se suman las marcas de todas las secciones, sin promediar por alumno ni por sección. Es el mismo criterio de E5-04, E5-06 y el Directorio: **Justificado cuenta como ausencia**, así una misma sección muestra el mismo porcentaje en todos los reportes. Cuenta solo las marcas de inscripciones vigentes.
+- **Período por defecto:** al abrir el reporte se muestra el período activo más cercano a hoy (el que contiene la fecha actual o, si ninguno, el que empieza o termina más cerca); también se puede elegir otro o «Todos los períodos». El período viaja en la URL (`?period=12` o `?period=all`) y se conserva al pasar de las facultades a sus cursos.
+- **Qué cuenta:** las secciones de las facultades activas, con todas sus carreras, cursos, secciones y períodos, aunque estén desactivados. Una facultad desactivada no aparece.
+- **Cursos de una facultad:** solo salen los que tienen alguna sección en el período elegido; uno sin secciones no tiene nada que comparar.
+- **SuperAdmin:** la API lo acepta si indica la universidad con `?university=<id>` (sin ese parámetro responde 400), para no mezclar universidades. En la pantalla elige la universidad en un selector a la derecha del de período; hasta que elige una no se muestra nada, y después solo los datos de esa universidad, que viaja en la URL (`?university=2`) y se conserva al abrir una facultad. Cambiar la universidad vuelve al período por defecto de la nueva. Llega hasta la tabla por curso, como el Admin de Universidad; el detalle por alumno (E10-04) sigue cerrado para él.
+- Las notas pendientes no se muestran en este reporte: solo se cuentan por evaluación y por curso, como en E10-04.
+
+### E10-06 · Reporte de rendimiento por carrera
+
+Como Admin de Universidad, quiero consultar indicadores de rendimiento por carrera, para analizar sus resultados académicos.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad puede consultar indicadores de rendimiento agrupados por carrera.
+2. El reporte utiliza datos de notas y asistencia de las secciones asociadas a cada carrera.
+3. Solo se muestran carreras pertenecientes a la universidad administrada.
+4. La información es de solo lectura desde el reporte.
+
+**En la aplicación**
+
+- Pantallas `/reportes/carreras` (una fila por carrera, con su facultad) y `/reportes/carreras/<id>` (una fila por curso de esa carrera). Se llega desde «Rendimiento por carrera» en el panel del Admin de Universidad.
+- API: `GET /api/reports/university/programs/performance/`, `GET /api/reports/university/programs/<id>/courses/performance/` y `GET /api/reports/university/periods/` (el mismo de E10-05). Los dos reportes aceptan `?period=<id>`.
+- Criterio 1: una fila por cada carrera activa de las facultades activas de su universidad, con su facultad al lado, porque dos facultades pueden tener carreras con el mismo nombre. Una carrera sin datos aparece igual, con la razón de cada indicador. La tabla se ordena por cualquier columna, como en E10-05.
+- Criterio 2: los mismos indicadores de E10-05 (promedio, aprobación, nota mínima, nota máxima, avance medio y asistencia), calculados sobre las secciones de los cursos de cada carrera.
+- Criterio 3: el Admin de Universidad siempre ve la suya; si envía `?university=`, se ignora. Una carrera de otra universidad, desactivada, de una facultad desactivada o que no existe responde 404.
+- Criterio 4: la API solo tiene consultas (`GET`) y las pantallas no tienen acciones que modifiquen datos.
+- Solo el Admin de Universidad entra; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación**
+
+- **Cursos de una carrera:** al abrir una carrera se ve la misma tabla por curso de E10-05, sin la columna de carrera. Solo salen los cursos que tienen alguna sección en el período elegido.
+- **Qué cuenta:** las secciones de las carreras activas de facultades activas, con todos sus cursos, secciones y períodos, aunque estén desactivados. Una carrera desactivada, o de una facultad desactivada, no aparece.
+- **Navegación:** el ítem «Reportes» del panel del Admin de Universidad se dividió en «Rendimiento por facultad» (E10-05) y «Rendimiento por carrera» (E10-06).
+- **Igual que en E10-05:** la asistencia (Justificado cuenta como ausencia), el período por defecto que viaja en la URL y se conserva al abrir una carrera, la tabla sin umbrales, las notas pendientes fuera del reporte y el SuperAdmin, que elige la universidad en la pantalla (la API se la pide con `?university=<id>`).
+
+### E10-07 · Reporte de desempeño docente
+
+Como Directorio, quiero consultar indicadores académicos asociados a los profesores, para analizar el desempeño docente usando los datos disponibles en el sistema.
+
+**Criterios de aceptación**
+
+1. El Directorio puede consultar indicadores académicos asociados a los profesores de las universidades a las que tiene acceso.
+2. Los indicadores se calculan a partir de datos disponibles en la plataforma, como notas y asistencia de las secciones asignadas.
+3. El reporte no incorpora evaluaciones docentes realizadas por alumnos.
+4. El reporte puede analizarse por universidad y período cuando se aplican los filtros disponibles.
+
+**En la aplicación**
+
+- Pantalla `/directorio/profesores`. API: `GET /api/reports/professors/`.
+- Por profesor: `sections_count`, `average_grade` (el promedio de los promedios ponderados de cada inscripción de sus secciones, como en E10-01) y `attendance_percentage` (criterio 2).
+- El criterio 3 es porque las evaluaciones docentes de alumnos no existen en la plataforma: no hay ninguna historia que las registre.
+- Mismos filtros de universidad y período que el resumen (criterio 4; E10-02 y E10-03).
+- El nombre se muestra con el nombre completo del perfil del profesor (`UserProfile.full_name`), o su correo si no tiene perfil.
+- Solo el rol Directorio entra; cualquier otro rol, o sin sesión, recibe 403.
+
+**Agregado en la implementación:** un profesor sin notas oficiales ni asistencia registrada queda con `average_grade` y `attendance_percentage` en `None`, en vez de un error o de mostrarlo con un 0 que sugeriría un desempeño nulo.
+
+---
+
+## Épica 9 · Historial académico
+
+El Alumno consulta lo que cursó en períodos anteriores. Una sección entra a su historial cuando el acta de su período está cerrada (E7-05), y en el historial ve, por cada sección, su nota final y si aprobó. Está la consulta de las secciones, la nota final y el filtro por período (E9-01 a E9-03), y el material anterior y su descarga (E9-04 y E9-05), que se abren desde el historial con la misma pantalla y la misma API de la Épica 4. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#historial-académico-e9) y en [Material del curso](07-cambios-y-decisiones.md#material-del-curso).
+
+### E9-01 · Consultar secciones cursadas
+
+Como Alumno, quiero consultar las secciones que cursé anteriormente, para conservar mi historial entre períodos.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar las secciones cursadas en períodos anteriores.
+2. Una sección pasa al historial académico cuando su acta está cerrada.
+3. La consulta identifica el curso, la sección y el período correspondiente.
+4. El alumno solo puede consultar su propio historial.
+
+**En la aplicación**
+
+- Pantalla `/mi-historial`, en «Historial académico» del panel del Alumno. API: `GET /api/academics/my-history/`. Solo para el Alumno; a otro rol le responde 403.
+- Responde una lista de períodos, del más reciente al más antiguo, cada uno con sus secciones: `period` (`id`, `code`, `year`, `term`) y `sections` (`id`, `number` y el `course` con `id`, `code` y `name`).
+- Una sección está en el historial cuando el acta de su período está cerrada (criterio 2): el mismo cálculo que `AcademicPeriod.grades_closed`, repetido en la consulta como `closed_grades_q`, y una prueba comprueba que las dos coinciden. Una sección reprobada también aparece: no se mira la nota.
+- Solo cuenta la inscripción activa: una desinscrita (E2-17) no aparece. Una sección desactivada (E2-14) aparece solo si el alumno tiene notas oficiales en ella.
+- No recibe un id: es siempre el historial del usuario de la sesión, así que no se puede pedir el de otro (criterio 4). Sin historial responde `[]` y la pantalla dice «No cuenta con cursos anteriores.».
+
+### E9-02 · Consultar nota final histórica
+
+Como Alumno, quiero consultar la nota final obtenida en una sección anterior, para revisar mi resultado académico.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar la nota final de una sección que forma parte de su historial.
+2. La nota mostrada corresponde al resultado final registrado al cierre del acta.
+3. No se muestran notas finales de otros alumnos.
+4. La información permanece disponible en períodos posteriores.
+
+**En la aplicación**
+
+- La misma pantalla y API de E9-01: cada sección trae `final_average` (texto con dos decimales, como `"5.20"`, o `null`) y `passed` (`true`, `false` o `null`). La pantalla las muestra en «Nota final» y «Resultado» (Aprobado o Reprobado).
+- La nota final es el promedio ponderado de las notas oficiales de la sección, con la misma regla del libro de notas (E6-07, `compute_average`): si falta una evaluación, se promedian las que tienen nota. Se calcula al consultar y no se guarda; ver [la decisión](07-cambios-y-decisiones.md#historial-académico-e9).
+- Sin notas oficiales, o con ponderaciones que no suman 100 %, `final_average`, `passed` y `evaluated_weight` son `null`, y la pantalla dice «Sin nota final» y «—». No se inventa un 1,0.
+- `evaluated_weight` es el porcentaje de la sección que entró al promedio (100 si tiene todas las notas). Si es menos, falta una evaluación y la pantalla avisa «Parcial · 75 % evaluado» junto a la nota.
+- Solo usa las notas de la inscripción del propio alumno (criterio 3), y hace una consulta de notas para todas sus secciones, no una por sección.
+- Las notas del historial no dependen del período vigente (criterio 4).
+
+**Agregado en la implementación:** `passed` y la columna «Resultado», y el aviso de nota parcial. La tarjeta pide la nota, no si aprobó ni si está completa; se agregaron con la misma regla de los reportes (4,0 con el promedio redondeado a un decimal) y con el porcentaje evaluado del libro de notas.
+
+### E9-03 · Filtrar historial por período
+
+Como Alumno, quiero filtrar mis cursos anteriores por período, para encontrar más fácilmente la información que busco.
+
+**Criterios de aceptación**
+
+1. El alumno puede filtrar sus secciones cursadas por período académico.
+2. El filtro solo muestra elementos pertenecientes al período seleccionado.
+3. Al quitar el filtro, se vuelve a mostrar el historial disponible completo.
+4. El filtro no expone información académica de otros alumnos.
+
+**En la aplicación**
+
+- Selector «Período» en `/mi-historial`, con «Todos los períodos» por defecto y los períodos del propio historial (criterios 1 y 2).
+- El filtro es de la pantalla: esconde períodos de la misma respuesta de `GET /api/academics/my-history/` y no pide nada más. Elegir «Todos los períodos» muestra de nuevo el historial completo (criterio 3).
+- No agrega ningún dato: solo ofrece los períodos que la API ya entregó al alumno, así que no puede mostrar los de otros (criterio 4).
+
+### E9-04 · Consultar material anterior
+
+Como Alumno, quiero consultar los materiales de una sección que cursé anteriormente, para volver a utilizarlos.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar los materiales que fueron publicados en secciones que cursó anteriormente.
+2. Solo se muestra material de secciones pertenecientes a su propio historial académico.
+3. Los materiales permanecen agrupados por la sección correspondiente.
+4. La consulta es de solo lectura para el alumno.
+
+**En la aplicación**
+
+- En `/mi-historial`, cada sección tiene «Ver material», que abre `/mi-historial/<id>/material`: la pantalla de Material de E4-05, con `GET /api/materials/sections/<id>/`. Es solo para el Alumno; el breadcrumb vuelve al historial.
+- No hay endpoint nuevo. El acceso lo da la inscripción activa del alumno, también en períodos anteriores y en secciones desactivadas (criterio 2): una sección donde no está inscrito, o de la que se desinscribió, responde 404 y la pantalla dice «La sección no existe.».
+- Cada enlace abre el material de una sola sección (criterio 3). Sin material, la pantalla dice «Todavía no hay material publicado en esta sección.».
+- Es de solo lectura (criterio 4): la API responde `can_upload: false` y la pantalla no ofrece subir, reemplazar ni eliminar. Tampoco muestra quién subió o reemplazó cada archivo.
+
+### E9-05 · Descargar material anterior
+
+Como Alumno, quiero descargar material de una sección anterior, para conservar o reutilizar esos recursos.
+
+**Criterios de aceptación**
+
+1. El alumno puede descargar material disponible de una sección anterior de su historial.
+2. La descarga está restringida a secciones que el alumno cursó.
+3. El archivo descargado corresponde al material almacenado para esa sección.
+4. La descarga no modifica el material histórico.
+
+**En la aplicación**
+
+- Desde la misma pantalla de E9-04, el nombre del archivo lleva a `GET /api/materials/<id>/file/` (E4-06): los PDF y las imágenes se abren en el navegador y el resto se descarga.
+- La descarga exige la misma inscripción activa que la consulta (criterio 2): el material de una sección donde no está inscrito responde 404.
+- Entrega el archivo vigente de ese material, también después de un reemplazo (criterio 3), y es un `GET` que no cambia nada (criterio 4).
+
 ---
 
 ## Historias pendientes
 
-### E1-29 · Cambiar mi contraseña
+### Épica 7
 
-En el tablero está en **Por hacer** y no está implementada. Se agregó después del Informe 4, porque ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (ver [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md)).
-
-Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contraseña, para controlar personalmente el acceso a mi cuenta.
-
-**Criterios de aceptación**
-
-1. Todos los usuarios de la plataforma, excepto el SuperAdmin, pueden cambiar su propia contraseña desde una sesión iniciada.
-2. Para realizar el cambio, el usuario debe ingresar su contraseña actual, su nueva contraseña y la confirmación de la nueva contraseña.
-3. Si la contraseña actual es incorrecta o la confirmación no coincide con la nueva contraseña, el cambio se rechaza y se conserva la contraseña anterior.
-4. Cuando el cambio es válido, la contraseña nueva reemplaza a la anterior: permite iniciar sesión y la anterior deja de ser válida.
-5. En cada inicio de sesión institucional se muestra un aviso que invita al usuario a cambiar su contraseña; puede omitirlo y continuar utilizando la plataforma.
-
-### Épicas 4 a 10
-
-Están en **Por refinar** y no tienen código. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
+Las historias que siguen todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
-| **E4 · Material del curso** (6) | E4-01 Subir material · E4-02 Consultar material publicado · E4-03 Reemplazar material · E4-04 Eliminar material · E4-05 Ver material del curso · E4-06 Descargar material |
-| **E5 · Asistencia** (6) | E5-01 Registrar asistencia · E5-02 Consultar asistencia por clase · E5-03 Corregir asistencia · E5-04 Consultar asistencia consolidada · E5-05 Consultar mi asistencia · E5-06 Consultar porcentaje de asistencia |
-| **E6 · Registro de notas** (12) | E6-01 Crear evaluación · E6-02 Consultar evaluaciones · E6-03 Editar evaluación · E6-04 Eliminar evaluación · E6-05 Definir ponderaciones · E6-06 Ingresar notas como profesor · E6-07 Consultar libro de notas · E6-08 Ingresar notas como ayudante o corrector · E6-09 Consultar notas pendientes · E6-10 Aprobar notas pendientes · E6-11 Rechazar notas pendientes · E6-12 Consultar mis notas |
-| **E7 · Auditoría y cierre de actas** (10) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-04 Consultar estado del acta · E7-05 Cerrar acta · E7-06 Solicitar excepción · E7-07 Consultar estado de excepción · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
-| **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
-| **E9 · Historial académico** (5) | E9-01 Consultar secciones cursadas · E9-02 Consultar nota final histórica · E9-03 Filtrar historial por período · E9-04 Consultar material anterior · E9-05 Descargar material anterior |
-| **E10 · Reportes y métricas** (7) | E10-01 Consultar resumen consolidado · E10-02 Filtrar métricas por universidad · E10-03 Filtrar métricas por período · E10-04 Reporte de notas por curso · E10-05 Reporte de rendimiento por facultad · E10-06 Reporte de rendimiento por carrera · E10-07 Reporte de desempeño docente |
+| **E7 · Auditoría y cierre de actas** (1 pendiente) | E7-09 Aprobar excepción |

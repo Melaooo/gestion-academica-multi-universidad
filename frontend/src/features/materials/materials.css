@@ -1,0 +1,98 @@
+/* Piezas propias del material del curso que no cubren los componentes base
+   (frontend/DESIGN.md). Solo variables --sga-*; todo lo demás sale de components/ui. */
+
+/* ---------- Datos de la sección, solo lectura ---------- */
+.sga-materials-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sga-gap);
+}
+
+/* ---------- Contenido de la tarjeta ---------- */
+.sga-materials-stack {
+  display: grid;
+  gap: var(--sga-gap);
+}
+
+.sga-materials-hint {
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* El botón «Subir archivos» es una etiqueta que abre el selector de archivos. */
+.sga-materials-pick {
+  cursor: pointer;
+}
+
+.sga-materials-pick:has(:focus-visible) {
+  outline: 2px solid var(--sga-focus);
+  outline-offset: 2px;
+}
+
+/* Un nombre de archivo largo y sin espacios se corta en cualquier punto, para que el aviso o el
+   diálogo de eliminar lo muestren completo en vez de agregar una barra de desplazamiento. */
+.sga-materials-wrap {
+  overflow-wrap: anywhere;
+}
+
+/* Ícono «abre en otra pestaña» o «descarga» al final del nombre. */
+.sga-materials-link {
+  overflow-wrap: anywhere;
+}
+
+.sga-materials-link svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+/* Quién reemplazó el archivo y cuándo, bajo la fecha de publicación. */
+.sga-materials-replaced {
+  display: block;
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+/* «Reemplazar» y «Eliminar» al final de cada fila. */
+.sga-materials-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sga-space-1);
+}
+
+/* ---------- Cola de subida: un archivo por fila, con su estado ---------- */
+.sga-materials-queue {
+  display: grid;
+  gap: var(--sga-space-2);
+  margin: 0;
+  padding: var(--sga-space-3) var(--sga-space-4);
+  border: 1px solid var(--sga-border);
+  border-radius: var(--sga-radius-card);
+  list-style: none;
+}
+
+.sga-materials-queue__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sga-space-1) var(--sga-space-3);
+}
+
+.sga-materials-queue__name {
+  overflow-wrap: anywhere;
+  font-weight: var(--sga-fw-medium);
+}
+
+.sga-materials-queue__detail {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+@media (max-width: 767px) {
+  .sga-materials-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

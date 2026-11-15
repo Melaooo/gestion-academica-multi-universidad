@@ -1,0 +1,168 @@
+/* Feature de notas: solo lo que los componentes del sistema (components/ui) no cubren.
+   Todo valor sale de las variables --sga-* de tokens.css. */
+
+/* La tarjeta de la tabla recibe el foco al eliminar una fila: el anillo global de foco, pero
+   con el radio de la tarjeta en vez del de un control. */
+.sga-grades-table:focus-visible {
+  border-radius: var(--sga-radius-card);
+}
+
+/* Error general de un formulario, entre sus campos y sus acciones. */
+.sga-grades-form-error {
+  margin-top: var(--sga-gap);
+}
+
+/* Campo de porcentaje dentro de una fila: angosto, alineado a la derecha y con «%» al lado. */
+.sga-grades-weight {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sga-space-2);
+}
+
+.sga-grades-weight .sga-input {
+  width: 96px;
+  text-align: right;
+}
+
+.sga-grades-weight__unit {
+  color: var(--sga-muted);
+}
+
+/* Total en vivo, error y botón bajo la tabla de ponderaciones (la tarjeta va sin padding). */
+.sga-grades-weights__footer {
+  display: grid;
+  gap: var(--sga-gap);
+  padding: var(--sga-card-pad);
+  border-top: 1px solid var(--sga-rule);
+}
+
+.sga-grades-weights__footer .sga-page-actions {
+  margin-top: 0;
+}
+
+/* Libro de notas (E6-07): una matriz alumnos × evaluaciones que no cabe en dos líneas por fila,
+   así que en teléfono sigue siendo tabla y se desplaza dentro de su marco con el alumno fijo. */
+.sga-gradebook:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0 0 var(--sga-radius-card) var(--sga-radius-card);
+}
+
+.sga-gradebook td {
+  white-space: nowrap;
+}
+
+/* El alumno es el encabezado de su fila (th scope="row"), pero se ve como una celda. */
+.sga-gradebook tbody th {
+  min-width: 200px;
+  height: var(--sga-row-h);
+  padding: var(--sga-space-3);
+  background: var(--sga-surface);
+  color: var(--sga-text);
+  font-size: inherit;
+  line-height: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-bottom-color: var(--sga-rule);
+}
+
+.sga-gradebook tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.sga-gradebook tbody th .sga-table__sub {
+  font-weight: var(--sga-fw-regular);
+}
+
+.sga-gradebook thead th:first-child,
+.sga-gradebook tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: inset -1px 0 0 var(--sga-border);
+}
+
+.sga-gradebook__grade {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sga-space-2);
+}
+
+/* Pendiente y rechazada se leen apagadas; el chip dice cuál es, y la rechazada va tachada. */
+.sga-gradebook__grade--pending .sga-gradebook__value,
+.sga-gradebook__grade--rejected .sga-gradebook__value {
+  color: var(--sga-muted);
+}
+
+.sga-gradebook__grade--rejected .sga-gradebook__value {
+  text-decoration: line-through;
+}
+
+.sga-gradebook__average {
+  font-weight: var(--sga-fw-semibold);
+}
+
+/* Mis notas (E6-12): el promedio de la sección, destacado a la derecha de la cabecera. */
+.sga-grades-average {
+  text-align: right;
+}
+
+.sga-grades-average__label {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-label);
+  line-height: var(--sga-lh-label);
+  font-weight: var(--sga-fw-medium);
+}
+
+.sga-grades-average__value {
+  font-size: var(--sga-fs-kpi);
+  line-height: var(--sga-lh-kpi);
+  font-weight: var(--sga-fw-semibold);
+}
+
+.sga-grades-average__caption {
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+@media (max-width: 640px) {
+  /* Deshace el paso a filas de dos líneas de components/ui solo para el libro de notas. */
+  .sga-gradebook .sga-table thead {
+    display: table-header-group;
+  }
+
+  .sga-gradebook .sga-table tr {
+    display: table-row;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .sga-gradebook .sga-table td {
+    display: table-cell;
+    height: var(--sga-row-h);
+    padding: var(--sga-space-3);
+    border-bottom: 1px solid var(--sga-rule);
+    overflow-wrap: normal;
+  }
+
+  .sga-gradebook .sga-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .sga-gradebook tbody th {
+    min-width: 160px;
+  }
+
+  .sga-grades-average {
+    text-align: left;
+  }
+}
+
+/* Revisión automática de una sección antes del cierre del acta (E7-03): un chequeo por línea. */
+.sga-audit-checks {
+  display: grid;
+  gap: var(--sga-space-2);
+  margin: var(--sga-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}

@@ -1,0 +1,101 @@
+/* Piezas propias de la asistencia que no cubren los componentes base (frontend/DESIGN.md).
+   Solo variables --sga-*; todo lo demás sale de components/ui. */
+
+/* ---------- Datos de la sección, solo lectura ---------- */
+.sga-attendance-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sga-gap);
+}
+
+.sga-attendance-form {
+  display: grid;
+  gap: var(--sga-section-gap);
+}
+
+/* ---------- Marca de cada alumno: tres botones de opción ---------- */
+.sga-attendance-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sga-attendance-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sga-space-1);
+  height: var(--sga-control-h);
+  padding: 0 var(--sga-space-3);
+  border: 1px solid var(--sga-control);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-surface);
+  color: var(--sga-text);
+  font-size: var(--sga-fs-body);
+  cursor: pointer;
+}
+
+.sga-attendance-mark:hover {
+  background: var(--sga-raised);
+}
+
+.sga-attendance-mark:has(:focus-visible) {
+  outline: 2px solid var(--sga-focus);
+  outline-offset: 2px;
+}
+
+.sga-attendance-mark:has(:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* La marca elegida: tinte pálido y tinta oscura del mismo tono, como los chips de estado. */
+.sga-attendance-mark--present:has(:checked) {
+  border-color: var(--sga-success);
+  background: var(--sga-success-bg);
+  color: var(--sga-success-ink);
+}
+
+.sga-attendance-mark--absent:has(:checked) {
+  border-color: var(--sga-danger);
+  background: var(--sga-danger-bg);
+  color: var(--sga-danger-ink);
+}
+
+.sga-attendance-mark--excused:has(:checked) {
+  border-color: var(--sga-warning);
+  background: var(--sga-warning-bg);
+  color: var(--sga-warning-ink);
+}
+
+.sga-attendance-mark:has(:checked) {
+  font-weight: var(--sga-fw-medium);
+}
+
+/* ---------- Tablas con totales (lista de clases y resumen) ---------- */
+/* En ui.css, `.sga-table th` alinea a la izquierda y gana sobre `.sga-table__num`: los títulos
+   de las columnas numéricas quedan a la derecha, sobre sus números. */
+.sga-attendance-table th.sga-table__num {
+  text-align: right;
+}
+
+/* ---------- Resumen por alumno (E5-04) ---------- */
+.sga-attendance-percent {
+  font-weight: var(--sga-fw-medium);
+}
+
+.sga-attendance-note {
+  margin: 0;
+  color: var(--sga-muted);
+  font-size: var(--sga-fs-meta);
+  line-height: var(--sga-lh-meta);
+}
+
+@media (max-width: 767px) {
+  .sga-attendance-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

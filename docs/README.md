@@ -8,13 +8,19 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 19 de octubre
 
 | Épica | Historias | Implementadas | En el tablero |
 |---|---:|---:|---|
-| E1 · Acceso y plataforma multi-universidad | 29 | 28 | 28 en Terminado; E1-29 en Por hacer |
+| E1 · Acceso y plataforma multi-universidad | 30 | 30 | Terminado |
 | E2 · Creación y mantenimiento de cursos | 22 | 22 | Terminado |
-| E3 · Syllabus y planificación del curso | 13 | 13 | Terminado |
-| E4 a E10 | 51 | 0 | Por refinar |
-| **Total** | **115** | **63** | |
+| E3 · Syllabus y planificación del curso | 14 | 14 | Terminado |
+| E4 · Material del curso | 6 | 6 | Terminado |
+| E5 · Asistencia | 6 | 6 | Terminado |
+| E6 · Registro de notas | 12 | 12 | Terminado |
+| E7 · Auditoría y cierre de actas | 11 | 10 | E7-01 a E7-08 en Terminado; E7-10 y E7-11, en revisión; E7-09, sin integrar |
+| E10 · Reportes y métricas | 7 | 7 | Terminado (E10-01 a E10-05 y E10-07); E10-06, en revisión |
+| E8 · Anuncios del curso | 5 | 5 | Terminado |
+| E9 · Historial académico | 5 | 5 | E9-01 a E9-03 en Terminado; E9-04 y E9-05, en revisión |
+| **Total** | **118** | **117** | |
 
-El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó durante la iteración.
+El Informe 4 tenía 114 historias; durante las iteraciones se agregaron E1-29 (cambiar mi contraseña), y E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional) y E3-14 (redactar el syllabus en la plataforma), tres cambios solicitados por el cliente.
 
 ## Documentos
 
@@ -22,12 +28,12 @@ El Informe 4 tenía 114 historias; E1-29 (cambiar mi contraseña) se agregó dur
 |---|---|---|
 | [01-problema-y-alcance.md](01-problema-y-alcance.md) | Cliente, problema, restricciones y cómo se respetan, alcance, primera iteración y preguntas abiertas | Entregas 1 y 2 |
 | [02-roles-y-permisos.md](02-roles-y-permisos.md) | Roles, cuentas, matriz de permisos implementada y equivalencia con los roles anteriores | Informe 4, sección 4.3; Entrega 3, sección 4.3 |
-| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E3: historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog de E4 a E10 | Informe 4, Anexo A; tablero |
+| [03-casos-de-uso.md](03-casos-de-uso.md) | Una ficha por historia de E1 a E6, de E7-01 a E7-08, E7-10 y E7-11, de E8-01 a E8-05, de E9-01 a E9-05 y de la E10 (E10-01 a E10-07): historia, criterios de aceptación y cómo se cumple en la aplicación. Backlog del resto | Informe 4, Anexo A; tablero |
 | [04-trazabilidad.md](04-trazabilidad.md) | Historia → pantalla → API → PR, pantalla → historia, y funcionalidades sin tarjeta propia | Código y repositorio |
 | [05-arquitectura.md](05-arquitectura.md) | Vista general, tecnologías, código, modelo de datos, API, seguridad, despliegue, pruebas y datos de prueba | Entrega 3, secciones 4, 6 y 7 |
 | [06-proceso.md](06-proceso.md) | Tablero Kanban, Definition of Ready y of Done, organización del equipo y flujo en GitHub | Informe 4, secciones 3, 5 y 6 |
 | [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md) | Qué cambió respecto de los informes, decisiones de implementación, pendientes y limitaciones | Tarjetas de Trello y código |
-| [deploy-render.md](deploy-render.md) | Despliegue en Render: servicios, variables, operación y paso a `main` | — |
+| [deploy-render.md](deploy-render.md) | Despliegue en Render (Python 3 nativo): servicios, configuración, variables, operación y prueba de otras ramas | — |
 
 Para conocer el producto, leer 01, 02 y 03. Para verificar que la documentación coincide con la aplicación, ver 04. Para el proceso, ver 06.
 

@@ -5,6 +5,9 @@ from django.db import transaction
 from .models import RoleAssignment, User
 
 EMAIL_TAKEN = 'Ya existe una cuenta con este correo.'
+WRONG_CURRENT_PASSWORD = 'La contraseña actual no es correcta.'
+PASSWORDS_DIFFER = 'La confirmación no coincide con la nueva contraseña.'
+SAME_PASSWORD = 'La nueva contraseña debe ser distinta de la actual.'
 
 
 def create_account(email, university, role, password, faculty=None, program=None):
@@ -63,3 +66,32 @@ def validate_email_change(user, email):
     except ValidationError as error:
         return error.message_dict
     return {}
+
+
+def update_password(user, current_password, new_password, new_password_confirmation):
+    """
+    Cambia la contraseña de `user` (E1-29). Exige su contraseña actual y la nueva dos veces,
+    que debe pasar los validadores de Django y ser distinta de la actual, para que la anterior
+    deje de servir. Si algo no es válido lanza ValidationError, con un error por campo
+    ('current_password', 'new_password' o 'new_password_confirmation'), y no cambia nada.
+    """
+    errors = {}
+    if not user.check_password(current_password):
+        errors['current_password'] = [WRONG_CURRENT_PASSWORD]
+
+    if new_password == current_password:
+        errors['new_password'] = [SAME_PASSWORD]
+    else:
+        try:
+            password_validation.validate_password(new_password, user)
+        except ValidationError as error:
+            errors['new_password'] = error.messages
+
+    if new_password != new_password_confirmation:
+        errors['new_password_confirmation'] = [PASSWORDS_DIFFER]
+
+    if errors:
+        raise ValidationError(errors)
+
+    user.set_password(new_password)
+    user.save(update_fields=['password'])

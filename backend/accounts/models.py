@@ -15,6 +15,7 @@ class Role(models.TextChoices):
     STUDENT = 'student', 'Alumno'
     TEACHING_ASSISTANT = 'teaching_assistant', 'Ayudante'
     GRADER = 'grader', 'Corrector'
+    DIRECTORIO = 'directorio', 'Directorio'
 
 
 class UserManager(BaseUserManager):
@@ -59,8 +60,8 @@ class User(AbstractUser):
     El correo se guarda en minúsculas y `username` se calcula a partir de él,
     con la parte antes del arroba, así que nunca se edita a mano. Cada cuenta
     pertenece a una sola universidad, y su correo debe ser del dominio de esa
-    universidad; el SuperAdmin no pertenece a ninguna. `username` no se repite
-    dentro de una misma universidad.
+    universidad; el SuperAdmin no pertenece a ninguna, y el Directorio tampoco
+    (ve varias, no una). `username` no se repite dentro de una misma universidad.
     """
 
     email = models.EmailField('correo', unique=True)
@@ -72,6 +73,14 @@ class User(AbstractUser):
         blank=True,
         related_name='users',
         verbose_name='universidad',
+    )
+    # Solo para el Directorio (E10): universidades a las que tiene acceso. Vacío para
+    # cualquier otro rol, que usa `university` en vez de esto.
+    directorio_universities = models.ManyToManyField(
+        'institutions.University',
+        blank=True,
+        related_name='directorio_members',
+        verbose_name='universidades',
     )
 
     USERNAME_FIELD = 'email'
@@ -218,6 +227,8 @@ class RoleAssignment(models.Model):
         has_university = user.university_id is not None
         if self.role == Role.SUPERADMIN and has_university:
             raise ValidationError({'role': 'El SuperAdmin no pertenece a ninguna universidad.'})
+        if self.role == Role.DIRECTORIO and has_university:
+            raise ValidationError({'role': 'El Directorio no pertenece a ninguna universidad.'})
         if self.role in UNIVERSITY_ROLES and not has_university:
             raise ValidationError({'role': 'Este rol exige que el usuario pertenezca a una universidad.'})
         if self.role == Role.FACULTY_ADMIN:
@@ -244,3 +255,23 @@ class RoleAssignment(models.Model):
         return (self.user.email, self.role)
 
     natural_key.dependencies = ['accounts.user']
+
+
+class DemoReset(models.Model):
+    """
+    Último valor de DJANGO_RESET_DEMO con el que `preparar_demo` vació la base.
+
+    Tiene a lo más una fila. Así un mismo valor limpia la base una sola vez, aunque
+    el servicio arranque muchas veces con él: en Render, en cada despliegue y cada
+    vez que despierta.
+    """
+
+    value = models.CharField('valor aplicado', max_length=100)
+    applied_at = models.DateTimeField('aplicado el', auto_now=True)
+
+    class Meta:
+        verbose_name = 'limpieza de la demo'
+        verbose_name_plural = 'limpiezas de la demo'
+
+    def __str__(self):
+        return self.value

@@ -8,6 +8,11 @@ export function isInstitutional(session) {
   return session.authenticated && session.user.university !== null;
 }
 
+// Indica si la sesión es de un Directorio (E10): ve varias universidades, no una.
+export function isDirectorio(session) {
+  return session.authenticated && session.user.roles.includes("directorio");
+}
+
 // Nombres de los roles, como los muestra el backend (accounts.models.Role).
 export const ROLE_NAMES = {
   superadmin: "SuperAdmin",
@@ -18,4 +23,5 @@ export const ROLE_NAMES = {
   student: "Alumno",
   teaching_assistant: "Ayudante",
   grader: "Corrector",
+  directorio: "Directorio",
 };

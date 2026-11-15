@@ -10,19 +10,20 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import IntegrityError, transaction
+from django.db import DataError, IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
-from institutions.models import University
+from institutions.models import Palette, University
 from organization.models import Faculty, Program
 
 from .authentication import ActiveUniversitySessionAuthentication
-from .models import Role, RoleAssignment, User
+from .management.commands.preparar_demo import DEMO_SUPERADMIN_EMAIL, Command as PrepararDemo
+from .models import DemoReset, Role, RoleAssignment, User
 from .permissions import HasRole, IsSuperAdmin
 from .scoping import filter_by_university
 from .services import create_account
@@ -40,6 +41,8 @@ LOGIN_URL = '/api/accounts/superadmin/login/'
 LOGOUT_URL = '/api/accounts/superadmin/logout/'
 INSTITUTIONAL_LOGIN_URL = '/api/accounts/login/'
 INSTITUTIONAL_LOGOUT_URL = '/api/accounts/logout/'
+DIRECTORIO_LOGIN_URL = '/api/accounts/directorio/login/'
+DIRECTORIO_LOGOUT_URL = '/api/accounts/directorio/logout/'
 PASSWORD = 'clave-segura-123'
 
 
@@ -154,6 +157,15 @@ class RoleAssignmentTests(TestCase):
     def test_el_superadmin_no_tiene_universidad(self):
         with self.assertRaises(ValidationError):
             RoleAssignment.objects.create(user=self.university_user, role=Role.SUPERADMIN)
+
+    def test_el_directorio_no_tiene_universidad(self):
+        with self.assertRaises(ValidationError):
+            RoleAssignment.objects.create(user=self.university_user, role=Role.DIRECTORIO)
+
+    def test_el_directorio_se_asigna_sin_universidad(self):
+        RoleAssignment.objects.create(user=self.user, role=Role.DIRECTORIO)
+
+        self.assertTrue(self.user.has_role(Role.DIRECTORIO))
 
     def make_program(self, university=None):
         faculty = Faculty.objects.create(name='Facultad de Ingeniería', university=university or self.university)
@@ -425,7 +437,7 @@ class DemoFixtureTests(TestCase):
     def test_carga_un_superadmin_para_desarrollo(self):
         self.load()
 
-        user = authenticate(email='superadmin@example.com', password='superadmin')
+        user = authenticate(email='superadmin@example.com', password='super-admin')
         self.assertIsNotNone(user)
         self.assertTrue(user.has_role(Role.SUPERADMIN))
 
@@ -442,8 +454,203 @@ class DemoFixtureTests(TestCase):
         self.load()
 
         self.assertEqual(User.objects.filter(email__in=['superadmin@example.com', 'admin@prueba.cl']).count(), 2)
-        self.assertEqual(RoleAssignment.objects.count(), 2)
+        self.assertEqual(RoleAssignment.objects.count(), 4)
         self.assertEqual(University.objects.filter(domain='prueba.cl').count(), 1)
+
+    def test_carga_un_admin_de_la_universidad_de_ensayo(self):
+        self.load()
+
+        user = authenticate(email='admin@ensayo.cl', password='admin-ensayo')
+        self.assertIsNotNone(user)
+        self.assertEqual(user.university.domain, 'ensayo.cl')
+        self.assertTrue(user.has_role(Role.UNIVERSITY_ADMIN))
+
+
+
+class PrepararDemoTests(TransactionTestCase):
+    """
+    preparar_demo vacía la base con TRUNCATE, y PostgreSQL no lo permite dentro de la
+    transacción de un TestCase después de insertar filas. Por eso estas pruebas usan
+    TransactionTestCase.
+    """
+
+    def preparar(self, value=None):
+        with mock.patch.dict(os.environ):
+            if value is None:
+                os.environ.pop('DJANGO_RESET_DEMO', None)
+            else:
+                os.environ['DJANGO_RESET_DEMO'] = value
+            output = StringIO()
+            call_command('preparar_demo', stdout=output)
+        return output.getvalue()
+
+    def otra_universidad(self):
+        return University.objects.create(name='Universidad de Otra', domain='otra.cl')
+
+    def crear_superadmin_del_servicio(self):
+        output = StringIO()
+        with mock.patch.dict(os.environ, {'DJANGO_SUPERADMIN_PASSWORD': 'clave-del-panel-123'}):
+            call_command('crear_superadmin', 'panel@example.org', stdout=output)
+        return output.getvalue()
+
+    def assert_superadmin_de_prueba_desactivado(self):
+        user = User.objects.get(email=DEMO_SUPERADMIN_EMAIL)
+        self.assertFalse(user.is_active)
+        self.assertFalse(user.has_usable_password())
+        self.assertIsNone(authenticate(email=DEMO_SUPERADMIN_EMAIL, password='super-admin'))
+
+    def test_carga_los_datos_de_prueba_si_no_hay_universidades(self):
+        self.preparar()
+
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertIsNotNone(authenticate(email='admin@prueba.cl', password='admin-prueba'))
+
+    def test_no_carga_nada_si_ya_hay_una_universidad(self):
+        self.otra_universidad()
+
+        self.preparar()
+
+        self.assertFalse(University.objects.filter(domain='prueba.cl').exists())
+
+    def test_un_valor_vacio_no_limpia_la_base(self):
+        self.otra_universidad()
+
+        self.preparar('  ')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_un_valor_nuevo_vacia_la_base_y_carga_los_datos_de_prueba(self):
+        self.otra_universidad()
+
+        self.preparar('2026-11-16')
+
+        self.assertFalse(University.objects.filter(domain='otra.cl').exists())
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertEqual(DemoReset.objects.get().value, '2026-11-16')
+
+    def test_el_mismo_valor_no_vuelve_a_limpiar(self):
+        self.preparar('2026-11-16')
+        self.otra_universidad()
+
+        self.preparar('2026-11-16')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+
+    def test_otro_valor_vuelve_a_limpiar(self):
+        self.preparar('2026-11-16')
+        self.otra_universidad()
+
+        self.preparar('2026-11-17')
+
+        self.assertFalse(University.objects.filter(domain='otra.cl').exists())
+        self.assertEqual(DemoReset.objects.get().value, '2026-11-17')
+
+    def test_si_la_carga_falla_no_borra_nada(self):
+        self.otra_universidad()
+
+        with mock.patch.object(PrepararDemo, 'load', side_effect=CommandError('fixture inválido')):
+            with self.assertRaises(CommandError):
+                self.preparar('2026-11-16')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_arrancar_varias_veces_sin_la_variable_no_borra_ni_recarga_nada(self):
+        self.preparar()
+        self.otra_universidad()
+        admin = User.objects.get(email='admin@prueba.cl')
+        admin.set_password('clave-cambiada-123')
+        admin.save()
+
+        self.preparar()
+        output = self.preparar()
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertTrue(User.objects.get(email='admin@prueba.cl').check_password('clave-cambiada-123'))
+        self.assertFalse(DemoReset.objects.exists())
+        self.assertNotIn('SuperAdmin de prueba desactivado', output)
+
+    def test_el_superadmin_de_prueba_es_el_del_fixture(self):
+        call_command('loaddata', 'demo', verbosity=0)
+
+        self.assertTrue(User.objects.get(email=DEMO_SUPERADMIN_EMAIL).has_role(Role.SUPERADMIN))
+
+    def test_desactiva_el_superadmin_de_prueba_al_cargar_la_base_vacia(self):
+        self.preparar()
+
+        self.assert_superadmin_de_prueba_desactivado()
+
+    def test_desactiva_el_superadmin_de_prueba_al_limpiar_la_base(self):
+        self.preparar('2026-11-16')
+
+        self.assert_superadmin_de_prueba_desactivado()
+
+    def test_desactiva_el_superadmin_de_prueba_cargado_antes_sin_borrar_nada(self):
+        call_command('loaddata', 'demo', verbosity=0)
+
+        output = self.preparar()
+
+        self.assert_superadmin_de_prueba_desactivado()
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertIn(f'SuperAdmin de prueba desactivado: {DEMO_SUPERADMIN_EMAIL}.', output)
+
+    def test_desactiva_el_superadmin_de_prueba_aunque_la_carga_falle(self):
+        call_command('loaddata', 'demo', verbosity=0)
+
+        with mock.patch.object(PrepararDemo, 'load', side_effect=CommandError('fixture inválido')):
+            with self.assertRaises(CommandError):
+                self.preparar('2026-11-16')
+
+        self.assert_superadmin_de_prueba_desactivado()
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_si_la_limpieza_falla_en_la_base_no_borra_nada_ni_informa_lo_deshecho(self):
+        # Un valor de más de 100 caracteres no cabe en DemoReset: PostgreSQL falla después
+        # de vaciar y cargar, dentro de la misma transacción.
+        self.otra_universidad()
+        output = StringIO()
+
+        with mock.patch.dict(os.environ, {'DJANGO_RESET_DEMO': 'x' * 101}):
+            with self.assertRaises(DataError):
+                call_command('preparar_demo', stdout=output)
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(DemoReset.objects.exists())
+        self.assertNotIn('SuperAdmin de prueba desactivado', output.getvalue())
+
+    def test_si_no_se_puede_desactivar_el_superadmin_de_prueba_no_carga_nada(self):
+        with mock.patch.object(PrepararDemo, 'disable_demo_superadmin', side_effect=RuntimeError('falla')):
+            with self.assertRaises(RuntimeError):
+                self.preparar('2026-11-16')
+
+        self.assertFalse(University.objects.exists())
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(DemoReset.objects.exists())
+
+    def test_no_desactiva_el_superadmin_del_servicio(self):
+        self.crear_superadmin_del_servicio()
+
+        self.preparar()
+
+        self.assertIsNotNone(authenticate(email='panel@example.org', password='clave-del-panel-123'))
+
+    def test_el_superadmin_del_servicio_se_vuelve_a_crear_despues_de_limpiar(self):
+        # El orden de start.sh: preparar_demo y después crear_superadmin, si la cuenta no existe.
+        self.crear_superadmin_del_servicio()
+
+        output = self.preparar('2026-11-16')
+        self.assertFalse(User.objects.filter(email='panel@example.org').exists())
+        output += self.crear_superadmin_del_servicio()
+
+        user = authenticate(email='panel@example.org', password='clave-del-panel-123')
+        self.assertIsNotNone(user)
+        self.assertTrue(user.has_role(Role.SUPERADMIN))
+        self.assert_superadmin_de_prueba_desactivado()
+        self.assertNotIn('clave-del-panel-123', output)
+        self.assertNotIn('super-admin', output)
 
 
 class UserAdminTests(TestCase):
@@ -522,6 +729,7 @@ class SessionTests(SessionApiTestCase):
                 'university': None,
                 'faculty': None,
                 'program': None,
+                'universities': None,
             },
         })
 
@@ -531,8 +739,26 @@ class SessionTests(SessionApiTestCase):
 
         self.assertEqual(
             self.session()['user']['university'],
-            {'id': university.pk, 'name': 'Universidad de Prueba', 'uses_support_roles': True},
+            {'id': university.pk, 'name': 'Universidad de Prueba', 'uses_support_roles': True, 'palette': 'terracotta'},
         )
+
+    def test_trae_la_paleta_de_su_universidad_y_no_la_de_otra(self):
+        # E1-30: cada usuario recibe los colores de su propia universidad.
+        prueba = University.objects.create(name='Universidad de Prueba', domain='prueba.cl', palette=Palette.BURGUNDY)
+        ensayo = University.objects.create(name='Universidad de Ensayo', domain='ensayo.cl')
+        self.client.force_login(User.objects.create_user('alumno@prueba.cl', university=prueba))
+        self.assertEqual(self.session()['user']['university']['palette'], 'burgundy')
+
+        self.client.force_login(User.objects.create_user('alumno@ensayo.cl', university=ensayo))
+        self.assertEqual(self.session()['user']['university']['palette'], 'terracotta')
+
+    def test_la_paleta_cambiada_llega_en_la_siguiente_consulta(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        self.client.force_login(User.objects.create_user('profesor@prueba.cl', university=university))
+
+        University.objects.filter(pk=university.pk).update(palette=Palette.TEAL)
+
+        self.assertEqual(self.session()['user']['university']['palette'], 'teal')
 
     def test_el_admin_de_facultad_trae_su_facultad(self):
         university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
@@ -814,6 +1040,111 @@ class InstitutionalLogoutTests(InstitutionalSessionTestCase):
         other_client = APIClient()
         other_client.cookies['sessionid'] = old_session
         self.assertFalse(other_client.get(SESSION_URL).json()['authenticated'])
+
+    def test_responde_204_sin_sesion_iniciada(self):
+        self.assertEqual(self.logout().status_code, 204)
+
+    def test_con_sesion_exige_el_token_csrf(self):
+        self.login()
+
+        response = self.client.post(self.logout_url)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(self.session()['authenticated'])
+
+
+class DirectorioSessionTestCase(SessionApiTestCase):
+    """Un Directorio sin universidad, que inicia sesión por su propio login (E10)."""
+
+    login_url = DIRECTORIO_LOGIN_URL
+    logout_url = DIRECTORIO_LOGOUT_URL
+
+    def setUp(self):
+        super().setUp()
+        self.directorio = User.objects.create_user('directorio@example.com', PASSWORD)
+        RoleAssignment.objects.create(user=self.directorio, role=Role.DIRECTORIO)
+
+    def login(self, email='directorio@example.com', **kwargs):
+        return super().login(email=email, **kwargs)
+
+
+class DirectorioLoginTests(DirectorioSessionTestCase):
+    """E10 · Iniciar sesión del Directorio."""
+
+    def assert_rejected(self, response):
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_inicia_sesion_con_credenciales_validas(self):
+        response = self.login()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['user']['email'], 'directorio@example.com')
+        self.assertTrue(self.session()['authenticated'])
+
+    def test_rechaza_una_cuenta_institucional_con_el_mismo_mensaje(self):
+        university = University.objects.create(name='Universidad de Prueba', domain='prueba.cl')
+        User.objects.create_user('profesor@prueba.cl', PASSWORD, university=university)
+
+        self.assert_rejected(self.login(email='profesor@prueba.cl'))
+
+    def test_rechaza_al_superadmin_con_el_mismo_mensaje(self):
+        self.assert_rejected(self.login(email='superadmin@example.com'))
+
+    def test_rechaza_una_cuenta_de_directorio_desactivada(self):
+        self.directorio.is_active = False
+        self.directorio.save()
+
+        self.assert_rejected(self.login())
+
+    def test_exige_el_token_csrf(self):
+        response = self.client.post(
+            self.login_url, {'email': 'directorio@example.com', 'password': PASSWORD}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.session()['authenticated'])
+
+    def test_bloquea_despues_de_cinco_intentos_fallidos(self):
+        for _ in range(5):
+            self.login(password='otra-clave')
+
+        self.assertEqual(self.login().status_code, 429)
+
+    def test_no_entra_por_el_login_institucional(self):
+        response = self.client.post(
+            INSTITUTIONAL_LOGIN_URL, {'email': 'directorio@example.com', 'password': PASSWORD}, format='json',
+            **self.csrf_header(),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+
+    def test_no_entra_por_el_login_del_superadmin(self):
+        response = self.client.post(
+            LOGIN_URL, {'email': 'directorio@example.com', 'password': PASSWORD}, format='json', **self.csrf_header()
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'detail': LOGIN_ERROR})
+
+    def test_recibe_403_en_un_endpoint_de_otra_app(self):
+        self.login()
+
+        self.assertEqual(self.client.get('/api/academics/periods/').status_code, 403)
+
+
+class DirectorioLogoutTests(DirectorioSessionTestCase):
+    """E10 · Cerrar sesión del Directorio."""
+
+    def test_cierra_la_sesion(self):
+        self.login()
+
+        response = self.logout()
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(self.session()['authenticated'])
 
     def test_responde_204_sin_sesion_iniciada(self):
         self.assertEqual(self.logout().status_code, 204)

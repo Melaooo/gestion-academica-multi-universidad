@@ -23,7 +23,12 @@ services:
       dockerfile: backend/Dockerfile
       # Solo el backend: en desarrollo el frontend lo sirve Vite.
       target: backend
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    # Carga los datos de prueba en cada arranque: lo creado se mantiene, pero los datos de
+    # prueba editados vuelven a sus valores originales. Si no se pueden cargar, por ejemplo
+    # porque un registro local tiene el RUT de una cuenta de prueba, el backend arranca igual:
+    # loaddata no deja nada a medias y el error queda en los logs. Si fallan las migraciones,
+    # no arranca.
+    command: sh -c "python manage.py migrate && { python manage.py loaddata demo || echo 'No se pudieron cargar los datos de prueba; revisa el mensaje anterior.' >&2; } && python manage.py runserver 0.0.0.0:8000"
     environment:
       DJANGO_DEBUG: "1"
       DATABASE_URL: postgres://berline:berline@db:5432/berline

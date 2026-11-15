@@ -18,7 +18,7 @@ COURSE_INACTIVE = 'El curso está desactivado.'
 NOT_EDITABLE = 'Solo se puede editar una propuesta en borrador o rechazada.'
 NOT_SUBMITTABLE = 'Solo se puede enviar una propuesta en borrador o rechazada.'
 INCOMPLETE = 'Para enviarla, la propuesta necesita al menos una unidad y una fila en el cronograma.'
-PDF_REQUIRED = 'Para enviarla, falta adjuntar el PDF del syllabus.'
+CONTENT_REQUIRED = 'Para enviarla, falta adjuntar el PDF o redactar el syllabus.'
 CHANGE_REASON_REQUIRED = 'Para enviar un cambio al syllabus vigente, falta indicar el motivo del cambio.'
 NOT_IN_REVIEW = 'Solo se puede aprobar o rechazar una propuesta en revisión.'
 REASON_REQUIRED = 'El motivo de rechazo es obligatorio.'
@@ -113,9 +113,9 @@ def open_syllabus(course):
     """
     Abre una propuesta de syllabus para el curso: un borrador nuevo (E3-01).
 
-    Si el curso tiene una versión vigente, el borrador parte con una copia de su PDF,
-    para proponer un cambio sobre lo aprobado (E3-12). El motivo del cambio no se
-    copia: cada cambio indica el suyo.
+    Si el curso tiene una versión vigente, el borrador parte con una copia de su PDF o
+    de su texto redactado (E3-14), para proponer un cambio sobre lo aprobado (E3-12).
+    El motivo del cambio no se copia: cada cambio indica el suyo.
     """
     if not course.is_active:
         raise ProposalConflict(COURSE_INACTIVE)
@@ -123,10 +123,14 @@ def open_syllabus(course):
         raise ProposalConflict(OPEN_SYLLABUS_EXISTS)
 
     current = course.syllabi.filter(status=ProposalStatus.APPROVED).first()
-    pdf = {'pdf': current.pdf, 'pdf_name': current.pdf_name, 'pdf_size': current.pdf_size} if current else {}
+    copied = (
+        {'pdf': current.pdf, 'pdf_name': current.pdf_name, 'pdf_size': current.pdf_size, 'content': current.content}
+        if current
+        else {}
+    )
     try:
         with transaction.atomic():
-            syllabus = CourseSyllabus.objects.create(course=course, **pdf)
+            syllabus = CourseSyllabus.objects.create(course=course, **copied)
     except IntegrityError as error:
         # Otra solicitud abrió una propuesta al mismo tiempo y la restricción de una
         # sola propuesta abierta la detuvo.
@@ -134,14 +138,19 @@ def open_syllabus(course):
     return syllabus
 
 
-def save_syllabus(syllabus, change_reason, pdf=None):
+def save_syllabus(syllabus, change_reason, pdf=None, content=None):
     """
     Guarda la propuesta de syllabus: el motivo del cambio y, si viene, un PDF nuevo que
-    reemplaza al anterior (E3-03). Sin PDF nuevo, el anterior queda igual.
+    reemplaza al anterior (E3-03) o el texto redactado en la plataforma (E3-14).
 
-    Acepta una propuesta sin PDF, porque se exige al enviarla. Una propuesta rechazada
-    sigue rechazada hasta que se vuelve a enviar. `pdf` es un PDF subido, ya validado por
-    SyllabusContentSerializer, o None. Devuelve la propuesta actualizada.
+    Un syllabus es un PDF o un texto, nunca los dos: un PDF nuevo borra el texto, y un
+    texto con contenido quita el PDF. Un texto vacío solo borra el texto. Sin PDF ni
+    texto, los dos quedan igual. Un texto de solo espacios cuenta como vacío.
+
+    Acepta una propuesta sin contenido, porque se exige al enviarla. Una propuesta
+    rechazada sigue rechazada hasta que se vuelve a enviar. `pdf` es un PDF subido, ya
+    validado por SyllabusContentSerializer, o None; `content`, el Markdown o None, y no
+    vienen los dos. Devuelve la propuesta actualizada.
     """
     with transaction.atomic():
         syllabus = _locked(syllabus)
@@ -150,13 +159,25 @@ def save_syllabus(syllabus, change_reason, pdf=None):
         syllabus.change_reason = change_reason
         fields = ['change_reason', 'updated_at']
         if pdf is not None:
-            content = pdf.read()
-            syllabus.pdf = content
-            syllabus.pdf_name = pdf.name
-            syllabus.pdf_size = len(content)
-            fields += ['pdf', 'pdf_name', 'pdf_size']
+            data = pdf.read()
+            _set_pdf(syllabus, data, pdf.name)
+            syllabus.content = ''
+            fields += ['pdf', 'pdf_name', 'pdf_size', 'content']
+        elif content is not None:
+            syllabus.content = content if content.strip() else ''
+            fields.append('content')
+            if syllabus.content:
+                _set_pdf(syllabus, None, '')
+                fields += ['pdf', 'pdf_name', 'pdf_size']
         syllabus.save(update_fields=fields)
     return syllabus
+
+
+def _set_pdf(syllabus, data, name):
+    """Pone el PDF de la propuesta, o lo quita con `data` en None."""
+    syllabus.pdf = data
+    syllabus.pdf_name = name
+    syllabus.pdf_size = None if data is None else len(data)
 
 
 def submit(proposal, user):
@@ -257,11 +278,11 @@ def _check_complete(proposal):
 
 def _check_syllabus_complete(syllabus):
     """
-    Para enviarlo, un syllabus necesita su PDF y, si propone un cambio sobre la versión
-    vigente, el motivo del cambio (E3-12).
+    Para enviarlo, un syllabus necesita su PDF o su texto redactado (E3-14) y, si
+    propone un cambio sobre la versión vigente, el motivo del cambio (E3-12).
     """
-    if not syllabus.pdf_size:
-        raise ProposalConflict(PDF_REQUIRED)
+    if not (syllabus.pdf_size or syllabus.content.strip()):
+        raise ProposalConflict(CONTENT_REQUIRED)
     has_current = syllabus.versions().filter(status=ProposalStatus.APPROVED).exists()
     if has_current and not syllabus.change_reason.strip():
         raise ProposalConflict(CHANGE_REASON_REQUIRED)

@@ -1,4 +1,4 @@
-import { ROLE_NAMES, isSuperadmin } from "../features/platform/session";
+import { ROLE_NAMES, isDirectorio, isInstitutional, isSuperadmin } from "../features/platform/session";
 
 // Navegación del marco (rail y panel) a partir de la sesión y la ruta actual. Un solo lugar:
 // las features no arman su propia navegación; si una pantalla necesita un panel propio
@@ -7,8 +7,8 @@ import { ROLE_NAMES, isSuperadmin } from "../features/platform/session";
 const PROGRAM_ADMIN_PATHS = ["/coordinacion", "/cursos", "/secciones", "/mi-carrera"];
 const PROFESSOR_PATHS = ["/mis-cursos", "/mis-secciones"];
 const SUPPORT_PATHS = ["/secciones-de-apoyo"];
-const UNIVERSITY_PATHS = ["/mi-universidad", "/facultades", "/usuarios", "/periodos"];
-const FACULTY_PATHS = ["/mi-facultad"];
+const UNIVERSITY_PATHS = ["/mi-universidad", "/facultades", "/usuarios", "/periodos", "/reportes/rendimiento", "/reportes/carreras"];
+const FACULTY_PATHS = ["/mi-facultad", "/actas", "/excepciones", "/auditoria", "/reportes/notas"];
 
 function startsWithAny(pathname, paths) {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -19,9 +19,10 @@ export function roleFor(session, pathname) {
   if (!session?.authenticated) return null;
   const roles = session.user.roles;
   if (isSuperadmin(session) && pathname.startsWith("/superadmin")) return "superadmin";
+  if (isDirectorio(session) && pathname.startsWith("/directorio")) return "directorio";
   if (startsWithAny(pathname, PROGRAM_ADMIN_PATHS) && roles.includes("program_admin")) return "program_admin";
   if (startsWithAny(pathname, PROFESSOR_PATHS) && roles.includes("professor")) return "professor";
-  if (startsWithAny(pathname, ["/mis-cursos"]) && roles.includes("student")) return "student";
+  if (startsWithAny(pathname, ["/mis-cursos", "/mis-notas", "/mi-historial", "/mis-anuncios"]) && roles.includes("student")) return "student";
   if (startsWithAny(pathname, SUPPORT_PATHS)) return roles.includes("teaching_assistant") ? "teaching_assistant" : "grader";
   if (startsWithAny(pathname, FACULTY_PATHS) && roles.includes("faculty_admin")) return "faculty_admin";
   if (startsWithAny(pathname, UNIVERSITY_PATHS) && roles.includes("university_admin")) return "university_admin";
@@ -43,6 +44,7 @@ export function homeFor(role) {
     professor: "/inicio",
     teaching_assistant: "/inicio",
     grader: "/inicio",
+    directorio: "/directorio",
   }[role] ?? "/inicio";
 }
 
@@ -51,7 +53,7 @@ export function homeFor(role) {
 export function railFor(session, pathname) {
   const role = roleFor(session, pathname);
   const admin = ["superadmin", "university_admin", "faculty_admin", "program_admin"].includes(role);
-  const home = role === "superadmin" ? "/superadmin" : "/inicio";
+  const home = { superadmin: "/superadmin", directorio: "/directorio" }[role] ?? "/inicio";
   const courses = {
     superadmin: null,
     university_admin: "/periodos",
@@ -62,11 +64,15 @@ export function railFor(session, pathname) {
     grader: "/secciones-de-apoyo",
     student: "/mis-cursos",
   }[role];
-  const coursesActive = startsWithAny(pathname, [...PROGRAM_ADMIN_PATHS.filter((p) => p !== "/mi-carrera"), ...PROFESSOR_PATHS, ...SUPPORT_PATHS, "/periodos"]);
+  const coursesActive = startsWithAny(pathname, [...PROGRAM_ADMIN_PATHS.filter((p) => p !== "/mi-carrera"), ...PROFESSOR_PATHS, ...SUPPORT_PATHS, "/periodos", "/mis-anuncios"]);
+  // Cuenta: cambiar la contraseña propia (E1-29), para todos menos el SuperAdmin.
+  const accountActive = startsWithAny(pathname, ["/mi-cuenta"]);
 
   return [
-    { label: "Cuenta", icon: "account", disabled: true },
-    { label: "Panel", icon: "panel", to: home, active: pathname === home || (admin && !coursesActive) },
+    session && isInstitutional(session)
+      ? { label: "Cuenta", icon: "account", to: "/mi-cuenta/contrasena", active: accountActive }
+      : { label: "Cuenta", icon: "account", disabled: true },
+    { label: "Panel", icon: "panel", to: home, active: pathname === home || (admin && !coursesActive && !accountActive) },
     courses ? { label: "Cursos", icon: "courses", to: courses, active: coursesActive } : { label: "Cursos", icon: "courses", disabled: true },
     { label: "Calendario", icon: "calendar", disabled: true },
     { label: "Bandeja", icon: "inbox", disabled: true },
@@ -91,7 +97,8 @@ export function panelFor(session, pathname) {
           { label: "Panel", to: "/superadmin", end: true },
           { label: "Universidades", to: "/superadmin/universidades" },
           { label: "Facultades", to: "/facultades" },
-          { label: "Reportes", disabled: true },
+          { label: "Rendimiento por facultad", to: "/reportes/rendimiento" },
+          { label: "Rendimiento por carrera", to: "/reportes/carreras" },
         ],
       };
     case "university_admin":
@@ -104,7 +111,8 @@ export function panelFor(session, pathname) {
           { label: "Facultades", to: "/facultades" },
           { label: "Usuarios", to: "/usuarios" },
           { label: "Períodos", to: "/periodos" },
-          { label: "Reportes", disabled: true },
+          { label: "Rendimiento por facultad", to: "/reportes/rendimiento" },
+          { label: "Rendimiento por carrera", to: "/reportes/carreras" },
           { label: "Configuración", disabled: true },
         ],
       };
@@ -116,9 +124,10 @@ export function panelFor(session, pathname) {
           { label: "Panel de facultad", to: "/inicio", end: true },
           { label: "Mi facultad", to: "/mi-facultad" },
           { label: "Profesores", disabled: true },
-          { label: "Actas", disabled: true },
-          { label: "Auditoría", disabled: true },
-          { label: "Reportes", disabled: true },
+          { label: "Actas", to: "/actas" },
+          { label: "Excepciones", to: "/excepciones" },
+          { label: "Auditoría", to: "/auditoria" },
+          { label: "Reportes", to: "/reportes/notas" },
           { label: "Configuración", disabled: true },
         ],
       };
@@ -158,8 +167,18 @@ export function panelFor(session, pathname) {
         items: [
           { label: "Panel", to: "/inicio", end: true },
           { label: "Todos los cursos", to: "/mis-cursos", end: true },
-          { label: "Notas", disabled: true },
-          { label: "Asistencia", disabled: true },
+          { label: "Anuncios", to: "/mis-anuncios" },
+          { label: "Notas", to: "/mis-notas" },
+          { label: "Historial académico", to: "/mi-historial" },
+        ],
+      };
+    case "directorio":
+      return {
+        eyebrow: "Directorio",
+        title: "Reportes",
+        items: [
+          { label: "Resumen", to: "/directorio", end: true },
+          { label: "Desempeño docente", to: "/directorio/profesores" },
         ],
       };
     case "teaching_assistant":

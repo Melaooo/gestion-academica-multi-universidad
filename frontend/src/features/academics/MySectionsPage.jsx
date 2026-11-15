@@ -93,6 +93,27 @@ export default function MySectionsPage() {
                 >
                   Ayudantes y correctores
                 </Button>
+                <Button
+                  variant="ghost"
+                  to={`/mis-secciones/${section.id}/evaluaciones`}
+                  aria-label={`Evaluaciones de ${sectionLabel(section)}`}
+                >
+                  Evaluaciones
+                </Button>
+                <Button
+                  variant="ghost"
+                  to={`/mis-secciones/${section.id}/libro-de-notas`}
+                  aria-label={`Libro de notas de ${sectionLabel(section)}`}
+                >
+                  Libro de notas
+                </Button>
+                <Button
+                  variant="ghost"
+                  to={`/mis-secciones/${section.id}/excepciones`}
+                  aria-label={`Excepciones de ${sectionLabel(section)}`}
+                >
+                  Excepciones
+                </Button>
               </div>
             </Card>
           ))}

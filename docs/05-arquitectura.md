@@ -29,12 +29,12 @@ Al compartir el origen, la sesión de Django y el token CSRF funcionan sin CORS 
 
 | Capa | Tecnología | Versión |
 |---|---|---|
-| Frontend | React con React Router, compilado con Vite | React 19, React Router 7, Vite 8 |
+| Frontend | React con React Router, compilado con Vite; `marked` y `DOMPurify` para el syllabus redactado (E3-14) | React 19, React Router 7, Vite 8, marked 18, DOMPurify 3 |
 | Backend | Django con Django REST Framework | Django 6.1, DRF 3.18, Python 3.14 |
 | Base de datos | PostgreSQL | 18 |
 | Servidor | Gunicorn, con WhiteNoise para los archivos estáticos | Gunicorn 26, WhiteNoise 6.12 |
 | Contenedores | Docker y Docker Compose | — |
-| Despliegue | Render: un Web Service con Docker y Render Postgres | Plan Free |
+| Despliegue | Render: un Web Service con el runtime Python 3 nativo y Render Postgres | Plan Free |
 | Pruebas | Pruebas de Django (backend), Vitest con Testing Library y jsdom (frontend) | Vitest 5 |
 | Integración continua | GitHub Actions | — |
 
@@ -47,12 +47,18 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | Backend (`backend/`) | Prefijo de la API | Contenido | Historias |
 |---|---|---|---|
 | `config` | — | Configuración, URLs generales, health check y entrega del frontend | — |
-| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11 |
+| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E10-01 |
 | `institutions` | `/api/institutions/` | Universidades y sus administradores | E1-03 a E1-09 |
 | `organization` | `/api/organization/` | Facultades, carreras y sus administradores | E1-12 a E1-24 |
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
 | `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
-| `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
+| `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-14 |
+| `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio, el estado de las actas, el historial de cambios de notas y la auditoría del curso | E6-01 a E6-12, E7-01 a E7-05 |
+| `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
+| `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
+| `announcements` | `/api/announcements/` | Publicación y gestión por sección para el profesor asignado, y consulta de anuncios vigentes para el alumno inscrito | E8-01 a E8-05 |
+| `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad, carrera y curso del Admin de Universidad, filtrables por período | E10-01 a E10-07 |
+| `exceptions` | `/api/exceptions/` | Solicitudes de excepción para cambiar una nota oficial después del cierre del acta | E7-06 a E7-08, E7-10 |
 
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
@@ -65,13 +71,20 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/users` | Usuarios de la universidad |
 | `features/academics` | Períodos, cursos, secciones, planta docente, inscripciones, mis secciones y apoyo |
 | `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
+| `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
+| `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
+| `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
+| `features/announcements` | Publicación, consulta, edición y retiro en `/mis-cursos/<sectionId>/anuncios`. La edición y el retiro solo aparecen en los anuncios propios del profesor asignado. `/mis-anuncios` reúne los anuncios vigentes del alumno |
+| `features/exceptions` | Excepciones de una sección: el profesor pide cambiar una nota oficial, con la nota propuesta y una justificación, y consulta el estado de sus solicitudes; el Admin de Facultad ve las pendientes de su facultad y las rechaza con un motivo |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
+| `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente; reporte de notas por curso y sección (Admin de Facultad); reporte de rendimiento por facultad y por curso (Admin de Universidad) |
 
 ## Modelo de datos
 
 ```mermaid
 erDiagram
     University ||--o{ User : "cuentas"
+    University }o--o{ User : "universidades del Directorio"
     University ||--o{ Faculty : "facultades"
     University ||--o{ AcademicPeriod : "períodos"
     User ||--o{ RoleAssignment : "roles"
@@ -89,17 +102,39 @@ erDiagram
     User ||--o{ Enrollment : "alumno"
     Section ||--o{ SectionSupportStaffMember : "apoyo"
     User ||--o{ SectionSupportStaffMember : "ayudante o corrector"
+    Section ||--o{ Evaluation : "evaluaciones"
+    Evaluation ||--o{ Grade : "notas"
+    Enrollment ||--o{ Grade : "notas del alumno"
+    User ||--o{ Grade : "ingresa y revisa"
     Course ||--o{ CourseSyllabus : "versiones del syllabus"
     Section ||--o{ SectionStructure : "versiones de la estructura"
     SectionStructure ||--o{ StructureUnit : "unidades"
     SectionStructure ||--o{ ScheduleEntry : "cronograma"
     StructureUnit |o--o{ ScheduleEntry : "unidad"
+    Section ||--o{ Material : "material"
+    User ||--o{ Material : "subido por, reemplazado por"
+    Section ||--o{ MaterialEvent : "registro del material"
+    Material |o--o{ MaterialEvent : "acciones"
+    User ||--o{ MaterialEvent : "quién"
+    Section ||--o{ Announcement : "anuncios"
+    User ||--o{ Announcement : "autor"
+    User |o--o{ Announcement : "retirado por"
+    Section ||--o{ ClassSession : "clases"
+    User ||--o{ ClassSession : "registrada por"
+    ClassSession ||--o{ AttendanceRecord : "marcas"
+    Enrollment ||--o{ AttendanceRecord : "asistencia del alumno"
+    AttendanceRecord ||--o{ AttendanceEvent : "correcciones"
+    User ||--o{ AttendanceEvent : "quién"
+    Grade ||--o{ ExceptionRequest : "solicitudes de excepción"
+    User ||--o{ ExceptionRequest : "pedida y resuelta por"
 
     University {
         string name
         string domain
         bool is_active
         bool uses_support_roles
+        int min_attendance
+        string palette
     }
     User {
         string email
@@ -147,9 +182,19 @@ erDiagram
     SectionSupportStaffMember {
         string role
     }
+    Evaluation {
+        string name
+        date date
+        decimal weight
+    }
+    Grade {
+        decimal value
+        string status
+    }
     CourseSyllabus {
         string status
         bytes pdf
+        string content
         string change_reason
         string rejection_reason
     }
@@ -166,9 +211,63 @@ erDiagram
         date date
         string activity
     }
+    Material {
+        string name
+        string base_name
+        string content_type
+        int size
+        bytes content
+        datetime created_at
+        datetime replaced_at
+    }
+    MaterialEvent {
+        string action
+        string name
+        string content_type
+        int size
+        datetime created_at
+    }
+    Announcement {
+        string title
+        string body
+        datetime created_at
+        datetime updated_at
+        datetime deleted_at
+    }
+    ClassSession {
+        date date
+        datetime created_at
+    }
+    AttendanceRecord {
+        string status
+    }
+    AttendanceEvent {
+        string previous_status
+        string new_status
+        datetime created_at
+    }
+    ExceptionRequest {
+        decimal previous_value
+        decimal proposed_value
+        string justification
+        string status
+        string rejection_reason
+        datetime requested_at
+        datetime reviewed_at
+    }
 ```
 
-`CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó.
+El SuperAdmin y el Directorio no tienen una universidad propia (`User.university` es `null` para los dos). El Directorio, a diferencia del SuperAdmin, no ve todas las universidades: `User.directorio_universities` (M2M, "universidades del Directorio" en el diagrama) guarda a cuáles tiene acceso.
+
+`CourseSyllabus` y `SectionStructure` comparten los campos de una propuesta: estado, motivo de rechazo, fechas de creación, modificación, envío y revisión, y quién la envió y quién la revisó. Un `CourseSyllabus` es un PDF (`pdf`) o un texto en Markdown (`content`, E3-14), nunca los dos: lo exige una restricción de la base de datos.
+
+`Material` guarda el archivo en la base de datos (`content`), igual que el PDF del syllabus; las consultas no lo traen y se lee solo al descargarlo. `base_name` es el nombre del que salió el número de una copia (`guia.pdf` para `guia-1.pdf`). Al reemplazar el archivo, quién lo publicó y cuándo no cambian; `replaced_by` y `replaced_at` dicen quién lo reemplazó y cuándo. `MaterialEvent` registra cada acción sobre el material con el nombre, el tipo y el tamaño del archivo, sin su contenido, y sobrevive cuando el material se elimina.
+
+`ClassSession` es una clase de la sección en una fecha, con quién la registró y cuándo. `AttendanceRecord` es la marca de un alumno en esa clase: Presente, Ausente o Justificado. Cuelga de la inscripción, como la nota, así que se conserva si el alumno se desinscribe. `AttendanceEvent` registra cada corrección de una marca (E5-03), con la marca anterior, la nueva, quién y cuándo.
+
+`Announcement` pertenece a una sección y conserva su autor y fecha de publicación aunque se edite o la sección se traspase. `updated_at` se fija al editar. Los retiros conservan la fila en PostgreSQL y registran `deleted_at` y `deleted_by` juntos; las relaciones usan `PROTECT`. La universidad es la del período de la sección. La consulta excluye retirados y conserva el orden por fecha de publicación e ID descendentes.
+
+`ExceptionRequest` es la solicitud de un profesor para cambiar una nota oficial (E7-06 a E7-10). Guarda la nota que había al pedirla (`previous_value`), la propuesta, la justificación, su estado (Pendiente, Aprobada, Rechazada o Aplicada) y el motivo si se rechaza, con quién la pidió y quién la resolvió, y cuándo. Cuelga de la nota, y las resueltas se conservan. Una señal de `exceptions` sobre `AcademicPeriod` aplica las pendientes cuando el acta del período se reabre, en la misma transacción que guarda el período; `academics` no depende de `exceptions`.
 
 Reglas que garantiza la base de datos, además de las validaciones de la API:
 
@@ -177,7 +276,11 @@ Reglas que garantiza la base de datos, además de las validaciones de la API:
 - Un usuario no repite un rol. Solo el Admin de Facultad lleva facultad y solo el Admin de Carrera lleva carrera.
 - Un período por año y semestre en cada universidad. La sigla del curso no se repite en la carrera. El número de sección no se repite para un mismo curso y período.
 - Un profesor no se repite en la planta docente de una carrera, un alumno no se repite en una sección y un usuario no repite el mismo rol de apoyo en una sección.
+- Una evaluación no repite su nombre dentro de la sección, sin distinguir mayúsculas. Un alumno tiene una sola nota por evaluación, y toda nota está entre 1,0 y 7,0.
 - Un curso o una sección tiene a lo más una propuesta abierta y una versión vigente, y una propuesta rechazada siempre tiene motivo.
+- El nombre de un material no se repite en su sección, sin distinguir mayúsculas.
+- Una sección tiene a lo más una clase por fecha, y un alumno tiene una sola marca por clase.
+- Una nota tiene a lo más una solicitud de excepción pendiente. Las dos notas de una solicitud están entre 1,0 y 7,0 y son distintas, toda solicitud tiene justificación y una rechazada siempre tiene motivo.
 - Las relaciones usan `PROTECT`: no se borra nada que tenga datos asociados. Por eso eliminar solo funciona con lo que no tiene nada asociado, y lo demás se desactiva ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#eliminar-o-desactivar)).
 
 ## API
@@ -189,6 +292,12 @@ Formato de errores, el de Django REST Framework:
 - `{"detail": "..."}` para errores generales, con 403, 404, 409 o 429.
 - Un objeto con una lista de errores por campo para las validaciones (400), por ejemplo `{"email": ["El correo debe ser del dominio prueba.cl."]}`.
 - Todos los mensajes están en español.
+
+Para anuncios, `GET /api/announcements/sections/<id>/` devuelve la sección con su curso y período, cómo entra quien pide (`viewer`), si puede publicar y, si no, por qué (`can_publish` y `publish_blocker`), y la lista de anuncios. Cada anuncio trae su título, su mensaje, su fecha y quién lo publicó (`author`: id, correo y nombre). El `POST` a la misma ruta valida `title` (hasta 150 caracteres) y `body` (hasta 5000), y responde el anuncio creado con 201. Una sección fuera del alcance responde 404, y una desactivada, o con algo de lo que depende desactivado, no recibe anuncios (409) pero se sigue consultando.
+
+`PATCH /api/announcements/<id>/` acepta título o mensaje, aplica las mismas validaciones de publicación y devuelve el anuncio actualizado (200). `DELETE` en esa ruta lo retira (204); un retirado ya no es editable ni se puede retirar de nuevo (404). Ambas operaciones requieren al autor con rol Profesor y asignación vigente, y respetan el bloqueo por estructura desactivada (409). Cada anuncio vigente incluye `updated_at` y `can_manage` para que la pantalla sepa si presenta las acciones.
+
+`GET /api/announcements/my-announcements/` reúne los anuncios vigentes de las inscripciones activas del Alumno en su universidad cuya acta sigue abierta. Excluye las secciones con el acta cerrada con `closed_grades_q` (`academics/services.py`), la misma condición del historial (E9-01), para que la regla viva en un solo lugar. Devuelve una lista con `id`, `section` (incluye curso y período), `title`, `body`, `author` y `created_at`, ordenada por fecha e identificador descendentes. La consulta por sección conserva su propio alcance.
 
 ## Seguridad
 
@@ -208,8 +317,9 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 | Validación de los datos recibidos | Implementada con serializers de DRF, validaciones de los modelos y restricciones de la base |
 | Protección frente a inyección SQL | Todo el acceso a datos pasa por el ORM de Django, con consultas parametrizadas |
 | Protección CSRF | Implementada, también en el inicio de sesión |
-| Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo |
-| Acceso directo a la base restringido | Implementado: la base solo acepta conexiones del servicio, por la red privada de Render |
+| Bitácora de auditoría de cambios sensibles | Los cambios de notas oficiales quedan en `GradeChange`, inmutable, con el motivo (E7-01 y E7-02). Además, las propuestas guardan quién las envió y quién las revisó, y cuándo; lo que se hace con el material queda en `MaterialEvent`, y las correcciones de asistencia, en `AttendanceEvent` |
+| Archivos subidos por los usuarios | Implementado: solo se aceptan los tipos de una lista, revisando la extensión y los primeros bytes, de hasta 10 MB. El tipo lo fija el backend, la respuesta lleva `X-Content-Type-Options: nosniff` y solo PDF e imágenes se abren en el navegador; ningún tipo aceptado ejecuta código (no hay HTML ni SVG) |
+| Acceso directo a la base restringido | **Pendiente en Render:** el servicio se conecta por la red privada, pero el Access Control de `berline-db` admite hoy cualquier IP (`0.0.0.0/0`). Debe quedar sin reglas, como declara `render.yaml` ([deploy-render.md](deploy-render.md#base-de-datos-y-migraciones)) |
 | Copias de seguridad | **Pendiente:** el plan Free de Render no tiene backups |
 | Secretos fuera del repositorio | Implementado: variables de entorno; `.env` está en `.gitignore`, y Render genera `DJANGO_SECRET_KEY` |
 | Registro de errores | Logs de Render: cada solicitud de Gunicorn y los errores de Django con su traza |
@@ -218,10 +328,10 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 
 | Ambiente | Cómo se levanta | Datos |
 |---|---|---|
-| Desarrollo | `docker compose up --build` (backend y PostgreSQL) y `npm run dev` (frontend en `localhost:5173`) | Datos de prueba con `loaddata demo` |
-| Render | Blueprint `render.yaml`: un Web Service con Docker que sirve la API y el frontend compilado, y una base Render Postgres, en la región `virginia` | Sin datos de prueba; el SuperAdmin inicial se crea desde las variables de entorno |
+| Desarrollo | `docker compose up --build` (backend y PostgreSQL) y `npm run dev` (frontend en `localhost:5173`) | Datos de prueba, cargados con `loaddata demo` en cada arranque |
+| Render | Web Service `berline-grupo04` con el runtime Python 3 nativo, que sirve la API y el frontend compilado, y una base Render Postgres, en la región `virginia` | Datos de prueba, cargados con `preparar_demo` si la base está vacía o al cambiar `DJANGO_RESET_DEMO`, sin el SuperAdmin de prueba; el SuperAdmin inicial se crea desde las variables de entorno |
 
-La imagen se construye con `backend/Dockerfile` en tres etapas: compila el frontend, instala el backend y ejecuta `collectstatic`, y junta ambos. Al arrancar, `backend/start.sh` aplica las migraciones, crea el SuperAdmin si corresponde y lanza Gunicorn. Variables, costos, logs, errores frecuentes y cómo revertir: [deploy-render.md](deploy-render.md).
+En cada despliegue, `build.sh` compila el frontend, instala el backend, ejecuta `collectstatic` y las migraciones, y crea el SuperAdmin si corresponde. Al arrancar, con el Start Command `cd backend && sh start.sh`, `backend/start.sh` aplica las migraciones, prepara los datos de prueba, crea el SuperAdmin si corresponde y lanza Gunicorn. `render.yaml` y `backend/Dockerfile` describen la alternativa con Docker, que hoy no se usa y corre el mismo `start.sh`. Variables, costos, logs, errores frecuentes y cómo revertir: [deploy-render.md](deploy-render.md).
 
 ## Pruebas e integración continua
 
@@ -231,27 +341,53 @@ La imagen se construye con `backend/Dockerfile` en tres etapas: compila el front
 
 ## Datos de prueba
 
-`python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Se pueden cargar más de una vez y nunca se cargan en producción, porque sus contraseñas son públicas.
+`python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Usan claves naturales, así que se pueden cargar más de una vez: los datos de prueba se actualizan a sus valores originales y lo creado aparte se mantiene. Se cargan en dos lugares:
+
+- **Desarrollo:** `docker compose up` los carga en cada arranque. Si un registro local choca con uno de prueba, no se carga ninguno, el backend arranca igual y el error queda en los logs; si fallan las migraciones, no arranca.
+- **Render:** `preparar_demo` (app `accounts`), desde `start.sh`. Si la base no tiene ninguna universidad, los carga. Si `DJANGO_RESET_DEMO` tiene un valor distinto al último aplicado, vacía la base, los carga y guarda el valor en `DemoReset`, de modo que cada valor limpia la base una sola vez ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)). En todos los casos deja inactivo y sin contraseña utilizable al SuperAdmin de prueba, porque su contraseña es pública y el servicio también: en Render se entra con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL` ([deploy-render.md](deploy-render.md#credenciales-de-demostración)).
+
+Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`, y solo sirve en desarrollo.
 
 | Cuenta | Rol | Contraseña |
 |---|---|---|
-| `superadmin@example.com` | SuperAdmin | `superadmin` |
+| `superadmin@example.com` | SuperAdmin (solo en desarrollo; en Render queda desactivado) | `super-admin` |
+| `directorio@example.com` | Directorio, con acceso a la Universidad de Prueba | `directorio-prueba` |
 | `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
-| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `admin-prueba` |
-| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `admin-prueba` |
-| `profesor@prueba.cl` | Profesor | `admin-prueba` |
-| `alumno@prueba.cl` | Alumno | `admin-prueba` |
+| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `decano-prueba` |
+| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |
+| `profesor@prueba.cl` | Profesor | `profesor-prueba` |
+| `profesor2@prueba.cl` | Profesor | `profesor2-prueba` |
+| `alumno@prueba.cl` | Alumno | `alumno-prueba` |
+| `alumno2@prueba.cl` | Alumno | `alumno2-prueba` |
+| `alumno3@prueba.cl` | Alumno | `alumno3-prueba` |
+| `ayudante@prueba.cl` | Ayudante | `ayudante-prueba` |
+| `corrector@prueba.cl` | Corrector | `corrector-prueba` |
+| `admin@ensayo.cl` | Admin de Universidad de la Universidad de Ensayo | `admin-ensayo` |
+| `profesor@ensayo.cl` | Profesor | `profesor-ensayo` |
+| `alumno@ensayo.cl` | Alumno | `alumno-ensayo` |
 
-Incluyen además los períodos 2026-20 y 2027-10. Los cursos, las secciones y el syllabus se crean durante la demo.
+**Universidad de Prueba** (`prueba.cl`, con roles de apoyo): Facultad de Ingeniería, carrera Ingeniería Civil, con `profesor` y `profesor2` en su planta docente. Períodos 2026-10, 2026-20 y 2027-10.
+
+| Sección | Profesor | Alumnos | Apoyo |
+|---|---|---|---|
+| ICC1001 · Programación, 2026-20, sección 1 | `profesor` | `alumno`, `alumno2`, `alumno3` | `ayudante` y `corrector` |
+| ICC2002 · Bases de Datos, 2026-20, sección 1 | `profesor2` | `alumno`, `alumno2` | — |
+| ICC3003 · Ingeniería de Software, 2026-20, sección 1 | `profesor` | `alumno`, `alumno2` | — |
+| ICC3003 · Ingeniería de Software, 2026-20, sección 2 | `profesor2` | `alumno3` | — |
+| ICC1001 · Programación, 2026-10, sección 1 | `profesor` | `alumno` | — |
+
+**Universidad de Ensayo** (`ensayo.cl`, sin roles de apoyo y con la paleta Azul de E1-30): Facultad de Ciencias, carrera Biología, período 2026-20 y BIO1001 · Biología General, sección 1, con `profesor@ensayo.cl` y `alumno@ensayo.cl`. Sirve para comprobar que una universidad no ve los datos de la otra.
+
+El syllabus se crea durante la demo. El fixture de `accounts` se carga antes que el de `institutions`, así que sus usuarios quedan un momento sin universidad: dos de ellos no pueden repetir la parte del correo antes del arroba. Por eso el admin de Ensayo está en el fixture de `institutions`.
 
 ## Diferencias con la Entrega 3
 
 | Entrega 3 | Implementación | Detalle |
 |---|---|---|
 | Frontend como servicio estático aparte del backend (tabla 4.1) | Un solo servicio sirve la API y el frontend en el mismo origen | Con la API en otro dominio, la cookie de sesión y el token CSRF no funcionan bien entre subdominios de `onrender.com` (ver [deploy-render.md](deploy-render.md)). |
-| Archivos en un almacenamiento aparte, Cloud Storage o S3 (tabla 6.1) | El PDF del syllabus se guarda en PostgreSQL, hasta 10 MB | El disco de Render se borra en cada despliegue, así que un archivo guardado en el servidor se perdería. |
+| Archivos en un almacenamiento aparte, Cloud Storage o S3 (tabla 6.1) | El PDF del syllabus y el material del curso se guardan en PostgreSQL, hasta 10 MB por archivo | El disco de Render se borra en cada despliegue, así que un archivo guardado en el servidor se perdería. |
 | El servicio de correo institucional como sistema externo que valida el dominio (figura 1) | El dominio se valida comparando el correo con el dominio registrado de la universidad | No hay integración con un servicio de correo. |
-| Componente de Auditoría (figura 3) | Pendiente para la Épica 7 | Ninguna historia de E1 a E3 registra un historial de cambios. |
+| Componente de Auditoría (figura 3) | `GradeChange` y las pantallas de Auditoría (E7-01 a E7-03) | Registra los cambios de notas y revisa cada sección antes del cierre: notas, asistencia y sus historiales. |
 | Roles del Superusuario, Director, Coordinador y Administrativo de Facultad (tabla 4.2) | Roles del Informe 4 | Ver [02-roles-y-permisos.md](02-roles-y-permisos.md#equivalencia-con-los-roles-de-las-entregas-2-y-3). |
 
 ## Limitaciones conocidas
@@ -259,4 +395,5 @@ Incluyen además los períodos 2026-20 y 2027-10. Los cursos, las secciones y el
 - **Límite de intentos por proceso:** el contador usa la caché local de Django, que es de cada proceso de Gunicorn. Con los 2 workers configurados en Render, el límite efectivo puede llegar al doble.
 - **Base de datos de Render Free:** expira 30 días después de crearse y no tiene backups. Pasar a un plan pago tiene costo y requiere la aprobación del equipo.
 - **Servicio Free:** se duerme tras 15 minutos sin tráfico y tarda cerca de un minuto en despertar.
+- **Espacio para archivos:** el syllabus y el material se guardan en la base Free, que tiene 1 GB para todo. Con archivos de hasta 10 MB caben unos 100 grandes.
 - **Sin expiración por inactividad:** ver la tabla de [seguridad](#seguridad).

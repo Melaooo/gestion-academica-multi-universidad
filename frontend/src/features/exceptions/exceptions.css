@@ -1,0 +1,26 @@
+/* Excepciones de notas (E7-06 a E7-10). Solo lo que components/ui no cubre; todo valor sale de las
+   variables --sga-* de tokens.css. */
+
+/* La tarjeta de la tabla recibe el foco tras enviar una solicitud: anillo con su radio. */
+.sga-exceptions-card:focus-visible {
+  border-radius: var(--sga-radius-card);
+}
+
+/* Alumno y solicitud: dos líneas apiladas, también en teléfono (donde la celda es flex). */
+.sga-exceptions-stack {
+  display: grid;
+  gap: var(--sga-space-1);
+  justify-items: start;
+  min-width: 0;
+}
+
+/* Justificación y motivo de rechazo: texto libre que se corta en cualquier punto, para que una
+   palabra larga no ensanche la tabla. */
+.sga-exceptions-text {
+  overflow-wrap: anywhere;
+}
+
+/* Errores generales del formulario, separados de los campos. */
+.sga-exceptions-form-error {
+  margin-top: var(--sga-gap);
+}

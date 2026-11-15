@@ -4,6 +4,7 @@ import { Navigate, useOutletContext } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
 import { Card, DataTable, ErrorBlock, LoadingRows, Metric, MetricStrip, Notice } from "../../components/ui";
+import { paletteLabel } from "./palette";
 import UniversityForm from "./UniversityForm";
 
 const SUMMARY_COLUMNS = [
@@ -11,7 +12,7 @@ const SUMMARY_COLUMNS = [
   { key: "value", label: "Valor" },
 ];
 
-// Datos y configuración de la universidad, para su Admin de Universidad (E1-05 y E1-09).
+// Datos y configuración de la universidad, para su Admin de Universidad (E1-05, E1-09 y E1-30).
 export default function MyUniversityPage() {
   const { session, setSession } = useOutletContext();
   const isAdmin = session.user.roles.includes("university_admin");
@@ -43,7 +44,8 @@ export default function MyUniversityPage() {
   async function handleSaved(updated) {
     setUniversity(updated);
     setSaved(true);
-    // La sesión trae el nombre de la universidad, su configuración y, si cambió el dominio, el correo.
+    // La sesión trae el nombre de la universidad, su configuración, su paleta (que App aplica
+    // en seguida) y, si cambió el dominio, el correo.
     setSession(await apiFetch("/api/accounts/session/"));
   }
 
@@ -69,6 +71,7 @@ export default function MyUniversityPage() {
               value={university.uses_support_roles ? "Habilitados" : "Deshabilitados"}
               caption="Configuración de nuevas asignaciones"
             />
+            <Metric label="Asistencia mínima" value={`${university.min_attendance ?? 70} %`} caption="Para la auditoría del curso" />
           </MetricStrip>
           <Card title="Resumen" flush>
             <DataTable
@@ -76,6 +79,7 @@ export default function MyUniversityPage() {
               rows={[
                 { id: "name", field: "Nombre", value: university.name },
                 { id: "domain", field: "Dominio institucional", value: university.domain },
+                { id: "palette", field: "Paleta de colores", value: paletteLabel(university.palette) },
               ]}
               caption={`Datos de ${university.name}`}
             />

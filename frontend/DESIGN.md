@@ -12,7 +12,8 @@ features consumen variables; ningún HEX suelto fuera de `tokens.css`.
 Pantallas de trabajo, claras y silenciosas. Un rail de navegación navy a la izquierda, un panel
 blanco con la navegación del contexto y un lienzo gris muy claro donde las tarjetas blancas llevan
 el contenido. El único color de marca, terracotta, aparece en la acción primaria, en el ítem activo
-del panel y en el logo; todo lo demás es tinta navy y grises azulados. Nada brilla: sin degradados,
+del panel y en el logo; todo lo demás es tinta navy y grises azulados. Cada universidad puede
+cambiar ese color de marca y el tono del rail por otra paleta institucional (§2); el resto no cambia. Nada brilla: sin degradados,
 sin glows, sin íconos en cuadros de color, sin sombras fuertes.
 
 ## 2. Paleta
@@ -64,6 +65,42 @@ Avatares de iniciales: cinco tonos de la paleta, elegidos por hash del nombre:
 Presupuesto de color: el lienzo es gris y tinta; el color va en la acción primaria, en el estado y
 en el ítem activo. Nunca en un cero ni en un dato sin cambio.
 
+### Paletas institucionales
+
+Cada universidad elige una paleta (E1-30, `University.palette`). `App.jsx` pone su clave en
+`<html data-palette>` para los usuarios de esa universidad, y `tokens.css` reemplaza los tokens
+de acento: `--sga-terracotta`, `--sga-primary`, `--sga-primary-hover`, `--sga-accent-ink`,
+`--sga-accent-tint` y `--sga-focus` (y con ellos `--sga-info*`, `--sga-rail-logo` y
+`--sga-focus-ring`), y los del rail: `--sga-rail-bg`, `--sga-rail-muted` y `--sga-rail-disabled`.
+Los grises, el texto, los estados y los avatares no cambian. El login, el SuperAdmin y el
+Directorio usan siempre Terracota.
+
+| Paleta | Clave | Marca | Primario | Hover | Tinta | Tinte | Blanco sobre primario |
+|---|---|---|---|---|---|---|---|
+| Terracota (por defecto) | `terracotta` | `#A9816E` | `#8F6A58` | `#7E5C4C` | `#8A6350` | `#F3ECE7` | 4.8:1 |
+| Azul | `blue` | `#5B7FA6` | `#33608F` | `#2A5079` | `#305B88` | `#E8EEF5` | 6.5:1 |
+| Petróleo | `teal` | `#4F8A8F` | `#2D6A70` | `#25585D` | `#2B666B` | `#E5F0F0` | 6.2:1 |
+| Verde | `green` | `#62906F` | `#3F6E50` | `#345C43` | `#3C6A4D` | `#E8F0EA` | 5.9:1 |
+| Burdeo | `burgundy` | `#A35D66` | `#8C3D49` | `#76323D` | `#873A46` | `#F5E9EB` | 7.3:1 |
+| Violeta | `violet` | `#8270A8` | `#5F4D8C` | `#4F4076` | `#5C4A88` | `#EEEAF5` | 7.2:1 |
+
+El rail de cada paleta (Terracota conserva el navy de la hoja del Figma):
+
+| Paleta | Fondo del rail | Texto inactivo | Deshabilitado | Inactivo sobre el fondo | Deshabilitado sobre el fondo |
+|---|---|---|---|---|---|
+| Terracota | `#17262F` | `#A6B4B8` | `#7F9096` | 7.3:1 | 4.7:1 |
+| Azul | `#14263D` | `#A9BCD3` | `#7F93AD` | 7.9:1 | 4.9:1 |
+| Petróleo | `#102E30` | `#A3C2C3` | `#78999B` | 7.6:1 | 4.7:1 |
+| Verde | `#132C1E` | `#A8C4B0` | `#7C9B85` | 8.0:1 | 4.9:1 |
+| Burdeo | `#2E1419` | `#D1AEB3` | `#A8858A` | 8.5:1 | 5.2:1 |
+| Violeta | `#1F1833` | `#BAB0D2` | `#9087A9` | 8.3:1 | 5.0:1 |
+
+Toda paleta nueva cumple lo mismo que Terracota: blanco sobre el primario y la tinta sobre blanco y
+sobre el tinte, 4.5:1 o más; el foco (el primario) sobre el lienzo y la marca sobre blanco, 3:1 o más;
+y en el rail, el texto inactivo y el deshabilitado sobre su fondo, 4.5:1 o más.
+Verde y Burdeo se parecen a los tonos de éxito y error; los estados se distinguen igual porque
+siempre llevan texto.
+
 ## 3. Tipografía
 
 Fuente única: **Inter** (variable, local en `src/styles/fonts/inter-variable.ttf`, licencia OFL).
@@ -112,7 +149,9 @@ Tres columnas: **rail** 72 px navy → **panel** 208 px blanco con borde derecho
 - Lienzo: fondo `--sga-ground`, padding 28 px.
 - Teléfono (< 768 px): el rail se pliega a una barra superior de 48 px con el logo, el título de la
   pantalla y un botón de menú que abre rail + panel en un drawer a pantalla completa. Las tablas pasan a
-  filas de dos líneas por debajo de 640 px.
+  filas de dos líneas por debajo de 640 px. Excepción: el libro de notas (`GradebookPage`) es una matriz de
+  alumnos × evaluaciones; no se parte en filas de dos líneas sino que se desplaza horizontalmente dentro de su
+  marco, con la columna del alumno fija.
 
 ## 6. Componentes (`src/components/ui/`)
 

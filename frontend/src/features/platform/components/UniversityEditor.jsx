@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button, Card, Field, FormGrid, Notice, PageActions, Toggle } from "../../../components/ui";
 import useSuperadminApi from "../hooks/useSuperadminApi";
+import PaletteField from "../PaletteField";
 import { adminError, fieldMessage } from "./adminErrors";
 import ConfirmDialog from "./ConfirmDialog";
 
 const SUPPORT_ERROR_ID = "university-support-error";
 
-// Formulario de alta y edición de una universidad para el SuperAdmin (E1-03 y E1-05).
-// El Admin de Universidad usa UniversityForm.
+// Formulario de alta y edición de una universidad para el SuperAdmin (E1-03 y E1-05), con su
+// paleta de colores (E1-30). El Admin de Universidad usa UniversityForm.
 export default function UniversityEditor({ university, onSaved }) {
   const { request, isActive } = useSuperadminApi();
   const editing = Boolean(university);
@@ -64,8 +65,12 @@ export default function UniversityEditor({ university, onSaved }) {
     const body = {
       name: form.get("name").trim(),
       domain: form.get("domain").trim().toLowerCase(),
+      palette: form.get("palette"),
     };
-    if (editing) body.uses_support_roles = form.get("uses_support_roles") === "on";
+    if (editing) {
+      body.uses_support_roles = form.get("uses_support_roles") === "on";
+      body.min_attendance = Number(form.get("min_attendance"));
+    }
     const invalid = {};
     if (!body.name) invalid.name = "Escribe el nombre de la universidad.";
     if (!body.domain) invalid.domain = "Escribe el dominio institucional.";
@@ -128,6 +133,20 @@ export default function UniversityEditor({ university, onSaved }) {
           </FormGrid>
           {editing && (
             <>
+              <Field
+                label="Asistencia mínima (%)"
+                name="min_attendance"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                inputMode="numeric"
+                defaultValue={university.min_attendance ?? 70}
+                required
+                readOnly={pending}
+                hint="Entre 0 y 100. La auditoría del curso marca a los alumnos con menos asistencia (E7-03)."
+                error={fieldMessage(errors.min_attendance)}
+              />
               <Toggle
                 name="uses_support_roles"
                 label="Usa ayudantes y correctores"
@@ -145,6 +164,7 @@ export default function UniversityEditor({ university, onSaved }) {
               )}
             </>
           )}
+          <PaletteField defaultValue={university?.palette} disabled={pending} error={fieldMessage(errors.palette)} />
           <PageActions>
             <Button type="submit" size="lg" pending={pending}>
               {pending ? "Guardando…" : editing ? "Guardar cambios" : "Registrar universidad"}

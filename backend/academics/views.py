@@ -34,11 +34,12 @@ from .serializers import (
     SectionSerializer,
     SectionSupportSerializer,
     TeachingStaffMemberSerializer,
+    group_by_period,
     my_section_data,
     support_data,
     user_data,
 )
-from .services import create_sections
+from .services import create_sections, final_averages, student_history
 
 # Mismos mensajes que organization: lo desactivado no admite nuevas operaciones.
 UNIVERSITY_INACTIVE = 'La universidad está desactivada.'
@@ -141,7 +142,10 @@ def period_detail(request, pk):
     changes_term = data.get('year', period.year) != period.year or data.get('term', period.term) != period.term
     if changes_term and period.sections.exists():
         return Response({'detail': PERIOD_HAS_SECTIONS}, status=status.HTTP_409_CONFLICT)
-    serializer.save()
+    # En una transacción: lo que reacciona al guardar el período (sus señales, como la de las
+    # excepciones cuando se reabre el acta) queda en la misma, y si falla, el período no cambia.
+    with transaction.atomic():
+        serializer.save()
     return Response(serializer.data)
 
 
@@ -663,6 +667,19 @@ def my_sections(request):
         .annotate(student_count=Count('enrollments', filter=Q(enrollments__is_active=True)))
     )
     return Response([my_section_data(section) for section in sections])
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.STUDENT)])
+def my_history(request):
+    """
+    El historial académico del alumno (E9-01): sus secciones con el acta cerrada, agrupadas
+    por período, del más reciente al más antiguo. Es siempre el del usuario de la sesión;
+    no recibe un id, así que no se puede pedir el de otro. Sin historial responde [].
+    """
+    # Lista: se recorre dos veces (las notas y el agrupado) sin repetir la consulta.
+    enrollments = list(student_history(request.user))
+    return Response(group_by_period(enrollments, final_averages(enrollments)))
 
 
 def _own_section(request, pk):

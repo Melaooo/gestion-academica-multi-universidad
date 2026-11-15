@@ -43,12 +43,12 @@ Reglas generales:
 4. Las dependencias se registran en la tarjeta, y una historia no se inicia mientras una dependencia lo impida.
 5. Las dudas, decisiones y bloqueos se dejan por escrito en la tarjeta. Una tarjeta bloqueada por una causa externa lleva la etiqueta "Bloqueada" y un comentario con la causa; se queda en su columna hasta que se resuelve.
 
-### Estado del tablero al 19 de octubre de 2026
+### Estado del tablero al 23 de octubre de 2026
 
 | Columna | Tarjetas |
 |---|---|
-| Por refinar | 51: las Épicas 4 a 10 |
-| Por hacer | 1: E1-29 |
+| Por refinar | 45: las Épicas 5 a 10 |
+| Por hacer | 7: E1-29 y E4-01 a E4-06 |
 | En desarrollo | 0 |
 | En revisión | 0 |
 | Terminado | 63: las Épicas 1 a 3 completas, salvo E1-29 |
@@ -87,12 +87,14 @@ Una tarjeta está terminada cuando cumple, además de sus criterios de aceptaci�
 
 El reparto de la Entrega 5 se escribió con una división entre backend y frontend (P1 a P8). Se reemplazó por grupos full-stack por épica: cada persona o pareja programa el backend y el frontend de sus historias. Los responsables, según el tablero:
 
+**Primera iteración** (Entrega 5, 20 de octubre de 2026):
+
 | Historias | Responsables |
 |---|---|
 | E1-01 a E1-11: sesiones, universidades y sus administradores | Rodolfo Bertens y Enzo Palavicino |
 | E1-12 a E1-19: facultades y carreras | Antonia Grandón |
 | E1-20 a E1-28: Admins de Facultad y de Carrera, y usuarios de universidad | Nader Abuawad (E1-20 junto con Antonia Grandón) |
-| E1-29: cambiar mi contraseña | Enzo Palavicino |
+| E1-29: cambiar mi contraseña | Nader Abuawad |
 | E2-01 a E2-04, E2-09, E2-10 y E2-15 a E2-17: períodos, planta docente, asignación e inscripciones | Francisco Castillo |
 | E2-05 a E2-08 y E2-11 a E2-14: cursos y secciones | Domingo Huidobro |
 | E2-18 a E2-22: vista del profesor, ayudantes y correctores, y traspaso | Nader Abuawad |
@@ -100,9 +102,27 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | Base común del frontend (primer diseño "Berliné Ocean", PR #29) y despliegue en Render (PR #57) | Enzo Palavicino |
 | Rediseño del frontend según el sistema de diseño del Figma (PR #59) | Nader Abuawad |
 
+**Segunda iteración** (17 de noviembre de 2026), con las Épicas 4 a 10:
+
+| Historias | Responsables |
+|---|---|
+| E4-01 a E4-06: material del curso | Rodolfo Bertens |
+| E5-01 a E5-06: asistencia | Rodolfo Bertens |
+| E6-01 a E6-12: registro de notas | Nader Abuawad |
+| E7-01 a E7-05 y E7-11: modificar notas con motivo y su historial, auditar el curso, y el cierre de actas (automático por universidad) y su consulta | Tomás Melin |
+| E7-06 a E7-08 y E7-10: solicitar excepción, consultar su estado, consultar las pendientes de la facultad y rechazarlas | Maximiliano Huerta |
+| E10-01, E10-02, E10-03 y E10-07: rol Directorio, resumen consolidado y reporte de desempeño docente | Antonia Grandón |
+| E10-04, E10-05 y E10-06: reporte de notas por curso y reportes de rendimiento por facultad y por carrera | Domingo Huidobro |
+| E9-01 a E9-05: historial académico | Francisco Castillo |
+| E1-30 y E3-14: paleta de colores institucional y syllabus redactado en la plataforma (cambios solicitados por el cliente) | Rodolfo Bertens |
+| E8-01 y E8-02: publicación y consulta de anuncios | Enzo Palavicino |
+| E8-03 y E8-04: edición y retiro de anuncios | Enzo Palavicino |
+| E8-05: ver anuncios de mis cursos | Enzo Palavicino |
+| El resto de E7: auditoría y cierre de actas | Sin asignar todavía |
+
 Cada carpeta del código tiene un responsable, y un cambio en una carpeta ajena se acuerda antes con esa persona.
 
-Orden de trabajo, según el plan de abordaje del Informe 4 (sección 7.4):
+Orden de trabajo de la primera iteración, según el plan de abordaje del Informe 4 (sección 7.4):
 
 1. La base técnica: modelo de usuario, roles, permisos, filtro por universidad, datos de prueba y CI.
 2. La cadena de creación de E1: SuperAdmin, universidad, Admin de Universidad, facultad, Admin de Facultad, carrera y Admin de Carrera, más el inicio de sesión institucional y el registro de usuarios.
@@ -144,7 +164,7 @@ Plantilla de PR (`.github/pull_request_template.md`):
 
 ```markdown
 **Tarjeta:** <!-- link a la tarjeta de Trello -->
-**Épica:** E1 / E2 / E3 <!-- deja solo la que corresponde -->
+**Épica:** E1 / E2 / E3 / E4 / E5 / E6 / E7 / E8 / E9 / E10 <!-- deja solo la que corresponde -->
 **Tipo:** feat / fix / docs / refactor / test / style / chore <!-- deja solo el que corresponde -->
 
 ### Descripción
@@ -171,9 +191,9 @@ El repositorio es privado y está en una cuenta gratuita, así que GitHub no apl
 | Informe 4 o reparto de la Entrega 5 | Ahora | Detalle |
 |---|---|---|
 | Reparto por capa: backend (P1 a P4), frontend (P5 a P7) e integración (P8) | Grupos full-stack por épica | Cada grupo programa el backend y el frontend de sus historias ([Organización del equipo](#organización-del-equipo)). |
-| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. |
+| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02; E5-03 y E5-04; E5-05 y E5-06; E8-01 y E8-02; E8-03 y E8-04 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. Editar y retirar comparten el control de autor y sección y se comprueban sobre el mismo anuncio publicado. E1-30 y E3-14, los dos cambios del cliente, van juntos en `feat/colores-y-syllabus` aunque no son del mismo flujo; se justifica en el PR. |
 | Ramas solo desde `develop` | También desde otra rama de trabajo, con merge commit hacia ella | Para trabajar en paralelo sobre una misma funcionalidad, como E2-18 a E2-21 (PR #46). |
 | Sin CI | GitHub Actions en cada PR (PR #4) | No se integra un PR con el CI en rojo. |
 | Plantilla de PR con tarjeta, responsables, tipo, descripción y cómo probar | Plantilla con tarjeta, épica, tipo, descripción y cómo probar | Ver [la plantilla](#pull-requests-revisión-y-merge). |
 | Trabajo técnico sin tarjeta | Se registra como comentario en la tarjeta que lo necesita: el modelo de usuarios en E1-01 y el CI en E1-03 | Así el tablero muestra todo el trabajo hecho. |
-| 114 historias | 115: se agregó E1-29 (cambiar mi contraseña) | Ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (decisión pendiente en el reparto de la Entrega 5). |
+| 114 historias | 118: se agregaron E1-29 (cambiar mi contraseña), E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional) y E3-14 (redactar el syllabus en la plataforma) | Ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (decisión pendiente en el reparto de la Entrega 5). E7-11, E1-30 y E3-14 son cambios solicitados por el cliente. |

@@ -22,5 +22,248 @@
       "grades_deadline": "2027-07-09",
       "is_active": true
     }
+  },
+  {
+    "model": "academics.academicperiod",
+    "fields": {
+      "university": ["prueba.cl"],
+      "year": 2026,
+      "term": "10",
+      "start_date": "2026-03-02",
+      "end_date": "2026-07-17",
+      "grades_deadline": "2026-07-10",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.academicperiod",
+    "fields": {
+      "university": ["ensayo.cl"],
+      "year": 2026,
+      "term": "20",
+      "start_date": "2026-08-03",
+      "end_date": "2026-12-18",
+      "grades_deadline": "2026-12-11",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.teachingstaffmember",
+    "fields": {
+      "program": ["Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "professor": ["profesor@prueba.cl"]
+    }
+  },
+  {
+    "model": "academics.teachingstaffmember",
+    "fields": {
+      "program": ["Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "professor": ["profesor2@prueba.cl"]
+    }
+  },
+  {
+    "model": "academics.teachingstaffmember",
+    "fields": {
+      "program": ["Biología", "Facultad de Ciencias", "ensayo.cl"],
+      "professor": ["profesor@ensayo.cl"]
+    }
+  },
+  {
+    "model": "academics.course",
+    "fields": {
+      "program": ["Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "code": "ICC1001",
+      "name": "Programación",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.course",
+    "fields": {
+      "program": ["Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "code": "ICC2002",
+      "name": "Bases de Datos",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.course",
+    "fields": {
+      "program": ["Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "code": "ICC3003",
+      "name": "Ingeniería de Software",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.course",
+    "fields": {
+      "program": ["Biología", "Facultad de Ciencias", "ensayo.cl"],
+      "code": "BIO1001",
+      "name": "Biología General",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.section",
+    "fields": {
+      "course": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "academic_period": ["prueba.cl", 2026, "20"],
+      "number": 1,
+      "capacity": 40,
+      "professor": ["profesor@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.section",
+    "fields": {
+      "course": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "academic_period": ["prueba.cl", 2026, "20"],
+      "number": 1,
+      "capacity": 40,
+      "professor": ["profesor2@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.section",
+    "fields": {
+      "course": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "academic_period": ["prueba.cl", 2026, "20"],
+      "number": 1,
+      "capacity": 40,
+      "professor": ["profesor@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.section",
+    "fields": {
+      "course": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "academic_period": ["prueba.cl", 2026, "20"],
+      "number": 2,
+      "capacity": 40,
+      "professor": ["profesor2@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.section",
+    "fields": {
+      "course": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "academic_period": ["prueba.cl", 2026, "10"],
+      "number": 1,
+      "capacity": 40,
+      "professor": ["profesor@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.section",
+    "fields": {
+      "course": ["BIO1001", "Biología", "Facultad de Ciencias", "ensayo.cl"],
+      "academic_period": ["ensayo.cl", 2026, "20"],
+      "number": 1,
+      "capacity": 40,
+      "professor": ["profesor@ensayo.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno2@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno3@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno2@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno2@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2],
+      "student": ["alumno3@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1],
+      "student": ["alumno@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["BIO1001", "Biología", "Facultad de Ciencias", "ensayo.cl", 2026, "20", 1],
+      "student": ["alumno@ensayo.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.sectionsupportstaffmember",
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "user": ["ayudante@prueba.cl"],
+      "role": "teaching_assistant"
+    }
+  },
+  {
+    "model": "academics.sectionsupportstaffmember",
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "user": ["corrector@prueba.cl"],
+      "role": "grader"
+    }
   }
 ]

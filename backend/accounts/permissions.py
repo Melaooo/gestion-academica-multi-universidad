@@ -30,3 +30,13 @@ def HasRole(*roles):
             )
 
     return HasAnyRole
+
+
+class IsNotSuperAdmin(BasePermission):
+    """Permite el acceso a usuarios con sesión iniciada que no tienen el rol SuperAdmin."""
+
+    message = 'Esta operación no está disponible para el SuperAdmin.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and not user.has_role(Role.SUPERADMIN))
