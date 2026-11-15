@@ -134,13 +134,14 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 |---|---|---|---|---|
 | E7-01 Modificar nota con justificación | `/mis-secciones/<id>/evaluaciones/<id>/notas` | `reason` en cada nota de `PUT grades/my-sections/<id>/evaluations/<id>/grades/` | #80 | Terminado |
 | E7-02 Consultar historial de cambios | `/auditoria`, `/auditoria/<id>` | `GET grades/records/`, `GET grades/records/<id>/changes/` | #80 | Terminado |
-| E7-03 Auditar curso antes del cierre | `/auditoria/<id>` | `GET grades/records/<id>/audit/` | [#95](https://github.com/Reth01/berline-grupo04/pull/95) | En revisión |
+| E7-03 Auditar curso antes del cierre | `/auditoria/<id>` | `GET grades/records/<id>/audit/` | #95 | Terminado |
 | E7-04 Consultar estado del acta | `/actas` | `GET grades/records/` | #79 | Terminado |
 | E7-05 Cerrar acta | Aviso en las pantallas de notas | 409 en los cambios de `grades/` con el acta cerrada | #79 | Terminado |
 | E7-06 Solicitar excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/grades/`, `POST exceptions/my-sections/<id>/requests/` | #81 | Terminado |
 | E7-07 Consultar estado de excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/requests/` | #82 | Terminado |
 | E7-08 Consultar excepciones pendientes | `/excepciones` | `GET exceptions/my-faculty/requests/` | #89 | Terminado |
 | E7-10 Rechazar excepción | `/excepciones` | `POST exceptions/my-faculty/requests/<id>/reject/` | #92 | En revisión |
+| E7-11 [CC] Aplicar cierre automático de notas por universidad | `/periodos` (columna «Actas») | `grades_closed` en `GET academics/periods/` | #98 | En revisión |
 
 ### Épica 8
 
@@ -211,7 +212,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/usuarios` | Admin de Universidad | E1-26, E1-28 |
 | `/usuarios/nuevo` | Admin de Universidad | E1-25 |
 | `/usuarios/<id>/editar` | Admin de Universidad | E1-27 |
-| `/periodos` | Admin de Universidad y SuperAdmin | E2-02, E2-04 |
+| `/periodos` | Admin de Universidad y SuperAdmin | E2-02, E2-04, E7-11 |
 | `/periodos/nuevo` | Admin de Universidad y SuperAdmin | E2-01 |
 | `/periodos/<id>/editar` | Admin de Universidad y SuperAdmin | E2-03 |
 | `/cursos` | Admin de Carrera y SuperAdmin | E2-06 |

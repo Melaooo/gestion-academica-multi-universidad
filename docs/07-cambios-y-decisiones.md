@@ -160,6 +160,7 @@ Por pedido del cliente, E7-05 pasó de un cierre manual del Admin de Facultad a 
 
 - **Cuándo se cierra:** al terminar el día de la fecha de cierre de notas del período, en la hora de Chile. Se usa la fecha, sin hora.
 - **Cómo se calcula:** por fecha, al consultar. No hay tarea programada ni estado guardado: el plan gratis de Render duerme el servicio, y una tarea podría no correr a tiempo. Por eso, si la fecha se atrasa, el acta se reabre.
+- **Por universidad (E7-11):** el cliente pidió además, como cambio, que el cierre sea común para las secciones de cada universidad y con fechas independientes entre universidades. Ya lo cumple la regla de E7-05, porque cada sección usa la fecha de cierre de notas de su período, y cada período es de una universidad. E7-11 agrega las pruebas de que un cierre no afecta a otros períodos ni a otras universidades, y la columna «Actas» en los períodos del Admin de Universidad, que define la fecha.
 - **Qué bloquea:** con el acta cerrada no se puede cambiar nada de las notas, y lo que quedó, queda. No se ingresan notas, no se revisan las pendientes y no se cambian evaluaciones ni ponderaciones, porque todo eso altera el promedio. Una nota pendiente al cierre sigue pendiente y no cuenta. La asistencia y el material no se bloquean.
 
 ## Historial de cambios de notas

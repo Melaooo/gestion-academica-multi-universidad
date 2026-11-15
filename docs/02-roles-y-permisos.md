@@ -7,7 +7,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Rol | Responsabilidad principal | Alcance | Épicas |
 |---|---|---|---|
 | SuperAdmin | Administra las universidades de la plataforma y a sus administradores. Además ve y opera en todas las universidades, para que alguien tenga acceso total. | Toda la plataforma; no pertenece a ninguna universidad | E1 |
-| Admin de Universidad | Configura su universidad: datos, roles de apoyo, asistencia mínima, facultades, usuarios y períodos académicos. Compara el rendimiento de sus facultades, carreras y cursos (E10-05 y E10-06). | Su universidad | E1, E2, E10 |
+| Admin de Universidad | Configura su universidad: datos, roles de apoyo, asistencia mínima, facultades, usuarios y períodos académicos, cuya fecha de cierre de notas cierra las actas de sus secciones (E7-11). Compara el rendimiento de sus facultades, carreras y cursos (E10-05 y E10-06). | Su universidad | E1, E2, E10 |
 | Admin de Facultad | Administra las carreras de su facultad y a sus Admins de Carrera. Consulta el estado de las actas de su facultad (E7-04), el historial de cambios de notas de su facultad (E7-02) y las notas de sus cursos (E10-04), revisa cada sección antes del cierre de su acta (E7-03), y revisa las solicitudes de excepción pendientes de su facultad y las rechaza (E7-08 y E7-10). Más adelante aprueba las excepciones (E7-09). | Su facultad | E1, E7, E10 |
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
 | Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial y consulta el estado de esas solicitudes. En E8-01 y E8-02 publica y consulta los anuncios de las secciones asignadas. | Las secciones donde es responsable | E2 a E8 |
@@ -29,7 +29,7 @@ Los nueve están implementados en `accounts.models.Role`. El Directorio no perte
 
 ## Permisos implementados
 
-Cubren E1 a E6, la modificación de notas con motivo y su historial (E7-01 y E7-02), la auditoría del curso (E7-03), el estado del acta (E7-04), la solicitud de excepción, la consulta de su estado, las pendientes de la facultad y su rechazo (E7-06 a E7-08 y E7-10), los anuncios del curso (E8-01 a E8-05) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
+Cubren E1 a E6, la modificación de notas con motivo y su historial (E7-01 y E7-02), la auditoría del curso (E7-03), el estado del acta (E7-04) y su cierre automático por universidad (E7-11), la solicitud de excepción, la consulta de su estado, las pendientes de la facultad y su rechazo (E7-06 a E7-08 y E7-10), los anuncios del curso (E8-01 a E8-05) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 

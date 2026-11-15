@@ -44,12 +44,14 @@ class AcademicPeriodSerializer(serializers.ModelSerializer):
     code = serializers.CharField(read_only=True)
     university = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
+    # Si las actas de sus secciones ya se cerraron (E7-05 y E7-11): se calcula con la fecha de cierre de notas.
+    grades_closed = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = AcademicPeriod
         fields = [
             'id', 'code', 'year', 'term', 'start_date', 'end_date', 'grades_deadline',
-            'is_active', 'university', 'status',
+            'is_active', 'university', 'status', 'grades_closed',
         ]
         read_only_fields = ['is_active']
 

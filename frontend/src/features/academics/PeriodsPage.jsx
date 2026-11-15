@@ -136,6 +136,17 @@ export default function PeriodsPage() {
       },
     },
     {
+      // Las actas del período se cierran solas al terminar el día de cierre de notas (E7-05 y E7-11).
+      key: "records",
+      label: "Actas",
+      render: (period) =>
+        period.grades_closed ? (
+          <StatusChip tone="warning">Cerradas</StatusChip>
+        ) : (
+          <StatusChip tone="success">Abiertas</StatusChip>
+        ),
+    },
+    {
       key: "actions",
       label: "Acciones",
       align: "right",

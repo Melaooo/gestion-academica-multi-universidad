@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-08 y E7-10, de E8-01 a E8-05, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-01 a E7-08, E7-10 y E7-11, de E8-01 a E8-05, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -1754,7 +1754,7 @@ Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi
 
 ## Épica 7: Auditoría y cierre de actas
 
-El acta de una sección se cierra sola al pasar la fecha de cierre de notas del período. Después del cierre, una nota solo cambia con una excepción: el profesor la pide y el Admin de Facultad la aprueba o la rechaza. Por ahora están el estado y el cierre del acta (E7-04 y E7-05), la solicitud de excepción y la consulta de su estado (E7-06 y E7-07), y la lista de solicitudes pendientes del Admin de Facultad y su rechazo (E7-08 y E7-10). Siguen pendientes el historial de cambios y la auditoría (E7-01 a E7-03), y aprobar las solicitudes (E7-09).
+El acta de una sección se cierra sola al pasar la fecha de cierre de notas del período. Después del cierre, una nota solo cambia con una excepción: el profesor la pide y el Admin de Facultad la aprueba o la rechaza. Por ahora están el historial de cambios y la auditoría (E7-01 a E7-03), el estado y el cierre del acta (E7-04 y E7-05), que es por universidad y período (E7-11), la solicitud de excepción y la consulta de su estado (E7-06 y E7-07), y la lista de solicitudes pendientes del Admin de Facultad y su rechazo (E7-08 y E7-10). Sigue pendiente aprobar las solicitudes (E7-09).
 
 - Una solicitud de excepción es para una nota oficial. Guarda la nota que había al pedirla, la nota propuesta, la justificación, quién la pidió y cuándo. Su estado es **Pendiente**, **Aprobada**, **Rechazada** o **Aplicada**: una rechazada lleva su motivo, y una aplicada es la que se aplicó sola porque el acta se reabrió mientras estaba pendiente.
 - Una nota tiene a lo más una solicitud pendiente; las resueltas se conservan.
@@ -1944,6 +1944,27 @@ Como Admin de Facultad, quiero rechazar una excepción indicando el motivo, para
 - En una sección desactivada no se rechaza: la API responde 409 y la pantalla no ofrece la acción, igual que el profesor no pide excepciones en ella. La solicitud sigue en la lista, marcada, y se resuelve si la sección se reactiva.
 - La solicitud de un alumno que ya no está inscrito se rechaza igual: sigue en la lista, marcada, para que se pueda resolver (E7-08).
 - Solo rechaza el Admin de Facultad, y solo las de su facultad: una de otra facultad responde 404. Los demás roles y el SuperAdmin reciben 403, y con la facultad desactivada también.
+
+### E7-11 · [CC] Aplicar cierre automático de notas por universidad
+
+Como Admin de Universidad, quiero que las actas de las secciones de mi universidad se cierren automáticamente según la fecha límite del período académico que configuré, para aplicar un cierre uniforme sin afectar a otras universidades.
+
+Es un cambio solicitado por el cliente: el cierre es automático y común para las secciones de cada universidad, con fechas independientes entre universidades.
+
+**Criterios de aceptación**
+
+1. El Admin de Universidad define la fecha límite de cierre de notas de cada período académico de su universidad mediante la configuración existente del período.
+2. Al vencer esa fecha límite, el sistema cierra automáticamente las actas abiertas de todas las secciones de la universidad asociadas a ese período, sin requerir que el Admin de Facultad las cierre manualmente.
+3. El cierre de una universidad y período no afecta las actas de otras universidades ni de otros períodos; cada universidad utiliza sus propias fechas configuradas.
+4. El estado de las actas cerradas queda reflejado en las consultas correspondientes y se bloquean las modificaciones ordinarias de notas.
+5. Después del cierre automático, las correcciones posteriores solo pueden realizarse mediante el flujo de excepciones existente.
+
+**En la aplicación**
+
+- Reutiliza la regla de E7-05: el acta de una sección se cierra al terminar el día de la fecha de cierre de notas de **su** período (`AcademicPeriod.grades_closed`). La fecha es la de la configuración del período (E2-01 y E2-03), así que cada universidad y cada período cierran con la suya.
+- En `/periodos`, la columna «Actas» muestra al Admin de Universidad si las actas de cada período están «Abiertas» o «Cerradas». API: `grades_closed` en `GET /api/academics/periods/` y en cada período.
+- El estado se ve también en las actas del Admin de Facultad (E7-04), en las pantallas de notas y en la auditoría del curso (E7-03), y los cambios ordinarios responden 409 (E7-05). Después, solo el flujo de excepciones (E7-06 a E7-10) cambia una nota.
+- `grades/test_automatic_close.py` prueba dos períodos de una universidad y otra universidad, cada uno con su fecha: al vencer una, solo se cierran las actas de ese período.
 
 ---
 

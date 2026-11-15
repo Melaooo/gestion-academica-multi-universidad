@@ -23,6 +23,7 @@ function period(fields) {
     end_date: "2026-12-18",
     is_active: true,
     status: "current",
+    grades_closed: false,
     university: UNIVERSITY,
     ...fields,
   };
@@ -75,6 +76,19 @@ describe("PeriodsPage (E2-02)", () => {
     expect(within(row("2026-20")).getByText("11-12-2026")).toBeTruthy();
     expect(within(row("2026-20")).getByText("18-12-2026")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledWith("/api/academics/periods/");
+  });
+
+  it("muestra si las actas de cada período están abiertas o cerradas (E7-11)", async () => {
+    apiFetch.mockResolvedValueOnce([
+      period({ id: 2, code: "2026-20", status: "current" }),
+      period({ id: 3, code: "2026-10", status: "finished", grades_closed: true }),
+    ]);
+
+    renderPage();
+
+    expect(await screen.findByText("2026-20")).toBeTruthy();
+    expect(within(row("2026-20")).getByText("Abiertas")).toBeTruthy();
+    expect(within(row("2026-10")).getByText("Cerradas")).toBeTruthy();
   });
 
   it("muestra un guion si el estado no se reconoce", async () => {
