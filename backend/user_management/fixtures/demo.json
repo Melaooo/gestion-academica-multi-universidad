@@ -322,5 +322,41 @@
       "rut": "88888888-8",
       "address": "Av. Pedro de Valdivia 800, Concepción"
     }
+  },
+  {
+    "model": "accounts.user",
+    "fields": {
+      "email": "profesor3@prueba.cl",
+      "username": "profesor3",
+      "university": [
+        "prueba.cl"
+      ],
+      "password": "pbkdf2_sha256$1500000$77SWKoYnTwYRcrheLKwD31$y8+d3KDfu7YV5ls2iTLXuzQRvouuFQgCedJyVJLkisA=",
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounts.roleassignment",
+    "fields": {
+      "user": [
+        "profesor3@prueba.cl"
+      ],
+      "role": "professor"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": [
+        "profesor3@prueba.cl"
+      ],
+      "university": [
+        "prueba.cl"
+      ],
+      "full_name": "Francisca Ibáñez Mora",
+      "nationality": "Chilena",
+      "rut": "16234567-2",
+      "address": "Av. Grecia 2010, Ñuñoa"
+    }
   }
 ]

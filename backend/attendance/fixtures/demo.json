@@ -1,0 +1,507 @@
+[
+  {
+    "model": "attendance.classsession",
+    "pk": 9001,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-08-04",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-08-04T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9001,
+    "fields": {
+      "class_session": 9001,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9002,
+    "fields": {
+      "class_session": 9001,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9003,
+    "fields": {
+      "class_session": 9001,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9002,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-08-18",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-08-18T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9004,
+    "fields": {
+      "class_session": 9002,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9005,
+    "fields": {
+      "class_session": 9002,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "excused"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9006,
+    "fields": {
+      "class_session": 9002,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9003,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-09-01",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-09-01T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9007,
+    "fields": {
+      "class_session": 9003,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9008,
+    "fields": {
+      "class_session": 9003,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9009,
+    "fields": {
+      "class_session": 9003,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9004,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-09-29",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-09-29T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9010,
+    "fields": {
+      "class_session": 9004,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9011,
+    "fields": {
+      "class_session": 9004,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9012,
+    "fields": {
+      "class_session": 9004,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9005,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-10-13",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-10-13T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9013,
+    "fields": {
+      "class_session": 9005,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9014,
+    "fields": {
+      "class_session": 9005,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9015,
+    "fields": {
+      "class_session": 9005,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9006,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-11-10",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-11-10T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9016,
+    "fields": {
+      "class_session": 9006,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9017,
+    "fields": {
+      "class_session": 9006,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9018,
+    "fields": {
+      "class_session": 9006,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.attendanceevent",
+    "pk": 9001,
+    "fields": {
+      "record": 9005,
+      "previous_status": "absent",
+      "new_status": "excused",
+      "user": ["profesor@prueba.cl"],
+      "created_at": "2026-08-20T13:00:00Z"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9007,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-08-11",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-08-11T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9019,
+    "fields": {
+      "class_session": 9007,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9020,
+    "fields": {
+      "class_session": 9007,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9008,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-09-08",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-09-08T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9021,
+    "fields": {
+      "class_session": 9008,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9022,
+    "fields": {
+      "class_session": 9008,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9009,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-10-06",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-10-06T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9023,
+    "fields": {
+      "class_session": 9009,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9024,
+    "fields": {
+      "class_session": 9009,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9010,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "date": "2026-11-03",
+      "recorded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-11-03T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9025,
+    "fields": {
+      "class_session": 9010,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9026,
+    "fields": {
+      "class_session": 9010,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9011,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2],
+      "date": "2026-08-12",
+      "recorded_by": ["profesor2@prueba.cl"],
+      "created_at": "2026-08-12T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9027,
+    "fields": {
+      "class_session": 9011,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2, "alumno3@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9012,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2],
+      "date": "2026-09-09",
+      "recorded_by": ["profesor2@prueba.cl"],
+      "created_at": "2026-09-09T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9028,
+    "fields": {
+      "class_session": 9012,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2, "alumno3@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9013,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2],
+      "date": "2026-10-07",
+      "recorded_by": ["profesor2@prueba.cl"],
+      "created_at": "2026-10-07T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9029,
+    "fields": {
+      "class_session": 9013,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2, "alumno3@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9014,
+    "fields": {
+      "section": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1],
+      "date": "2026-08-06",
+      "recorded_by": ["profesor3@prueba.cl"],
+      "created_at": "2026-08-06T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9030,
+    "fields": {
+      "class_session": 9014,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9031,
+    "fields": {
+      "class_session": 9014,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9015,
+    "fields": {
+      "section": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1],
+      "date": "2026-09-03",
+      "recorded_by": ["profesor3@prueba.cl"],
+      "created_at": "2026-09-03T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9032,
+    "fields": {
+      "class_session": 9015,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9033,
+    "fields": {
+      "class_session": 9015,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "absent"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9016,
+    "fields": {
+      "section": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1],
+      "date": "2026-10-01",
+      "recorded_by": ["profesor3@prueba.cl"],
+      "created_at": "2026-10-01T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9034,
+    "fields": {
+      "class_session": 9016,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9035,
+    "fields": {
+      "class_session": 9016,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "status": "present"
+    }
+  },
+  {
+    "model": "attendance.classsession",
+    "pk": 9017,
+    "fields": {
+      "section": ["BIO1001", "Biología", "Facultad de Ciencias", "ensayo.cl", 2026, "20", 1],
+      "date": "2026-08-05",
+      "recorded_by": ["profesor@ensayo.cl"],
+      "created_at": "2026-08-05T15:30:00Z"
+    }
+  },
+  {
+    "model": "attendance.attendancerecord",
+    "pk": 9036,
+    "fields": {
+      "class_session": 9017,
+      "enrollment": ["BIO1001", "Biología", "Facultad de Ciencias", "ensayo.cl", 2026, "20", 1, "alumno@ensayo.cl"],
+      "status": "present"
+    }
+  }
+]

@@ -341,7 +341,7 @@ En cada despliegue, `build.sh` compila el frontend, instala el backend, ejecuta 
 
 ## Datos de prueba
 
-`python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Usan claves naturales, así que se pueden cargar más de una vez: los datos de prueba se actualizan a sus valores originales y lo creado aparte se mantiene. Se cargan en dos lugares:
+`python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Se pueden cargar más de una vez: los datos de prueba se actualizan a sus valores originales y lo creado aparte se mantiene. Los de `accounts`, `institutions`, `organization`, `user_management` y `academics` usan claves naturales. Los de `syllabus`, `materials`, `attendance`, `grades`, `exceptions` y `announcements` usan `pk` fijas desde 9001, porque sus modelos no tienen claves naturales; empiezan en 9001 para no pisar lo que cada uno creó en su base local. Se cargan en dos lugares:
 
 - **Desarrollo:** `docker compose up` los carga en cada arranque. Si un registro local choca con uno de prueba, no se carga ninguno, el backend arranca igual y el error queda en los logs; si fallan las migraciones, no arranca.
 - **Render:** `preparar_demo` (app `accounts`), desde `start.sh`. Si la base no tiene ninguna universidad, los carga. Si `DJANGO_RESET_DEMO` tiene un valor distinto al último aplicado, vacía la base, los carga y guarda el valor en `DemoReset`, de modo que cada valor limpia la base una sola vez ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)). En todos los casos deja inactivo y sin contraseña utilizable al SuperAdmin de prueba, porque su contraseña es pública y el servicio también: en Render se entra con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL` ([deploy-render.md](deploy-render.md#credenciales-de-demostración)).
@@ -357,6 +357,7 @@ Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad
 | `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |
 | `profesor@prueba.cl` | Profesor | `profesor-prueba` |
 | `profesor2@prueba.cl` | Profesor | `profesor2-prueba` |
+| `profesor3@prueba.cl` | Profesor de Psicología | `profesor3-prueba` |
 | `alumno@prueba.cl` | Alumno | `alumno-prueba` |
 | `alumno2@prueba.cl` | Alumno | `alumno2-prueba` |
 | `alumno3@prueba.cl` | Alumno | `alumno3-prueba` |
@@ -366,7 +367,7 @@ Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad
 | `profesor@ensayo.cl` | Profesor | `profesor-ensayo` |
 | `alumno@ensayo.cl` | Alumno | `alumno-ensayo` |
 
-**Universidad de Prueba** (`prueba.cl`, con roles de apoyo): Facultad de Ingeniería, carrera Ingeniería Civil, con `profesor` y `profesor2` en su planta docente. Períodos 2026-10, 2026-20 y 2027-10.
+**Universidad de Prueba** (`prueba.cl`, con roles de apoyo): Facultad de Ingeniería, carrera Ingeniería Civil, con `profesor` y `profesor2` en su planta docente, y Facultad de Ciencias Sociales, carrera Psicología, con `profesor3`. Las dos facultades sirven para comparar facultades y carreras en los reportes (E10-05 y E10-06). Períodos 2026-10, con el acta cerrada (cierre de notas el 10 de julio), 2026-20, con el acta abierta hasta el 11 de diciembre, y 2027-10.
 
 | Sección | Profesor | Alumnos | Apoyo |
 |---|---|---|---|
@@ -375,10 +376,26 @@ Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad
 | ICC3003 · Ingeniería de Software, 2026-20, sección 1 | `profesor` | `alumno`, `alumno2` | — |
 | ICC3003 · Ingeniería de Software, 2026-20, sección 2 | `profesor2` | `alumno3` | — |
 | ICC1001 · Programación, 2026-10, sección 1 | `profesor` | `alumno` | — |
+| PSI1001 · Psicología General, 2026-20, sección 1 | `profesor3` | `alumno2`, `alumno3` | — |
 
 **Universidad de Ensayo** (`ensayo.cl`, sin roles de apoyo y con la paleta Azul de E1-30): Facultad de Ciencias, carrera Biología, período 2026-20 y BIO1001 · Biología General, sección 1, con `profesor@ensayo.cl` y `alumno@ensayo.cl`. Sirve para comprobar que una universidad no ve los datos de la otra.
 
-El syllabus se crea durante la demo. El fixture de `accounts` se carga antes que el de `institutions`, así que sus usuarios quedan un momento sin universidad: dos de ellos no pueden repetir la parte del correo antes del arroba. Por eso el admin de Ensayo está en el fixture de `institutions`.
+Con estos datos, cada pantalla de E3 a E10 tiene algo que mostrar:
+
+| Épica | Qué traen |
+|---|---|
+| E3 · Syllabus | ICC1001 con el syllabus vigente redactado (E3-14) y su estructura vigente (3 unidades y cronograma), ICC2002 con el syllabus vigente en PDF y BIO1001 con uno redactado. ICC3003 tiene el syllabus y la estructura de la sección 1 en revisión, para `jefe@`. |
+| E4 · Material | Dos archivos en ICC1001 (uno lo subió el ayudante), uno en ICC3003 sección 1 y unos apuntes en ICC1001 de 2026-10, que `alumno@` ve en su historial (E9-05). |
+| E5 · Asistencia | Clases en todas las secciones de 2026-20. En ICC1001, `alumno3@` queda con 33 % (bajo el 70 % de la auditoría) y una marca de `alumno2@` está corregida de ausente a justificado. |
+| E6 · Notas | Evaluaciones con ponderaciones que suman 100 % en todas las secciones con notas. En ICC1001 hay notas oficiales, una pendiente del ayudante, una rechazada del corrector y un examen sin notas. |
+| E7 · Auditoría y actas | Una nota oficial de ICC1001 corregida con su motivo (E7-01 y E7-02). En el acta cerrada de 2026-10, una solicitud de excepción pendiente para `decano@` y otra rechazada. |
+| E8 · Anuncios | Dos en ICC1001, uno de ellos editado, y uno en ICC3003 sección 1. |
+| E9 · Historial | `alumno@` tiene ICC1001 de 2026-10, con promedio final 4,37 y aprobada. |
+| E10 · Reportes | Los calculan desde las notas y la asistencia: tres profesores, dos facultades y dos carreras en Prueba. |
+
+`decano@` y `jefe@` tienen perfil para que la demo muestre su nombre, aunque las cuentas de administración se crean sin perfil.
+
+El fixture de `accounts` se carga antes que el de `institutions`, así que sus usuarios quedan un momento sin universidad: dos de ellos no pueden repetir la parte del correo antes del arroba. Por eso el admin de Ensayo está en el fixture de `institutions`.
 
 ## Diferencias con la Entrega 3
 

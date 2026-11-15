@@ -178,8 +178,13 @@ class TeachingStaffMemberSerializer(serializers.ModelSerializer):
 
 
 def user_data(user):
-    """Un usuario como lo muestran la planta, los candidatos y las inscripciones: id, correo y nombre."""
-    return {'id': user.pk, 'email': user.email, 'full_name': user.profile.full_name}
+    """
+    Un usuario como lo muestran la planta, los candidatos y las inscripciones: id, correo y nombre.
+    Las cuentas de administración, como la del Admin de Facultad que resuelve una excepción, no
+    tienen perfil: su nombre sale como null, y la pantalla muestra el correo.
+    """
+    profile = getattr(user, 'profile', None)
+    return {'id': user.pk, 'email': user.email, 'full_name': profile.full_name if profile else None}
 
 
 class SectionProfessorSerializer(serializers.Serializer):

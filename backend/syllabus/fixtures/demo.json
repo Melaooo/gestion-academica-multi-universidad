@@ -1,0 +1,242 @@
+[
+  {
+    "model": "syllabus.coursesyllabus",
+    "pk": 9001,
+    "fields": {
+      "course": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "status": "approved",
+      "rejection_reason": "",
+      "created_at": "2026-07-27T13:00:00Z",
+      "updated_at": "2026-07-30T13:00:00Z",
+      "submitted_at": "2026-07-28T13:00:00Z",
+      "submitted_by": ["profesor@prueba.cl"],
+      "reviewed_at": "2026-07-30T13:00:00Z",
+      "reviewed_by": ["jefe@prueba.cl"],
+      "change_reason": "",
+      "pdf": null,
+      "pdf_name": "",
+      "pdf_size": null,
+      "content": "## Descripción\n\nCurso introductorio de programación en Python. Se trabaja la resolución de problemas con algoritmos, estructuras de control, funciones y estructuras de datos básicas.\n\n## Objetivos\n\n- Diseñar algoritmos para problemas simples y expresarlos en Python.\n- Usar variables, condiciones, ciclos y funciones para estructurar un programa.\n- Probar y depurar programas propios.\n\n## Contenidos\n\n1. Fundamentos: variables, tipos y expresiones.\n2. Estructuras de control: condiciones y ciclos.\n3. Funciones y modularidad.\n4. Listas, diccionarios y archivos.\n\n## Evaluación\n\n| Evaluación | Ponderación |\n|---|---:|\n| Control 1 | 20 % |\n| Control 2 | 20 % |\n| Tarea 1 | 20 % |\n| Examen | 40 % |\n\nSe aprueba con promedio 4,0 o superior y al menos 70 % de asistencia.\n\n## Bibliografía\n\n- Downey, A. *Think Python*, 2.ª edición. O'Reilly, 2015.\n"
+    }
+  },
+  {
+    "model": "syllabus.coursesyllabus",
+    "pk": 9002,
+    "fields": {
+      "course": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "status": "approved",
+      "rejection_reason": "",
+      "created_at": "2026-07-27T13:00:00Z",
+      "updated_at": "2026-07-31T13:00:00Z",
+      "submitted_at": "2026-07-29T13:00:00Z",
+      "submitted_by": ["profesor2@prueba.cl"],
+      "reviewed_at": "2026-07-31T13:00:00Z",
+      "reviewed_by": ["jefe@prueba.cl"],
+      "change_reason": "",
+      "pdf": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggNTI5ID4+CnN0cmVhbQpCVAovRjEgMTggVGYKNzIgNzcwIFRkCihTeWxsYWJ1cyBJQ0MyMDAyIC0gQmFzZXMgZGUgRGF0b3MpIFRqCi9GMSAxMSBUZgowIC0zMCBUZAooVW5pdmVyc2lkYWQgZGUgUHJ1ZWJhIC0gRmFjdWx0YWQgZGUgSW5nZW5pZXLtYSAtIEluZ2VuaWVy7WEgQ2l2aWwpIFRqCjAgLTE2IFRkCigpIFRqCjAgLTE2IFRkCihPYmpldGl2b3M6IG1vZGVsYXIgZGF0b3MgY29uIGVsIG1vZGVsbyBlbnRpZGFkLXJlbGFjafNuIHkgZWwgbW9kZWxvIHJlbGFjaW9uYWwsKSBUagowIC0xNiBUZAooY29uc3VsdGFyIGNvbiBTUUwgeSBub3JtYWxpemFyIHVuIGVzcXVlbWEgaGFzdGEgbGEgdGVyY2VyYSBmb3JtYSBub3JtYWwuKSBUagowIC0xNiBUZAooKSBUagowIC0xNiBUZAooRXZhbHVhY2nzbjogUHJ1ZWJhIDEgXCg1MCAlXCkgeSBQcm95ZWN0byBcKDUwICVcKS4pIFRqCjAgLTE2IFRkCihCaWJsaW9ncmFm7WE6IEVsbWFzcmkgeSBOYXZhdGhlLCBGdW5kYW1lbnRvcyBkZSBTaXN0ZW1hcyBkZSBCYXNlcyBkZSBEYXRvcy4pIFRqCjAgLTE2IFRkCkVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMSAwMDAwMCBuIAowMDAwMDAwMjQ3IDAwMDAwIG4gCjAwMDAwMDAzNDQgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo5MjQKJSVFT0YK",
+      "pdf_name": "syllabus-icc2002.pdf",
+      "pdf_size": 1107,
+      "content": ""
+    }
+  },
+  {
+    "model": "syllabus.coursesyllabus",
+    "pk": 9003,
+    "fields": {
+      "course": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl"],
+      "status": "in_review",
+      "rejection_reason": "",
+      "created_at": "2026-11-05T13:00:00Z",
+      "updated_at": "2026-11-10T13:00:00Z",
+      "submitted_at": "2026-11-10T13:00:00Z",
+      "submitted_by": ["profesor@prueba.cl"],
+      "reviewed_at": null,
+      "reviewed_by": null,
+      "change_reason": "",
+      "pdf": null,
+      "pdf_name": "",
+      "pdf_size": null,
+      "content": "## Descripción\n\nEl curso presenta el proceso de desarrollo de software en equipo: requisitos, diseño, pruebas y gestión del trabajo con metodologías ágiles.\n\n## Objetivos\n\n- Escribir historias de usuario con criterios de aceptación verificables.\n- Planificar y seguir el trabajo de un equipo con un tablero Kanban.\n- Integrar cambios con revisión de código y pruebas automáticas.\n\n## Evaluación\n\n| Evaluación | Ponderación |\n|---|---:|\n| Informe 1 | 30 % |\n| Prueba 1 | 30 % |\n| Proyecto final | 40 % |\n"
+    }
+  },
+  {
+    "model": "syllabus.coursesyllabus",
+    "pk": 9004,
+    "fields": {
+      "course": ["BIO1001", "Biología", "Facultad de Ciencias", "ensayo.cl"],
+      "status": "approved",
+      "rejection_reason": "",
+      "created_at": "2026-07-27T13:00:00Z",
+      "updated_at": "2026-07-30T13:00:00Z",
+      "submitted_at": "2026-07-28T13:00:00Z",
+      "submitted_by": ["profesor@ensayo.cl"],
+      "reviewed_at": "2026-07-30T13:00:00Z",
+      "reviewed_by": null,
+      "change_reason": "",
+      "pdf": null,
+      "pdf_name": "",
+      "pdf_size": null,
+      "content": "## Descripción\n\nIntroducción a la biología celular, la genética y la evolución.\n\n## Evaluación\n\n| Evaluación | Ponderación |\n|---|---:|\n| Laboratorio 1 | 100 % |\n"
+    }
+  },
+  {
+    "model": "syllabus.sectionstructure",
+    "pk": 9001,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "status": "approved",
+      "rejection_reason": "",
+      "created_at": "2026-07-27T13:00:00Z",
+      "updated_at": "2026-07-31T13:00:00Z",
+      "submitted_at": "2026-07-28T13:00:00Z",
+      "submitted_by": ["profesor@prueba.cl"],
+      "reviewed_at": "2026-07-31T13:00:00Z",
+      "reviewed_by": ["jefe@prueba.cl"]
+    }
+  },
+  {
+    "model": "syllabus.structureunit",
+    "pk": 9001,
+    "fields": {
+      "structure": 9001,
+      "order": 1,
+      "title": "Fundamentos",
+      "description": "Variables, tipos, expresiones y entrada y salida."
+    }
+  },
+  {
+    "model": "syllabus.structureunit",
+    "pk": 9002,
+    "fields": {
+      "structure": 9001,
+      "order": 2,
+      "title": "Estructuras de control",
+      "description": "Condiciones, ciclos y su uso para resolver problemas."
+    }
+  },
+  {
+    "model": "syllabus.structureunit",
+    "pk": 9003,
+    "fields": {
+      "structure": 9001,
+      "order": 3,
+      "title": "Funciones y estructuras de datos",
+      "description": "Funciones, listas, diccionarios y archivos."
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9001,
+    "fields": {
+      "structure": 9001,
+      "date": "2026-08-04",
+      "activity": "Presentación del curso",
+      "unit": 9001
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9002,
+    "fields": {
+      "structure": 9001,
+      "date": "2026-08-28",
+      "activity": "Control 1",
+      "unit": 9001
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9003,
+    "fields": {
+      "structure": 9001,
+      "date": "2026-09-25",
+      "activity": "Control 2",
+      "unit": 9002
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9004,
+    "fields": {
+      "structure": 9001,
+      "date": "2026-10-16",
+      "activity": "Entrega de la Tarea 1",
+      "unit": 9003
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9005,
+    "fields": {
+      "structure": 9001,
+      "date": "2026-12-04",
+      "activity": "Examen",
+      "unit": null
+    }
+  },
+  {
+    "model": "syllabus.sectionstructure",
+    "pk": 9002,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "status": "in_review",
+      "rejection_reason": "",
+      "created_at": "2026-11-06T13:00:00Z",
+      "updated_at": "2026-11-11T13:00:00Z",
+      "submitted_at": "2026-11-11T13:00:00Z",
+      "submitted_by": ["profesor@prueba.cl"],
+      "reviewed_at": null,
+      "reviewed_by": null
+    }
+  },
+  {
+    "model": "syllabus.structureunit",
+    "pk": 9004,
+    "fields": {
+      "structure": 9002,
+      "order": 1,
+      "title": "Requisitos e historias de usuario",
+      "description": "Historias, criterios de aceptación y priorización."
+    }
+  },
+  {
+    "model": "syllabus.structureunit",
+    "pk": 9005,
+    "fields": {
+      "structure": 9002,
+      "order": 2,
+      "title": "Proceso y calidad",
+      "description": "Kanban, revisión de código, pruebas e integración continua."
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9006,
+    "fields": {
+      "structure": 9002,
+      "date": "2026-09-18",
+      "activity": "Entrega del Informe 1",
+      "unit": 9004
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9007,
+    "fields": {
+      "structure": 9002,
+      "date": "2026-10-23",
+      "activity": "Prueba 1",
+      "unit": 9005
+    }
+  },
+  {
+    "model": "syllabus.scheduleentry",
+    "pk": 9008,
+    "fields": {
+      "structure": 9002,
+      "date": "2026-12-02",
+      "activity": "Presentación del proyecto final",
+      "unit": 9005
+    }
+  }
+]

@@ -217,6 +217,21 @@ class RejectFacultyRequestApiTests(FacultyReviewScenario, TestCase):
         self.assertEqual((body['previous_value'], body['proposed_value']), ('5.0', '6.5'))
         self.assertEqual(body['section']['id'], self.section.pk)
 
+    def test_lo_rechaza_un_admin_de_facultad_sin_perfil(self):
+        # Las cuentas de administración se crean sin perfil, así que no tienen nombre.
+        self.decana.profile.delete()
+
+        response = self.reject()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()['reviewed_by'], {'id': self.decana.pk, 'email': 'decana@prueba.cl', 'full_name': None}
+        )
+        self.client.force_login(self.profe)
+        listed = self.client.get(f'/api/exceptions/my-sections/{self.section.pk}/requests/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.json()[0]['reviewed_by']['full_name'], None)
+
     def test_el_profesor_ve_el_motivo_en_su_seccion(self):
         self.reject()
         self.client.force_login(self.profe)

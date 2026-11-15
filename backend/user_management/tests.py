@@ -935,7 +935,7 @@ class DemoFixtureTests(TestCase):
         self.assertEqual(
             set(UserProfile.objects.filter(university__domain='prueba.cl').values_list('user__email', flat=True)),
             {
-                'profesor@prueba.cl', 'profesor2@prueba.cl',
+                'profesor@prueba.cl', 'profesor2@prueba.cl', 'profesor3@prueba.cl',
                 'alumno@prueba.cl', 'alumno2@prueba.cl', 'alumno3@prueba.cl',
                 'ayudante@prueba.cl', 'corrector@prueba.cl',
             },
@@ -963,7 +963,7 @@ class DemoFixtureTests(TestCase):
         self.load()
         self.load()
 
-        self.assertEqual(UserProfile.objects.count(), 9)
+        self.assertEqual(UserProfile.objects.count(), 10)
         self.assertEqual(User.objects.filter(email__in=['profesor@prueba.cl', 'alumno@prueba.cl']).count(), 2)
 
 

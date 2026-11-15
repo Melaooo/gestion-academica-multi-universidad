@@ -1,0 +1,34 @@
+[
+  {
+    "model": "exceptions.exceptionrequest",
+    "pk": 9001,
+    "fields": {
+      "grade": 9025,
+      "previous_value": "4.5",
+      "proposed_value": "5.0",
+      "justification": "El alumno presentó un certificado médico por la semana de la prueba y pidió que se considere.",
+      "status": "rejected",
+      "rejection_reason": "La prueba se rindió en su fecha y el certificado no cambia el puntaje obtenido.",
+      "requested_by": ["profesor@prueba.cl"],
+      "requested_at": "2026-11-02T13:00:00Z",
+      "reviewed_by": ["decano@prueba.cl"],
+      "reviewed_at": "2026-11-05T13:00:00Z"
+    }
+  },
+  {
+    "model": "exceptions.exceptionrequest",
+    "pk": 9002,
+    "fields": {
+      "grade": 9026,
+      "previous_value": "3.8",
+      "proposed_value": "4.5",
+      "justification": "Al revisar el examen se encontró un error de suma en el puntaje de la pregunta 2.",
+      "status": "pending",
+      "rejection_reason": "",
+      "requested_by": ["profesor@prueba.cl"],
+      "requested_at": "2026-11-12T13:00:00Z",
+      "reviewed_by": null,
+      "reviewed_at": null
+    }
+  }
+]

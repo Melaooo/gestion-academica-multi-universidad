@@ -66,7 +66,8 @@ export default function ExceptionRequestsCard({ requests }) {
             {request.reviewed_at &&
               (request.reviewed_by ? (
                 <span className="sga-table__sub">
-                  Resuelta el {formatDay(request.reviewed_at)} por {request.reviewed_by.full_name}
+                  {/* El Admin de Facultad no tiene perfil, así que puede venir sin nombre. */}
+                  Resuelta el {formatDay(request.reviewed_at)} por {request.reviewed_by.full_name || request.reviewed_by.email}
                 </span>
               ) : (
                 <span className="sga-table__sub">
