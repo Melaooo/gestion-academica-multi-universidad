@@ -118,7 +118,7 @@ export default function GradebookPage() {
 
   return (
     <div className="sga-page">
-      <ReadOnlyNotice section={section}>Puedes consultar su libro de notas, pero ya no admite cambios.</ReadOnlyNotice>
+      <ReadOnlyNotice section={section} />
       {evaluations.length > 0 && !weights.valid && (
         <Notice
           tone="warning"

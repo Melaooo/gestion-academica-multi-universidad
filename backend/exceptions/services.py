@@ -3,7 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from grades.models import Grade
-from grades.services import save_grades
+from grades.services import save_official_grades
 
 from .models import PENDING_REQUEST_EXISTS, SAME_VALUE, ExceptionRequest, ExceptionStatus
 
@@ -81,7 +81,8 @@ def apply_pending_requests(period):
     con el acta abierta el profesor ya cambia la nota sin pedir permiso, así que la solicitud pierde
     sentido. La nota toma el valor propuesto, oficial y a nombre de quien pidió la excepción, como si
     la hubiera ingresado (E6-06), y la solicitud queda Aplicada, con la fecha y sin nadie que la haya
-    resuelto. Las ya resueltas no se tocan.
+    resuelto. Las ya resueltas no se tocan. El cambio queda en el historial de la nota (E7-01), con la
+    justificación de la solicitud como motivo y a nombre de quien la pidió.
 
     Corre dentro de la transacción de quien guarda el período (signals.apply_requests_on_reopen): si
     algo falla, el período tampoco cambia.
@@ -95,11 +96,10 @@ def apply_pending_requests(period):
         now = timezone.now()
         for exception_request in pending:
             grade = exception_request.grade
-            save_grades(
+            save_official_grades(
                 grade.evaluation,
-                [(grade.enrollment, exception_request.proposed_value)],
+                [(grade.enrollment, exception_request.proposed_value, exception_request.justification)],
                 exception_request.requested_by,
-                Grade.Status.OFFICIAL,
             )
             exception_request.status = ExceptionStatus.APPLIED
             exception_request.reviewed_at = now

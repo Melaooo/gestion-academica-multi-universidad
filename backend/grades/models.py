@@ -1,11 +1,13 @@
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
 EVALUATION_NAME_TAKEN = 'La sección ya tiene una evaluación con ese nombre.'
+GRADE_CHANGE_IMMUTABLE = 'El registro de un cambio de nota no se puede modificar ni eliminar.'
 
 # Escala de evaluación chilena, de 1,0 a 7,0 con un decimal. Es igual para todas las
 # universidades porque ninguna historia permite configurarla (E6-06).
@@ -134,3 +136,46 @@ class Grade(models.Model):
 
     def __str__(self):
         return f'{self.value} · {self.enrollment.student} · {self.evaluation}'
+
+
+class GradeChange(models.Model):
+    """
+    Modificación de una nota oficial (E7-01): el valor anterior, el nuevo, quién la cambió, cuándo y
+    por qué. El Admin de Facultad lo consulta en el historial de la sección (E7-02).
+
+    Solo se registra el cambio de valor de una nota que ya era oficial: ingresar una nota por primera
+    vez, o reemplazar una pendiente o rechazada, no deja registro. Es inmutable: no hay endpoint para
+    editarlo ni borrarlo, `/admin/` lo muestra de solo lectura y el modelo rechaza ambas cosas. Una
+    nota con registro no se puede borrar.
+    """
+
+    grade = models.ForeignKey(Grade, on_delete=models.PROTECT, related_name='changes', verbose_name='nota')
+    previous_value = models.DecimalField('nota anterior', max_digits=3, decimal_places=1)
+    new_value = models.DecimalField('nota nueva', max_digits=3, decimal_places=1)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='grade_changes',
+        verbose_name='modificada por',
+    )
+    changed_at = models.DateTimeField('modificada', auto_now_add=True)
+    reason = models.TextField('motivo')
+
+    # Camino hasta la universidad, para el filtro común de accounts.scoping.
+    university_field = 'grade__evaluation__section__academic_period__university'
+
+    class Meta:
+        verbose_name = 'cambio de nota'
+        verbose_name_plural = 'cambios de notas'
+        ordering = ['changed_at', 'pk']
+
+    def __str__(self):
+        return f'{self.previous_value} → {self.new_value} · {self.grade.enrollment.student} · {self.grade.evaluation}'
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError(GRADE_CHANGE_IMMUTABLE)
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(GRADE_CHANGE_IMMUTABLE)

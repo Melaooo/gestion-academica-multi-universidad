@@ -6,12 +6,10 @@ export function isEditable(section) {
   return section.is_active && !section.record_closed;
 }
 
-// Aviso de por qué la sección es de solo lectura. `children` dice qué se puede y qué no.
-export default function ReadOnlyNotice({ section, children }) {
+// Aviso de por qué la sección es de solo lectura: solo el título.
+export default function ReadOnlyNotice({ section }) {
   if (isEditable(section)) return null;
   return (
-    <Notice tone="warning" title={section.is_active ? "El acta de la sección está cerrada." : "La sección está desactivada."}>
-      {children}
-    </Notice>
+    <Notice tone="warning" title={section.is_active ? "El acta de la sección está cerrada." : "La sección está desactivada."} />
   );
 }

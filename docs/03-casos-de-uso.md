@@ -1760,6 +1760,44 @@ El acta de una sección se cierra sola al pasar la fecha de cierre de notas del 
 - Una nota tiene a lo más una solicitud pendiente; las resueltas se conservan.
 - La pide el profesor de la sección y la resuelve el Admin de Facultad. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#excepciones-de-notas).
 
+### E7-01 · Modificar nota con justificación
+
+Como Profesor, quiero modificar una nota indicando el motivo, para corregirla manteniendo trazabilidad.
+
+**Criterios de aceptación**
+
+1. El profesor puede modificar una nota oficial mientras el acta de la sección está abierta.
+2. No se permite guardar una modificación sin escribir una justificación.
+3. Cada modificación registra el valor anterior, el valor nuevo, quién realizó el cambio, la fecha y la justificación.
+4. El registro de auditoría de la modificación no puede ser editado ni eliminado por los usuarios.
+
+**En la aplicación**
+
+- En `/mis-secciones/<id>/evaluaciones/<id>/notas`, cada alumno con nota oficial tiene un campo «Motivo del cambio» en su fila. API: `PUT /api/grades/my-sections/<id>/evaluations/<id>/grades/`, con `reason` en cada nota (`{enrollment, value, reason}`).
+- El motivo es **uno por nota**: si se corrigen varias a la vez por razones distintas, cada una queda con la suya. Es obligatorio en cada nota oficial que cambia de valor, con hasta 500 caracteres; en las demás no se pide ni se guarda. Si falta, responde 400 con el error en la posición de esa nota dentro de `grades`, como los demás errores de la hoja, y no guarda ninguna.
+- Cuenta como modificación solo cambiar el valor de una nota oficial. Ingresar una nota por primera vez, reemplazar una pendiente o rechazada de un ayudante o corrector, o guardar el mismo valor no deja registro.
+- El registro es `GradeChange`: nota anterior, nota nueva, quién, cuándo y motivo. No hay endpoint para editarlo ni borrarlo, el modelo rechaza ambas cosas, `/admin/` lo muestra de solo lectura y una nota con registro no se puede borrar.
+- Todo cambio de una nota oficial deja registro, venga de donde venga: el guardado está en `save_official_grades` (`grades/services.py`), que usan el ingreso de notas y las excepciones. Una solicitud que se aplica al reabrirse el acta (E7-06) queda con su justificación como motivo y a nombre de quien la pidió, y E7-09 usará la misma función.
+- Con el acta cerrada (E7-05) responde 409: solo el flujo de excepción podrá cambiarla.
+
+### E7-02 · Consultar historial de cambios
+
+Como Admin de Facultad, quiero consultar el historial de modificaciones de una nota, para auditar sus cambios.
+
+**Criterios de aceptación**
+
+1. El Admin de Facultad puede consultar el historial de modificaciones de las notas de las secciones de su facultad.
+2. Cada cambio muestra el valor anterior, el valor nuevo, quién lo realizó, cuándo y la justificación.
+3. Los cambios se muestran en orden cronológico.
+4. El Admin de Facultad no puede consultar mediante esta función el historial de otra facultad.
+
+**En la aplicación**
+
+- `/auditoria` lista las secciones de su facultad con cuántas notas se modificaron (`GET /api/grades/records/`, campo `changes_count`). «Ver historial» lleva a `/auditoria/<id>`.
+- `/auditoria/<id>` muestra los cambios de la sección del más antiguo al más nuevo, con la evaluación y el alumno de cada uno, y un buscador por alumno o evaluación. API: `GET /api/grades/records/<id>/changes/`.
+- Un alumno que se desinscribió después del cambio sigue en el historial y en `changes_count`, marcado como «Retirado» (`enrolled: false` en cada cambio).
+- Una sección de otra facultad o de otra universidad responde 404, igual que una que no existe. Cualquier otro rol recibe 403.
+
 ### E7-04 · Consultar estado del acta
 
 Como Admin de Facultad, quiero consultar si un acta está abierta o cerrada, para saber qué operaciones están permitidas.
@@ -2255,5 +2293,5 @@ Las historias que siguen todavía no tienen código aprobado. Sus historias comp
 
 | Épica | Historias |
 |---|---|
-| **E7 · Auditoría y cierre de actas** (4 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-09 Aprobar excepción |
+| **E7 · Auditoría y cierre de actas** (2 pendientes) | E7-03 Auditar curso antes del cierre · E7-09 Aprobar excepción |
 | **E8 · Anuncios del curso** (1 pendiente) | E8-05 Ver anuncios |

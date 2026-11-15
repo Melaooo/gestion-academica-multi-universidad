@@ -53,7 +53,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
 | `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-13 |
-| `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio y el estado de las actas | E6-01 a E6-12, E7-04 y E7-05 |
+| `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio, el estado de las actas y el historial de cambios de notas | E6-01 a E6-12, E7-01, E7-02, E7-04 y E7-05 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
 | `announcements` | `/api/announcements/` | Publicación y consulta por sección; edición y retiro de anuncios propios por el profesor asignado | E8-01 a E8-04 |
@@ -312,7 +312,7 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 | Validación de los datos recibidos | Implementada con serializers de DRF, validaciones de los modelos y restricciones de la base |
 | Protección frente a inyección SQL | Todo el acceso a datos pasa por el ORM de Django, con consultas parametrizadas |
 | Protección CSRF | Implementada, también en el inicio de sesión |
-| Bitácora de auditoría de cambios sensibles | **Pendiente (Épica 7).** Por ahora las propuestas guardan quién las envió y quién las revisó, y cuándo; lo que se hace con el material queda en `MaterialEvent`, y las correcciones de asistencia, en `AttendanceEvent` |
+| Bitácora de auditoría de cambios sensibles | Los cambios de notas oficiales quedan en `GradeChange`, inmutable, con el motivo (E7-01 y E7-02). Además, las propuestas guardan quién las envió y quién las revisó, y cuándo; lo que se hace con el material queda en `MaterialEvent`, y las correcciones de asistencia, en `AttendanceEvent` |
 | Archivos subidos por los usuarios | Implementado: solo se aceptan los tipos de una lista, revisando la extensión y los primeros bytes, de hasta 10 MB. El tipo lo fija el backend, la respuesta lleva `X-Content-Type-Options: nosniff` y solo PDF e imágenes se abren en el navegador; ningún tipo aceptado ejecuta código (no hay HTML ni SVG) |
 | Acceso directo a la base restringido | **Pendiente en Render:** el servicio se conecta por la red privada, pero el Access Control de `berline-db` admite hoy cualquier IP (`0.0.0.0/0`). Debe quedar sin reglas, como declara `render.yaml` ([deploy-render.md](deploy-render.md#base-de-datos-y-migraciones)) |
 | Copias de seguridad | **Pendiente:** el plan Free de Render no tiene backups |
@@ -382,7 +382,7 @@ El syllabus se crea durante la demo. El fixture de `accounts` se carga antes que
 | Frontend como servicio estático aparte del backend (tabla 4.1) | Un solo servicio sirve la API y el frontend en el mismo origen | Con la API en otro dominio, la cookie de sesión y el token CSRF no funcionan bien entre subdominios de `onrender.com` (ver [deploy-render.md](deploy-render.md)). |
 | Archivos en un almacenamiento aparte, Cloud Storage o S3 (tabla 6.1) | El PDF del syllabus y el material del curso se guardan en PostgreSQL, hasta 10 MB por archivo | El disco de Render se borra en cada despliegue, así que un archivo guardado en el servidor se perdería. |
 | El servicio de correo institucional como sistema externo que valida el dominio (figura 1) | El dominio se valida comparando el correo con el dominio registrado de la universidad | No hay integración con un servicio de correo. |
-| Componente de Auditoría (figura 3) | Pendiente para la Épica 7 | Ninguna historia de E1 a E3 registra un historial de cambios. |
+| Componente de Auditoría (figura 3) | `GradeChange` y las pantallas de Auditoría (E7-01 y E7-02) | Por ahora registra los cambios de notas; la auditoría del curso (E7-03) sigue pendiente. |
 | Roles del Superusuario, Director, Coordinador y Administrativo de Facultad (tabla 4.2) | Roles del Informe 4 | Ver [02-roles-y-permisos.md](02-roles-y-permisos.md#equivalencia-con-los-roles-de-las-entregas-2-y-3). |
 
 ## Limitaciones conocidas

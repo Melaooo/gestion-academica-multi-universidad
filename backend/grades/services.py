@@ -2,9 +2,10 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
-from .models import Grade
+from .models import Grade, GradeChange
 
 FULL_WEIGHT = Decimal(100)
+REASON_REQUIRED = 'Escribe el motivo: esta nota ya era oficial.'
 
 # Nota mínima para aprobar, una sola para todas las universidades (acuerdo común de indicadores, punto 26).
 # Se compara con el promedio ya redondeado a un decimal: ver `is_passing`.
@@ -39,6 +40,52 @@ def save_grades(evaluation, entries, user, status):
                 enrollment=enrollment,
                 defaults={'value': value, 'status': status, 'entered_by': user, 'reviewed_by': None},
             )
+
+
+class ReasonRequired(Exception):
+    """
+    Falta el motivo de una o más notas oficiales que cambian de valor (E7-01). `indexes` son sus
+    posiciones en las notas que se iban a guardar; no se guardó ninguna.
+    """
+
+    def __init__(self, indexes):
+        super().__init__(indexes)
+        self.indexes = indexes
+
+
+def save_official_grades(evaluation, entries, user):
+    """
+    Guarda notas oficiales a nombre de `user`, todas o ninguna, y registra cada cambio de una nota
+    que ya era oficial (E7-01). Es el único camino para cambiar una nota oficial: lo usan el ingreso
+    de notas del profesor (E6-06) y las excepciones (E7-06 y E7-09), así todo cambio queda en el
+    historial venga de donde venga.
+
+    `entries` son tríos (inscripción, nota, motivo) ya validados. El motivo solo se usa, y es
+    obligatorio, en una nota oficial que cambia de valor: si falta en alguna, lanza ReasonRequired
+    con sus posiciones y no guarda nada. Ingresar una nota nueva, reemplazar una pendiente o
+    rechazada, o repetir el mismo valor no deja registro.
+    """
+    with transaction.atomic():
+        # Las oficiales, bloqueadas: dos guardados a la vez no registran el mismo cambio dos veces.
+        official = {
+            grade.enrollment_id: grade
+            for grade in evaluation.grades.select_for_update().filter(
+                enrollment__in=[enrollment for enrollment, _, _ in entries], status=Grade.Status.OFFICIAL
+            )
+        }
+        changes = []
+        missing = []
+        for index, (enrollment, value, reason) in enumerate(entries):
+            grade = official.get(enrollment.pk)
+            if grade is None or grade.value == value:
+                continue
+            if not reason:
+                missing.append(index)
+            changes.append(GradeChange(grade=grade, previous_value=grade.value, new_value=value, changed_by=user, reason=reason))
+        if missing:
+            raise ReasonRequired(missing)
+        save_grades(evaluation, [(enrollment, value) for enrollment, value, _ in entries], user, Grade.Status.OFFICIAL)
+        GradeChange.objects.bulk_create(changes)
 
 
 def compute_average(evaluations, official_values):

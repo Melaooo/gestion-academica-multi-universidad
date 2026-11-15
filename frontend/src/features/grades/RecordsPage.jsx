@@ -103,9 +103,7 @@ export default function RecordsPage() {
 
   return (
     <div className="sga-page">
-      <Notice tone="info" title="Las actas se cierran solas.">
-        Al terminar el día de cierre de notas del período, las notas y evaluaciones de la sección ya no se pueden cambiar.
-      </Notice>
+      <Notice tone="info" title="Las actas se cierran solas al terminar el día de cierre de notas." />
       <SearchBar
         label="Buscar actas"
         placeholder="Buscar por curso, carrera, período o profesor…"

@@ -207,7 +207,7 @@ export default function PendingGradesPage() {
 
   return (
     <div className="sga-page">
-      <ReadOnlyNotice section={section}>Puedes consultar sus notas pendientes, pero no aprobarlas ni rechazarlas.</ReadOnlyNotice>
+      <ReadOnlyNotice section={section} />
       {/* Siempre montado: los lectores de pantalla anuncian el resultado de cada revisión. */}
       <div aria-live="polite">
         {error && <Notice tone="danger">{error}</Notice>}

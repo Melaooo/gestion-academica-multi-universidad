@@ -226,9 +226,7 @@ export default function SectionEvaluationsPage() {
 
   return (
     <div className="sga-page">
-      <ReadOnlyNotice section={section}>
-        Puedes consultar sus evaluaciones, pero no crearlas, editarlas, eliminarlas ni cambiar sus ponderaciones.
-      </ReadOnlyNotice>
+      <ReadOnlyNotice section={section} />
       {error && <Notice tone="danger">{error}</Notice>}
       {success && <Notice tone="success">{success}</Notice>}
       {count > 0 &&

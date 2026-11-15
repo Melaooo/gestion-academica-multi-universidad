@@ -107,10 +107,14 @@ class ProfessorGradesApiTests(GradesScenario, TestCase):
 
         self.assertEqual(self.stored(), [('beto@prueba.cl', '4.0', 'official')])
 
-    def test_volver_a_guardar_corrige_la_nota(self):
+    def test_volver_a_guardar_corrige_la_nota_con_un_motivo(self):
         self.put(ana=5.5)
+        # Cambiar una nota oficial exige un motivo (E7-01, ver test_grade_changes).
+        self.assertEqual(self.put(ana=6.5).status_code, 400)
 
-        self.put(ana=6.5)
+        body = self.entries(ana=6.5)
+        body['grades'][0]['reason'] = 'Error al transcribir.'
+        self.client.put(grades_url(self.section, self.control), body, format='json')
 
         self.assertEqual(self.stored(), [('ana@prueba.cl', '6.5', 'official')])
 

@@ -32,7 +32,8 @@ function GradeStatus({ grade }) {
 
 // Notas de una evaluación del Profesor (E6-06): un campo por alumno inscrito. Lo que guarda
 // queda oficial y reemplaza la nota pendiente o rechazada de un ayudante o corrector. En una
-// sección desactivada o con el acta cerrada se consultan, pero no se cambian (la API responde 409). Si la sección
+// sección desactivada o con el acta cerrada se consultan, pero no se cambian (la API responde 409).
+// Cambiar una nota que ya era oficial pide un motivo en esa fila, que queda en su historial (E7-01). Si la sección
 // o la evaluación no son suyas, la API responde 404.
 export default function GradeEntryPage() {
   const { sectionId, evaluationId } = useParams();
@@ -72,10 +73,17 @@ export default function GradeEntryPage() {
 
   async function handleSave(grades) {
     setSuccess(null);
+    // La hoja pone el motivo solo en las notas oficiales que cambian de valor.
+    const modified = grades.filter((grade) => grade.reason).length;
     try {
       const sheet = await apiFetch(url, { method: "PUT", body: { grades } });
       setData(sheet);
-      setSuccess(`Se guardaron ${grades.length} ${grades.length === 1 ? "nota" : "notas"} como oficiales.`);
+      const saved = grades.length === 1 ? "Se guardó 1 nota como oficial." : `Se guardaron ${grades.length} notas como oficiales.`;
+      setSuccess(
+        modified > 0
+          ? `${saved} ${modified === 1 ? "La nota modificada quedó" : `Las ${modified} notas modificadas quedaron`} en el historial con su motivo.`
+          : saved,
+      );
       setSaved((n) => n + 1);
     } catch (err) {
       // 409: la sección se desactivó o el acta se cerró mientras tanto; la recarga la deja de solo lectura.
@@ -127,6 +135,7 @@ export default function GradeEntryPage() {
     enrollment,
     student,
     initial: grade?.status === "official" ? grade.value : null,
+    official: grade?.status === "official",
     locked: false,
     status: grade ? <GradeStatus grade={grade} /> : null,
   }));
@@ -143,12 +152,9 @@ export default function GradeEntryPage() {
               Notas pendientes
             </Button>
           }
-        >
-          El alumno las ve y entran a su promedio. Si un ayudante o corrector dejó una nota pendiente, la tuya la
-          reemplaza.
-        </Notice>
+        />
       ) : (
-        <ReadOnlyNotice section={section}>Puedes consultar sus notas, pero no ingresarlas ni cambiarlas.</ReadOnlyNotice>
+        <ReadOnlyNotice section={section} />
       )}
       <div aria-live="polite">
         {success && (
@@ -169,6 +175,7 @@ export default function GradeEntryPage() {
         readOnly={!active}
         empty="Esta sección todavía no tiene alumnos inscritos."
         hint={`${scaleMessage(scale)} Puedes escribir 5,5 o 5.5. Solo se guardan las notas nuevas o cambiadas; un campo en blanco no borra la nota guardada.`}
+        askReason
         onSave={handleSave}
       />
       {back}

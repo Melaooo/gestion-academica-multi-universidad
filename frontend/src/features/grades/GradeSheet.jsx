@@ -8,6 +8,7 @@ import { collectGrades, formatGrade, gradeErrors, scaleMessage } from "./gradeEn
 import "./gradeEntry.css";
 
 const NO_ERRORS = { byEnrollment: {}, general: [] };
+const REASON_REQUIRED = "Escribe el motivo: esta nota ya era oficial.";
 
 function plural(count, one, many) {
   return `${count} ${count === 1 ? one : many}`;
@@ -19,11 +20,14 @@ function plural(count, one, many) {
 // null) y `locked` deshabilita el campo. Al guardar valida la escala y envía solo las notas
 // nuevas o cambiadas; `onSave(grades)` hace el PUT y, si la API rechaza, lanza su error, que se
 // muestra junto al alumno (los 400 vienen por índice de la lista enviada) o arriba del botón.
-// La pantalla la monta de nuevo (con `key`) tras guardar, así parte de lo guardado.
-export default function GradeSheet({ title, meta, caption, rows, scale, readOnly = false, empty, hint, cardRef, onSave }) {
+// La pantalla la monta de nuevo (con `key`) tras guardar, así parte de lo guardado. Con `askReason`,
+// las filas con `official` tienen un campo de motivo, obligatorio si su nota cambia de valor: va en
+// esa nota como `reason` y queda en su historial (E7-01).
+export default function GradeSheet({ title, meta, caption, rows, scale, readOnly = false, askReason = false, empty, hint, cardRef, onSave }) {
   const [draft, setDraft] = useState(() =>
     Object.fromEntries(rows.map((row) => [row.enrollment, row.initial ? formatGrade(row.initial) : ""])),
   );
+  const [reasons, setReasons] = useState({});
   const [errors, setErrors] = useState(NO_ERRORS);
   const [sending, setSending] = useState(false);
   const { formRef, errorRef, focusError } = useErrorFocus();
@@ -48,6 +52,23 @@ export default function GradeSheet({ title, meta, caption, rows, scale, readOnly
     if (grades.length === 0) {
       fail({ byEnrollment: {}, general: ["No hay notas nuevas ni cambios para guardar."] });
       return;
+    }
+    if (askReason) {
+      const official = new Set(rows.filter((row) => row.official).map((row) => row.enrollment));
+      const missing = [];
+      for (const grade of grades) {
+        if (!official.has(grade.enrollment)) continue;
+        const reason = (reasons[grade.enrollment] ?? "").trim();
+        if (reason) grade.reason = reason;
+        else missing.push(grade.enrollment);
+      }
+      if (missing.length > 0) {
+        fail({
+          byEnrollment: Object.fromEntries(missing.map((enrollment) => [enrollment, REASON_REQUIRED])),
+          general: [`Falta el motivo de ${plural(missing.length, "nota oficial", "notas oficiales")}: no se guardó ninguna.`],
+        });
+        return;
+      }
     }
     setSending(true);
     setErrors(NO_ERRORS);
@@ -128,6 +149,36 @@ export default function GradeSheet({ title, meta, caption, rows, scale, readOnly
       },
     },
   ];
+
+  if (askReason && !readOnly && rows.some((row) => row.official)) {
+    columns.push({
+      key: "reason",
+      label: "Motivo del cambio",
+      render: (row) =>
+        row.official ? (
+          <input
+            className="sga-input"
+            type="text"
+            maxLength={500}
+            autoComplete="off"
+            placeholder="Solo si cambias la nota"
+            aria-label={`Motivo del cambio de ${row.student.full_name}`}
+            value={reasons[row.enrollment] ?? ""}
+            onChange={(event) => {
+              const { value } = event.target;
+              setReasons((current) => ({ ...current, [row.enrollment]: value }));
+              if (errors.byEnrollment[row.enrollment]) {
+                setErrors((current) => {
+                  const byEnrollment = { ...current.byEnrollment };
+                  delete byEnrollment[row.enrollment];
+                  return { ...current, byEnrollment };
+                });
+              }
+            }}
+          />
+        ) : null,
+    });
+  }
 
   if (rows.length === 0) {
     return (

@@ -6,7 +6,7 @@ from django.test import TestCase
 from academics.models import Enrollment, Section
 from academics.tests import create_period
 from accounts.models import Role
-from grades.models import Evaluation, Grade
+from grades.models import Evaluation, Grade, GradeChange
 
 from .models import ExceptionStatus
 from .testing import ExceptionsScenario
@@ -46,6 +46,17 @@ class ReopenRecordTests(ExceptionsScenario, TestCase):
         exception_request.refresh_from_db()
         self.assertEqual((exception_request.status, exception_request.reviewed_by), (ExceptionStatus.APPLIED, None))
         self.assertIsNotNone(exception_request.reviewed_at)
+
+    def test_la_nota_aplicada_queda_en_el_historial_con_la_justificacion(self):
+        exception_request = self.exception_request('6.5')
+
+        self.set_deadline(date(2026, 12, 20))
+
+        change = GradeChange.objects.get()
+        self.assertEqual(change.grade, self.ana_grade)
+        self.assertEqual((str(change.previous_value), str(change.new_value)), ('5.0', '6.5'))
+        self.assertEqual(change.reason, exception_request.justification)
+        self.assertEqual(change.changed_by, exception_request.requested_by)
 
     def test_atrasar_la_fecha_sin_reabrir_el_acta_no_cambia_nada(self):
         self.today.return_value = date(2026, 12, 18)
@@ -90,7 +101,7 @@ class ReopenRecordTests(ExceptionsScenario, TestCase):
         exception_request = self.exception_request('6.5')
         self.client.force_login(self.rectora)
 
-        with mock.patch('exceptions.services.save_grades', side_effect=RuntimeError('falla al aplicar')):
+        with mock.patch('exceptions.services.save_official_grades', side_effect=RuntimeError('falla al aplicar')):
             with self.assertRaises(RuntimeError):
                 self.client.patch(period_url(self.period), {'grades_deadline': '2026-12-20'}, format='json')
 

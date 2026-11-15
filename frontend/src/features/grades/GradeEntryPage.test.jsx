@@ -137,6 +137,97 @@ describe("GradeEntryPage (E6-06)", () => {
     await waitFor(() => expect(document.activeElement).toBe(message.closest('[role="status"]')));
   });
 
+  it("para cambiar una nota oficial pide el motivo en su fila y no envía nada sin él (E7-01)", async () => {
+    apiFetch.mockResolvedValueOnce(sheet());
+    renderPage();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nota de Ana Pérez" }), { target: { value: "6,5" } });
+    save();
+
+    expect(await within(rowOf("Ana Pérez")).findByText("Escribe el motivo: esta nota ya era oficial.")).toBeTruthy();
+    expect(screen.getByText("Falta el motivo de 1 nota oficial: no se guardó ninguna.")).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("envía el motivo en cada nota oficial que cambia y avisa que quedó en el historial (E7-01)", async () => {
+    const ANA_2 = student(15, "Beatriz Ruiz", { id: 5, value: "3.0", status: "official", entered_by: PROFE });
+    apiFetch.mockResolvedValueOnce(sheet({ students: [ANA, ANA_2, DIEGO] })).mockResolvedValueOnce(sheet());
+    renderPage();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nota de Ana Pérez" }), { target: { value: "6,5" } });
+    fireEvent.change(gradeInput("Beatriz Ruiz"), { target: { value: "3,5" } });
+    fireEvent.change(gradeInput("Diego Lagos"), { target: { value: "4" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Motivo del cambio de Ana Pérez" }), {
+      target: { value: "  Error al transcribir.  " },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Motivo del cambio de Beatriz Ruiz" }), {
+      target: { value: "Recorrección de la pregunta 2." },
+    });
+    save();
+
+    expect(
+      await screen.findByText("Se guardaron 3 notas como oficiales. Las 2 notas modificadas quedaron en el historial con su motivo."),
+    ).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledWith(URL, {
+      method: "PUT",
+      body: {
+        grades: [
+          { enrollment: 11, value: 6.5, reason: "Error al transcribir." },
+          { enrollment: 15, value: 3.5, reason: "Recorrección de la pregunta 2." },
+          { enrollment: 14, value: 4 },
+        ],
+      },
+    });
+  });
+
+  it("no envía el motivo de una nota oficial que no cambia", async () => {
+    apiFetch.mockResolvedValueOnce(sheet()).mockResolvedValueOnce(sheet());
+    renderPage();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Motivo del cambio de Ana Pérez" }), {
+      target: { value: "No cambia." },
+    });
+    fireEvent.change(gradeInput("Diego Lagos"), { target: { value: "4" } });
+    save();
+
+    expect(await screen.findByText("Se guardó 1 nota como oficial.")).toBeTruthy();
+    expect(apiFetch).toHaveBeenLastCalledWith(URL, { method: "PUT", body: { grades: [{ enrollment: 14, value: 4 }] } });
+  });
+
+  it("muestra en la fila del alumno el motivo que rechaza la API", async () => {
+    apiFetch
+      .mockResolvedValueOnce(sheet())
+      .mockRejectedValueOnce(
+        apiError(400, { grades: { 0: { reason: ["Asegúrese de que este campo no tenga más de 500 caracteres."] } } }),
+      );
+    renderPage();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nota de Ana Pérez" }), { target: { value: "6,5" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Motivo del cambio de Ana Pérez" }), { target: { value: "x" } });
+    save();
+
+    expect(
+      await within(rowOf("Ana Pérez")).findByText("Asegúrese de que este campo no tenga más de 500 caracteres."),
+    ).toBeTruthy();
+  });
+
+  it("solo las filas con nota oficial tienen campo de motivo", async () => {
+    apiFetch.mockResolvedValueOnce(sheet());
+    renderPage();
+
+    await screen.findByRole("textbox", { name: "Motivo del cambio de Ana Pérez" });
+    expect(screen.queryByRole("textbox", { name: "Motivo del cambio de Bruno Soto" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Motivo del cambio de Diego Lagos" })).toBeNull();
+  });
+
+  it("sin notas oficiales no muestra la columna del motivo", async () => {
+    apiFetch.mockResolvedValueOnce(sheet({ students: [BRUNO, DIEGO] }));
+    renderPage();
+
+    await screen.findByRole("textbox", { name: "Nota de Diego Lagos" });
+    expect(screen.queryByText("Motivo del cambio")).toBeNull();
+  });
+
   it("valida la escala antes de enviar y marca a cada alumno con su error", async () => {
     apiFetch.mockResolvedValueOnce(sheet());
 

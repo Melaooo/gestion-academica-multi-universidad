@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError
+from django.db.models import Count, ProtectedError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
@@ -15,15 +15,23 @@ from organization.permissions import IsFacultyAdmin
 from organization.views import _get_or_404
 from user_management.services import SUPPORT_ROLES_DISABLED
 
-from .models import EVALUATION_NAME_TAKEN, MAX_GRADE, MIN_GRADE, Grade
+from .models import EVALUATION_NAME_TAKEN, MAX_GRADE, MIN_GRADE, Grade, GradeChange
 from .serializers import (
     EvaluationSerializer,
     GradesSerializer,
+    ProfessorGradesSerializer,
     WeightsSerializer,
     evaluation_data,
     grade_data,
 )
-from .services import compute_average, save_grades, weights_summary
+from .services import (
+    REASON_REQUIRED,
+    ReasonRequired,
+    compute_average,
+    save_grades,
+    save_official_grades,
+    weights_summary,
+)
 
 EVALUATION_NOT_FOUND = 'La evaluación no existe.'
 EVALUATION_HAS_GRADES = 'La evaluación tiene notas; no se puede eliminar.'
@@ -177,6 +185,10 @@ def evaluation_grades(request, pk, evaluation_pk):
     Las notas del profesor son oficiales desde que las guarda, y reemplazan a las que un ayudante o
     corrector dejó pendientes o rechazadas. Se guardan todas o ninguna; una nota fuera de la escala
     de 1,0 a 7,0 o de un alumno que no está inscrito en la sección rechaza todo.
+
+    Cambiar el valor de una nota que ya era oficial exige un motivo en esa nota (`reason`), y deja un
+    registro de cada nota cambiada (E7-01). Si falta, responde 400 con el error en la posición de esa
+    nota, como los demás errores de la hoja, y no guarda ninguna.
     """
     section = _own_section(request, pk)
     evaluation = _get_or_404(section.evaluations.all(), EVALUATION_NOT_FOUND, pk=evaluation_pk)
@@ -186,9 +198,12 @@ def evaluation_grades(request, pk, evaluation_pk):
             return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
         if section.academic_period.grades_closed:
             return Response({'detail': RECORD_CLOSED}, status=status.HTTP_409_CONFLICT)
-        serializer = GradesSerializer(data=request.data, context={'section': section})
+        serializer = ProfessorGradesSerializer(data=request.data, context={'section': section})
         serializer.is_valid(raise_exception=True)
-        save_grades(evaluation, serializer.validated_data['grades'], request.user, Grade.Status.OFFICIAL)
+        try:
+            save_official_grades(evaluation, serializer.validated_data['grades'], request.user)
+        except ReasonRequired as missing:
+            raise ValidationError({'grades': {str(index): {'reason': [REASON_REQUIRED]} for index in missing.indexes}})
 
     grades = {
         grade.enrollment_id: grade_data(grade)
@@ -458,20 +473,64 @@ def records(request):
     a la más antigua. Solo trae las de su facultad: no hay forma de pedir las de otra. Con el acta
     cerrada (E7-05), las notas de la sección ya no se pueden cambiar.
     """
+    sections = _faculty_sections(request).order_by(
+        '-academic_period__year', '-academic_period__term', 'course__code', 'number'
+    )
+    return Response([_record_data(section) for section in sections])
+
+
+def _faculty_sections(request):
+    """Las secciones de la facultad del Admin de Facultad, con lo que muestran las actas y la auditoría."""
     faculty = request.user.role_assignments.get(role=Role.FACULTY_ADMIN).faculty
-    sections = (
+    return (
         Section.objects.filter(course__program__faculty=faculty)
         .select_related('course__program', 'academic_period', 'professor__profile')
-        .order_by('-academic_period__year', '-academic_period__term', 'course__code', 'number')
+        .annotate(changes_count=Count('evaluations__grades__changes'))
+    )
+
+
+def _record_data(section):
+    return {
+        **_section_data(section),
+        'program': section.course.program.name,
+        'grades_deadline': section.academic_period.grades_deadline,
+        'professor': section.professor and user_data(section.professor),
+        'changes_count': section.changes_count,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsFacultyAdmin])
+def grade_changes(request, pk):
+    """
+    El historial de modificaciones de las notas de una sección de la facultad del Admin de Facultad
+    (E7-02), en orden cronológico: de qué evaluación y alumno es cada cambio, el valor anterior y el
+    nuevo, quién lo hizo, cuándo y el motivo. Una sección de otra facultad responde 404, igual que una
+    que no existe.
+    """
+    section = _get_or_404(_faculty_sections(request), SECTION_NOT_FOUND, pk=pk)
+    changes = (
+        GradeChange.objects.filter(grade__evaluation__section=section)
+        .select_related('grade__evaluation', 'grade__enrollment__student__profile', 'changed_by__profile')
+        .order_by('changed_at', 'pk')
     )
     return Response(
-        [
-            {
-                **_section_data(section),
-                'program': section.course.program.name,
-                'grades_deadline': section.academic_period.grades_deadline,
-                'professor': section.professor and user_data(section.professor),
-            }
-            for section in sections
-        ]
+        {
+            'section': _record_data(section),
+            'changes': [
+                {
+                    'id': change.pk,
+                    'evaluation': {'id': change.grade.evaluation_id, 'name': change.grade.evaluation.name},
+                    'student': user_data(change.grade.enrollment.student),
+                    # Un alumno que se desinscribió después del cambio sigue en el historial, marcado.
+                    'enrolled': change.grade.enrollment.is_active,
+                    'previous_value': str(change.previous_value),
+                    'new_value': str(change.new_value),
+                    'changed_by': user_data(change.changed_by),
+                    'changed_at': change.changed_at,
+                    'reason': change.reason,
+                }
+                for change in changes
+            ],
+        }
     )

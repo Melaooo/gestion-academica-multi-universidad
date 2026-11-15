@@ -173,7 +173,7 @@ export default function SupportGradesPage() {
         </Notice>
       )}
       {enabled && (
-        <ReadOnlyNotice section={section}>Puedes consultar las notas que ingresaste, pero no ingresar ni cambiar notas.</ReadOnlyNotice>
+        <ReadOnlyNotice section={section} />
       )}
       <Notice tone="info" title="Las notas quedan pendientes hasta que el profesor las apruebe.">
         Mientras tanto, los alumnos no las ven y no entran a su promedio.

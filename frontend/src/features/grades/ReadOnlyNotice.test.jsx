@@ -8,22 +8,22 @@ afterEach(cleanup);
 describe("ReadOnlyNotice (E7-05)", () => {
   it("una sección activa con el acta abierta se puede editar y no muestra aviso", () => {
     const section = { is_active: true, record_closed: false };
-    render(<ReadOnlyNotice section={section}>Detalle</ReadOnlyNotice>);
+    render(<ReadOnlyNotice section={section} />);
 
     expect(isEditable(section)).toBe(true);
-    expect(screen.queryByText("Detalle")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("con el acta cerrada es de solo lectura y lo dice", () => {
     const section = { is_active: true, record_closed: true };
-    render(<ReadOnlyNotice section={section}>Detalle</ReadOnlyNotice>);
+    render(<ReadOnlyNotice section={section} />);
 
     expect(isEditable(section)).toBe(false);
     expect(screen.getByText("El acta de la sección está cerrada.")).toBeTruthy();
   });
 
   it("una sección desactivada lo dice aunque el acta también esté cerrada", () => {
-    render(<ReadOnlyNotice section={{ is_active: false, record_closed: true }}>Detalle</ReadOnlyNotice>);
+    render(<ReadOnlyNotice section={{ is_active: false, record_closed: true }} />);
 
     expect(screen.getByText("La sección está desactivada.")).toBeTruthy();
   });

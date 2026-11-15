@@ -122,8 +122,29 @@ class GradesSerializer(serializers.Serializer):
             if pk in seen:
                 raise serializers.ValidationError(GRADES_REPEATED_STUDENT.format(pk=pk))
             seen.add(pk)
-            entries.append((enrollments[pk], item['value']))
+            entries.append(self.entry(enrollments[pk], item))
         return entries
+
+    def entry(self, enrollment, item):
+        """Lo que se guarda de cada nota: el par (inscripción, nota)."""
+        return (enrollment, item['value'])
+
+
+class ProfessorGradeEntrySerializer(GradeEntrySerializer):
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+class ProfessorGradesSerializer(GradesSerializer):
+    """
+    Las notas que ingresa el profesor (E6-06), cada una con su motivo (E7-01). El motivo solo es
+    obligatorio en una nota oficial que cambia de valor: eso lo decide `save_official_grades`, que
+    sabe cuáles ya lo eran. Devuelve tríos (inscripción, nota, motivo).
+    """
+
+    grades = ProfessorGradeEntrySerializer(many=True, allow_empty=False)
+
+    def entry(self, enrollment, item):
+        return (enrollment, item['value'], item.get('reason', ''))
 
 
 def grade_data(grade):
