@@ -77,6 +77,15 @@ class AnnouncementTests(TestCase):
     def publish(self, data=None, url=None):
         return self.client.post(url or self.url, MESSAGE if data is None else data, content_type='application/json')
 
+    def detail_url(self, pk):
+        return reverse('announcement-detail', args=[pk])
+
+    def edit(self, pk, data):
+        return self.client.patch(self.detail_url(pk), data, content_type='application/json')
+
+    def remove(self, pk):
+        return self.client.delete(self.detail_url(pk))
+
     def test_publicar_asigna_seccion_autor_y_fecha_en_el_servidor(self):
         self.client.force_login(self.professor)
         before = timezone.now()
@@ -95,7 +104,8 @@ class AnnouncementTests(TestCase):
         data = response.json()
         self.assertEqual(parse_datetime(data.pop('created_at')), announcement.created_at)
         self.assertEqual(data, {
-            'id': announcement.pk, 'section': self.section.pk, 'author': author_data(self.professor), **MESSAGE,
+            'id': announcement.pk, 'section': self.section.pk, 'author': author_data(self.professor),
+            'updated_at': None, 'can_manage': True, **MESSAGE,
         })
 
     def test_rechazar_campos_ausentes_en_blanco_o_demasiado_largos(self):
@@ -204,22 +214,167 @@ class AnnouncementTests(TestCase):
         data = self.client.get(self.url).json()
         self.assertEqual(data['viewer'], 'student')
         self.assertFalse(data['can_publish'])
-        self.assertEqual(data['announcements'], [announcement])
+        self.assertEqual(data['announcements'], [{**announcement, 'can_manage': False}])
         self.assertEqual(data['announcements'][0]['author'], author_data(self.professor))
         unrelated = reverse('section-announcements', args=[self.other_section.pk])
         self.assertEqual(self.client.get(unrelated).status_code, 404)
         Enrollment.objects.filter(pk=self.enrollment.pk).update(is_active=False)
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
-    def test_no_listar_fila_retirada_y_conservar_el_resto(self):
+    def test_retirar_por_api_oculta_solo_el_anuncio_elegido_a_profesor_y_alumno(self):
         self.client.force_login(self.professor)
         kept = self.publish().json()
-        removed = self.publish().json()
-        # Simula una fila que ya no existe; E8-04 decidirá el mecanismo de retiro.
-        Announcement.objects.filter(pk=removed['id']).delete()
+        removed = self.publish({'title': 'Aviso anterior', 'body': 'Se va a retirar.'}).json()
+        elsewhere = Announcement.objects.create(section=self.other_section, author=self.replacement, **MESSAGE)
+
         for user in (self.professor, self.student):
             self.client.force_login(user)
-            self.assertEqual(self.client.get(self.url).json()['announcements'], [kept])
+            listed = self.client.get(self.url).json()['announcements']
+            self.assertEqual([item['id'] for item in listed], [removed['id'], kept['id']])
+
+        self.client.force_login(self.professor)
+        before = timezone.now()
+        response = self.remove(removed['id'])
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b'')
+
+        archived = Announcement.objects.get(pk=removed['id'])
+        self.assertEqual(archived.deleted_by, self.professor)
+        self.assertLessEqual(before, archived.deleted_at)
+        self.assertLessEqual(archived.deleted_at, timezone.now())
+        self.assertEqual(archived.title, removed['title'])
+        self.assertEqual(archived.body, removed['body'])
+        self.assertEqual(archived.created_at, parse_datetime(removed['created_at']))
+        self.assertIsNone(archived.updated_at)
+        self.assertIsNone(Announcement.objects.get(pk=kept['id']).deleted_at)
+
+        for user in (self.professor, self.student):
+            self.client.force_login(user)
+            self.assertEqual(
+                self.client.get(self.url).json()['announcements'],
+                [{**kept, 'can_manage': user == self.professor}],
+            )
+
+        self.client.force_login(self.replacement)
+        other_url = reverse('section-announcements', args=[self.other_section.pk])
+        self.assertEqual([item['id'] for item in self.client.get(other_url).json()['announcements']], [elsewhere.pk])
+
+    def test_no_permitir_editar_ni_retirar_de_nuevo_un_anuncio_retirado(self):
+        self.client.force_login(self.professor)
+        pk = self.publish().json()['id']
+        self.assertEqual(self.remove(pk).status_code, 204)
+        archived = Announcement.objects.get(pk=pk)
+        self.assertEqual(self.edit(pk, {'title': 'Cambio tardío'}).status_code, 404)
+        self.assertEqual(self.remove(pk).status_code, 404)
+        after = Announcement.objects.get(pk=pk)
+        self.assertEqual(after.title, MESSAGE['title'])
+        self.assertEqual(after.deleted_at, archived.deleted_at)
+        self.assertEqual(after.deleted_by_id, archived.deleted_by_id)
+
+    def test_editar_anuncio_conserva_autor_seccion_fecha_y_otros_anuncios(self):
+        self.client.force_login(self.professor)
+        older = self.publish().json()
+        original = self.publish().json()
+        changes = {'title': 'Sala confirmada', 'body': 'La clase será en la sala 204.'}
+        before = timezone.now()
+        result = self.edit(original['id'], {
+            **changes,
+            'section': self.other_section.pk,
+            'author': self.replacement.pk,
+            'university': self.foreign_section.academic_period.university_id,
+            'created_at': '2026-01-01T00:00:00Z',
+            'deleted_at': '2026-01-01T00:00:00Z',
+        })
+        self.assertEqual(result.status_code, 200, result.json())
+        edited = Announcement.objects.get(pk=original['id'])
+        self.assertLessEqual(before, edited.updated_at)
+        self.assertLessEqual(edited.updated_at, timezone.now())
+        self.assertEqual(edited.created_at, parse_datetime(original['created_at']))
+        self.assertEqual(edited.author, self.professor)
+        self.assertEqual(edited.section, self.section)
+        self.assertIsNone(edited.deleted_at)
+        self.assertEqual(result.json(), {
+            **original, **changes, 'updated_at': result.json()['updated_at'],
+        })
+        self.assertEqual(edited.updated_at, parse_datetime(result.json()['updated_at']))
+
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(self.url).json()['announcements'], [
+            {**result.json(), 'can_manage': False}, {**older, 'can_manage': False},
+        ])
+
+    def test_editar_parcialmente_y_validar_sin_modificar_ante_error(self):
+        self.client.force_login(self.professor)
+        pk = self.publish().json()['id']
+        for data, field in (
+            ({}, 'detail'), ({'author': self.replacement.pk}, 'detail'),
+            ({'title': '  '}, 'title'), ({'body': ''}, 'body'),
+            ({'title': 'x' * 151}, 'title'), ({'body': 'x' * 5001}, 'body'),
+        ):
+            with self.subTest(field=field, length=len(str(data))):
+                response = self.edit(pk, data)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.json())
+        original = Announcement.objects.get(pk=pk)
+        self.assertIsNone(original.updated_at)
+        self.assertEqual(original.title, MESSAGE['title'])
+        self.assertEqual(original.body, MESSAGE['body'])
+        result = self.edit(pk, {'title': 'Aclaración'})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()['title'], 'Aclaración')
+        self.assertEqual(result.json()['body'], MESSAGE['body'])
+
+    def test_gestionar_rechaza_roles_no_autorizados_y_sin_sesion(self):
+        self.client.force_login(self.professor)
+        pk = self.publish().json()['id']
+        for user in (None, self.student, self.assistant, self.grader, self.superadmin):
+            with self.subTest(user=user):
+                self.client.logout()
+                if user is not None:
+                    self.client.force_login(user)
+                self.assertEqual(self.edit(pk, {'title': 'Otro'}).status_code, 403)
+                self.assertEqual(self.remove(pk).status_code, 403)
+        stored = Announcement.objects.get(pk=pk)
+        self.assertIsNone(stored.updated_at)
+        self.assertIsNone(stored.deleted_at)
+
+    def test_gestionar_responde_404_fuera_del_alcance_o_inexistente(self):
+        foreign_professor = self.foreign_section.professor
+        announcement = Announcement.objects.create(section=self.section, author=self.professor, **MESSAGE)
+        other = Announcement.objects.create(section=self.other_section, author=self.professor, **MESSAGE)
+        # Incluso con autor y asignación inconsistentes, manda la universidad.
+        Section.objects.filter(pk=self.foreign_section.pk).update(professor=self.professor)
+        foreign = Announcement.objects.create(section=self.foreign_section, author=self.professor, **MESSAGE)
+        for user, pk in (
+            (self.replacement, announcement.pk), (foreign_professor, announcement.pk),
+            (self.professor, other.pk), (self.professor, foreign.pk), (self.professor, foreign.pk + 1),
+        ):
+            with self.subTest(user=user, pk=pk):
+                self.client.force_login(user)
+                self.assertEqual(self.edit(pk, {'title': 'Otro'}).status_code, 404)
+                self.assertEqual(self.remove(pk).status_code, 404)
+        self.assertFalse(Announcement.objects.filter(updated_at__isnull=False).exists())
+        self.assertFalse(Announcement.objects.filter(deleted_at__isnull=False).exists())
+
+    def test_gestionar_rechaza_estructuras_desactivadas_sin_ocultar_anuncios(self):
+        self.client.force_login(self.professor)
+        pk = self.publish().json()['id']
+        course = self.section.course
+        for entity in (self.section, self.section.academic_period, course, course.program, course.program.faculty):
+            with self.subTest(entity=type(entity).__name__):
+                type(entity).objects.filter(pk=entity.pk).update(is_active=False)
+                listed = self.client.get(self.url).json()
+                self.assertFalse(listed['announcements'][0]['can_manage'])
+                for response in (self.edit(pk, {'body': 'Otro mensaje'}), self.remove(pk)):
+                    self.assertEqual(response.status_code, 409)
+                    self.assertEqual(response.json()['detail'], listed['publish_blocker'])
+                type(entity).objects.filter(pk=entity.pk).update(is_active=True)
+        University.objects.filter(pk=self.university.pk).update(is_active=False)
+        self.assertEqual(self.edit(pk, {'title': 'Otro título'}).status_code, 403)
+        self.assertEqual(self.remove(pk).status_code, 403)
+        stored = Announcement.objects.get(pk=pk)
+        self.assertIsNone(stored.updated_at)
+        self.assertIsNone(stored.deleted_at)
 
     def test_un_profesor_inscrito_como_alumno_no_puede_publicar_en_esa_seccion(self):
         RoleAssignment.objects.create(user=self.replacement, role=Role.STUDENT)
@@ -246,9 +401,17 @@ class AnnouncementTests(TestCase):
         self.client.force_login(self.professor)
         self.assertEqual(self.client.get(self.url).status_code, 404)
         self.assertEqual(self.publish().status_code, 404)
+        self.assertEqual(self.edit(announcement['id'], {'title': 'Otro'}).status_code, 404)
+        self.assertEqual(self.remove(announcement['id']).status_code, 404)
         self.client.force_login(self.replacement)
-        self.assertEqual(self.client.get(self.url).json()['announcements'], [announcement])
-        self.assertEqual(self.publish().status_code, 201)
+        self.assertEqual(self.client.get(self.url).json()['announcements'], [
+            {**announcement, 'can_manage': False},
+        ])
+        self.assertEqual(self.edit(announcement['id'], {'title': 'Otro'}).status_code, 404)
+        self.assertEqual(self.remove(announcement['id']).status_code, 404)
+        own = self.publish()
+        self.assertEqual(own.status_code, 201)
+        self.assertEqual(self.edit(own.json()['id'], {'title': 'Nuevo'}).status_code, 200)
         self.assertEqual(Announcement.objects.get(pk=announcement['id']).author, self.professor)
         # El profesor nuevo distingue sus anuncios de los que publicó el anterior.
         listed = self.client.get(self.url).json()['announcements']

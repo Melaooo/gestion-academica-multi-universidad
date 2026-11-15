@@ -13,16 +13,20 @@ class AnnouncementSerializer(serializers.ModelSerializer):
     """
 
     author = serializers.SerializerMethodField()
+    can_manage = serializers.SerializerMethodField()
 
     class Meta:
         model = Announcement
-        fields = ['id', 'section', 'title', 'body', 'author', 'created_at']
+        fields = ['id', 'section', 'title', 'body', 'author', 'created_at', 'updated_at', 'can_manage']
         read_only_fields = fields
 
     def get_author(self, announcement):
         return user_data(announcement.author)
 
+    def get_can_manage(self, announcement):
+        return announcement.author_id == self.context.get('publisher_id')
 
-class AnnouncementPublishSerializer(serializers.Serializer):
+
+class AnnouncementWriteSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=TITLE_MAX_LENGTH)
     body = serializers.CharField(max_length=BODY_MAX_LENGTH)

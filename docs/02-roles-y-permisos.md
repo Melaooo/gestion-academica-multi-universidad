@@ -29,7 +29,7 @@ Los nueve están implementados en `accounts.models.Role`. El Directorio no perte
 
 ## Permisos implementados
 
-Cubren E1 a E6, la solicitud de excepción, la consulta de su estado y las pendientes de la facultad (E7-06 a E7-08), la publicación y consulta de anuncios por sección (E8-01 y E8-02) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
+Cubren E1 a E6, la solicitud de excepción, la consulta de su estado y las pendientes de la facultad (E7-06 a E7-08), la publicación, consulta, edición y retiro de anuncios por sección (E8-01 a E8-04) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -61,7 +61,8 @@ Cubren E1 a E6, la solicitud de excepción, la consulta de su estado y las pendi
 | Registrar la asistencia de una clase, consultarla y corregirla, y consultar el resumen por alumno (E5-01 a E5-04) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar mis marcas de asistencia y mi porcentaje (E5-05, E5-06) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — | — |
 | Publicar un anuncio para toda la sección (E8-01) | — | — | — | — | Sí, de sus secciones habilitadas para publicar | — | — | — |
-| Consultar anuncios de una sección (E8-01 y E8-02) | — | — | — | — | Sí, de sus secciones | Sí, con inscripción activa | — | — |
+| Consultar anuncios vigentes de una sección (E8-01 y E8-02) | — | — | — | — | Sí, de sus secciones | Sí, con inscripción activa | — | — |
+| Editar o retirar un anuncio (E8-03 y E8-04) | — | — | — | — | Sí, solo sus propios anuncios vigentes en secciones asignadas y habilitadas | — | — | — |
 | Evaluaciones y ponderaciones: crear, consultar, editar y eliminar (E6-01 a E6-05) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Ingresar notas oficiales (E6-06) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Ingresar notas pendientes de validación (E6-08) | — | — | — | — | — | — | Sí, de sus secciones y si la universidad usa roles de apoyo | — |

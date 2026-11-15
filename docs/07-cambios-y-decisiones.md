@@ -181,18 +181,18 @@ El Informe 4 respondió la Q2 de la Entrega 2: con el acta cerrada, el profesor 
 
 ## Anuncios del curso
 
-La publicación y la consulta del profesor (E8-01 y E8-02). Se definió:
+Las decisiones de publicación, consulta, edición y retiro de anuncios corresponden a E8-01 a E8-04.
 
 - **Una sola sección:** E8-01 exige publicar a una sección asignada completa. El servidor fija la sección, el autor y la fecha, y el flujo no tiene un destinatario individual.
 - **Lectura del alumno:** E8-01 exige que los alumnos inscritos vean el anuncio y su fecha. Por eso los alumnos con inscripción activa leen los anuncios en la misma pantalla de la sección, sin el formulario, aunque su lista propia sea E8-05. Como en Material y Asistencia, el profesor que recibe una sección por traspaso (E2-22) consulta sus anuncios, y el autor y la fecha se conservan.
 - **El autor:** cada anuncio muestra quién lo publicó, al profesor y al alumno. Se decidió en la revisión del PR #90: después de un traspaso, el profesor nuevo ve los anuncios del anterior y, sin el nombre, no sabría que no son suyos.
-- **Lo desactivado:** como el material, solo se publica en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos (409). Lo publicado se sigue consultando. Desactivar la universidad cierra la sesión de sus cuentas, como en el resto de la aplicación.
+- **Lo desactivado:** como el material, solo se publica, edita y retira en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos (409). Lo publicado se sigue consultando. Desactivar la universidad cierra la sesión de sus cuentas, como en el resto de la aplicación.
 - **Acceso:** "Anuncios" en el panel del curso, junto a Material y Asistencia, para el profesor y el alumno.
 
-Para el resto de la épica se decidió en la revisión del PR #90:
+La revisión del PR #90 acordó las reglas de edición, retiro y la lista del alumno.
 
-- **Eliminar (E8-04):** borrado lógico. El anuncio retirado guarda la fecha y quién lo retiró, en una migración de E8-04, y las consultas de E8-02 y E8-05 lo excluyen. Hasta entonces, el criterio 4 de E8-02 queda para E8-04.
-- **Después de un traspaso (E8-03 y E8-04):** cada profesor edita y elimina solo los anuncios que publicó; los del profesor anterior quedan como están.
+- **Eliminar (E8-04):** borrado lógico, acordado en la [revisión de #90](https://github.com/Reth01/berline-grupo04/pull/90#pullrequestreview-5907607385). La migración `0002_announcement_retiro_logico` registra fecha y responsable. El retiro excluye el anuncio de la consulta de profesor y alumno. La prueba de integración utiliza el endpoint `DELETE` y verifica que el anuncio desaparece de ambas consultas y que el resto permanece visible.
+- **Edición y traspaso (E8-03 y E8-04):** solo el autor que sigue asignado puede editar el título o el mensaje y retirar el anuncio. Al editar se registra la modificación y se conserva la fecha original, que determina el orden. Después de un traspaso, el profesor nuevo puede leer los anuncios anteriores, pero no modificarlos; el autor anterior pierde acceso si ya no está asignado.
 - **Ver anuncios (E8-05):** es una lista con los anuncios de todas las secciones donde el alumno está inscrito. La pantalla de cada sección no la reemplaza.
 
 ## Historial académico (E9)

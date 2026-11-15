@@ -11,3 +11,11 @@ export function getSectionAnnouncements(sectionId) {
 export function publishAnnouncement(sectionId, body) {
   return apiFetch(sectionUrl(sectionId), { method: "POST", body });
 }
+
+export function updateAnnouncement(id, body) {
+  return apiFetch(`/api/announcements/${id}/`, { method: "PATCH", body });
+}
+
+export function deleteAnnouncement(id) {
+  return apiFetch(`/api/announcements/${id}/`, { method: "DELETE" });
+}

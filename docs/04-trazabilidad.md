@@ -142,8 +142,10 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 
 | Historia | Pantalla | API | PR | Tablero |
 |---|---|---|---|---|
-| [E8-01 Publicar anuncio](https://trello.com/c/MxguYedu/142-e8-01-publicar-anuncio) | `/mis-cursos/<sectionId>/anuncios` | `POST announcements/sections/<id>/`; `GET announcements/sections/<id>/` para el alumno inscrito | [#90](https://github.com/Reth01/berline-grupo04/pull/90) | En revisión |
-| [E8-02 Consultar anuncios publicados](https://trello.com/c/LmD1LXUb/143-e8-02-consultar-anuncios-publicados) | `/mis-cursos/<sectionId>/anuncios` | `GET announcements/sections/<id>/` | [#90](https://github.com/Reth01/berline-grupo04/pull/90) | En revisión |
+| E8-01 Publicar anuncio | `/mis-cursos/<sectionId>/anuncios` | `POST announcements/sections/<id>/`; `GET announcements/sections/<id>/` para el alumno inscrito | #90 | Terminado |
+| E8-02 Consultar anuncios publicados | `/mis-cursos/<sectionId>/anuncios` | `GET announcements/sections/<id>/` | #90 | Terminado |
+| E8-03 Editar anuncio | Editar en `/mis-cursos/<sectionId>/anuncios` | `PATCH announcements/<id>/` | #91 | Terminado |
+| E8-04 Eliminar anuncio | Eliminar en `/mis-cursos/<sectionId>/anuncios` | `DELETE announcements/<id>/` | #91 | Terminado |
 
 ### Épica 9
 
@@ -237,7 +239,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-cursos/<sectionId>/asistencia/nueva` | Profesor | E5-01 |
 | `/mis-cursos/<sectionId>/asistencia/resumen` | Profesor | E5-04 |
 | `/mis-cursos/<sectionId>/asistencia/<classId>` | Profesor | E5-01, E5-02, E5-03 |
-| `/mis-cursos/<sectionId>/anuncios` | Profesor asignado y alumno con inscripción activa | E8-01 y E8-02 |
+| `/mis-cursos/<sectionId>/anuncios` | Profesor asignado; alumno con inscripción activa (solo lectura) | E8-01 a E8-04 |
 | `/coordinacion/por-aprobar` | Admin de Carrera | E3-07, E3-08, E3-09 |
 | `/coordinacion/cronogramas/<id>` | Admin de Carrera | E3-07, E3-08, E3-09 |
 | `/directorio/login` | Directorio | E10-01 |

@@ -1,7 +1,9 @@
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
@@ -15,7 +17,9 @@ from materials.services import upload_blocker
 from organization.views import _get_or_404
 
 from .models import Announcement
-from .serializers import AnnouncementPublishSerializer, AnnouncementSerializer
+from .serializers import AnnouncementSerializer, AnnouncementWriteSerializer
+
+ANNOUNCEMENT_NOT_FOUND = 'El anuncio no existe.'
 
 
 class ReadOrPublish(BasePermission):
@@ -50,13 +54,16 @@ def section_announcements(request, pk):
 
     staff = is_professor and section.professor_id == user.pk
     blocker = upload_blocker(section) if staff else None
+    can_publish = staff and blocker is None
     return Response({
         'section': SectionSerializer(section).data,
         'viewer': 'staff' if staff else 'student',
-        'can_publish': staff and blocker is None,
+        'can_publish': can_publish,
         'publish_blocker': blocker,
         'announcements': AnnouncementSerializer(
-            section.announcements.select_related('author__profile'), many=True,
+            section.announcements.active().select_related('author__profile'),
+            many=True,
+            context={'publisher_id': user.pk if can_publish else None},
         ).data,
     })
 
@@ -69,9 +76,51 @@ def _publish(request, sections, pk):
     if blocker is not None:
         return Response({'detail': blocker}, status=status.HTTP_409_CONFLICT)
 
-    serializer = AnnouncementPublishSerializer(data=request.data)
+    serializer = AnnouncementWriteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     announcement = Announcement.objects.create(
         section=section, author=request.user, **serializer.validated_data,
     )
-    return Response(AnnouncementSerializer(announcement).data, status=status.HTTP_201_CREATED)
+    return Response(
+        AnnouncementSerializer(announcement, context={'publisher_id': request.user.pk}).data,
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([HasRole(Role.PROFESSOR), IsNotSuperAdmin])
+@transaction.atomic
+def announcement_detail(request, pk):
+    """Edita o retira un anuncio vigente del propio profesor asignado (E8-03 y E8-04)."""
+    user = request.user
+    announcements = Announcement.objects.active().filter(author=user)
+    sections = _sections(user).filter(
+        professor=user, pk__in=announcements.filter(pk=pk).values('section_id'),
+    )
+    # El mismo bloqueo que al publicar. Con él tomado se vuelve a leer el anuncio: si otra
+    # solicitud ya lo retiró, ni PATCH ni DELETE pueden modificarlo.
+    section = _get_or_404(sections.select_for_update(of=('self',)), ANNOUNCEMENT_NOT_FOUND)
+    announcement = _get_or_404(
+        announcements.select_related('author__profile'), ANNOUNCEMENT_NOT_FOUND, pk=pk, section=section,
+    )
+    blocker = upload_blocker(section)
+    if blocker is not None:
+        return Response({'detail': blocker}, status=status.HTTP_409_CONFLICT)
+
+    if request.method == 'DELETE':
+        announcement.deleted_at = timezone.now()
+        announcement.deleted_by = user
+        announcement.save(update_fields=['deleted_at', 'deleted_by'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    serializer = AnnouncementWriteSerializer(data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    changes = serializer.validated_data
+    if not changes:
+        raise ValidationError({'detail': 'Envía un título o un mensaje para editar el anuncio.'})
+
+    for field, value in changes.items():
+        setattr(announcement, field, value)
+    announcement.updated_at = timezone.now()
+    announcement.save(update_fields=[*changes, 'updated_at'])
+    return Response(AnnouncementSerializer(announcement, context={'publisher_id': user.pk}).data)

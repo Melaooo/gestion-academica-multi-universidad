@@ -114,7 +114,8 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E10-04, E10-05 y E10-06: reporte de notas por curso y reportes de rendimiento por facultad y por carrera | Domingo Huidobro |
 | E9-01 a E9-05: historial académico | Francisco Castillo |
 | E8-01 y E8-02: publicación y consulta de anuncios | Enzo Palavicino |
-| El resto de E7, y E8-03 a E8-05: auditoría y cierre de actas, y editar, eliminar y ver anuncios | Sin asignar todavía |
+| E8-03 y E8-04: edición y retiro de anuncios | Enzo Palavicino |
+| El resto de E7 y E8-05: auditoría y cierre de actas, y ver anuncios | Sin asignar todavía |
 
 Cada carpeta del código tiene un responsable, y un cambio en una carpeta ajena se acuerda antes con esa persona.
 
@@ -187,7 +188,7 @@ El repositorio es privado y está en una cuenta gratuita, así que GitHub no apl
 | Informe 4 o reparto de la Entrega 5 | Ahora | Detalle |
 |---|---|---|
 | Reparto por capa: backend (P1 a P4), frontend (P5 a P7) e integración (P8) | Grupos full-stack por épica | Cada grupo programa el backend y el frontend de sus historias ([Organización del equipo](#organización-del-equipo)). |
-| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02; E5-03 y E5-04; E5-05 y E5-06; E8-01 y E8-02 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. En E8, la publicación y la consulta juntas permiten comprobar que el anuncio llega a los alumnos inscritos. |
+| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02; E5-03 y E5-04; E5-05 y E5-06; E8-01 y E8-02; E8-03 y E8-04 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. Editar y retirar comparten el control de autor y sección y se comprueban sobre el mismo anuncio publicado. |
 | Ramas solo desde `develop` | También desde otra rama de trabajo, con merge commit hacia ella | Para trabajar en paralelo sobre una misma funcionalidad, como E2-18 a E2-21 (PR #46). |
 | Sin CI | GitHub Actions en cada PR (PR #4) | No se integra un PR con el CI en rojo. |
 | Plantilla de PR con tarjeta, responsables, tipo, descripción y cómo probar | Plantilla con tarjeta, épica, tipo, descripción y cómo probar | Ver [la plantilla](#pull-requests-revisión-y-merge). |

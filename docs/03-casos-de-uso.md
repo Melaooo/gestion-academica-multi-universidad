@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-08, de E8-01 y E8-02, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-08, de E8-01 a E8-04, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -1867,7 +1867,7 @@ Como Admin de Facultad, quiero ver las solicitudes de excepción pendientes, par
 
 ## Épica 8: Anuncios del curso
 
-El profesor publica anuncios para una de sus secciones y los alumnos inscritos los leen, sin mensajería uno a uno. Por ahora están la publicación y la consulta del profesor (E8-01 y E8-02), en la pantalla de cada sección. Siguen pendientes editar y eliminar un anuncio (E8-03 y E8-04) y la lista del alumno con los anuncios de todas sus secciones (E8-05). Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#anuncios-del-curso).
+En la pantalla de cada sección, el profesor asignado publica, consulta, edita y retira anuncios (E8-01 a E8-04), y los alumnos con inscripción activa consultan los anuncios vigentes. La lista de anuncios de todas las secciones del alumno (E8-05) queda pendiente. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#anuncios-del-curso).
 
 - Un anuncio es de una sección y tiene título, mensaje, quién lo publicó y cuándo. La sección, el autor y la fecha los fija el servidor.
 - Lo publica el profesor responsable de la sección, y lo leen él y los alumnos con inscripción activa.
@@ -1908,7 +1908,47 @@ Como Profesor, quiero consultar los anuncios que he publicado, para revisar las 
 - La pantalla de E8-01, `/mis-cursos/<id>/anuncios`, lista los anuncios de la sección, del más reciente al más antiguo (criterio 1). API: `GET /api/announcements/sections/<id>/`. Cada sección del profesor tiene la suya, desde "Anuncios" en su panel del curso. Sin anuncios, la pantalla dice «Todavía no hay anuncios en esta sección.».
 - El encabezado dice el curso, la sección y el período, y cada anuncio, su fecha de publicación y quién lo publicó (criterio 2).
 - Solo se consultan las secciones que el profesor tiene asignadas (criterio 3): otra sección o una de otra universidad responden 404, y el ayudante, el corrector y el SuperAdmin reciben 403. Los anuncios son de la sección: si se traspasa (E2-22), el profesor nuevo ve los que publicó el anterior, con su nombre, y el anterior deja de verlos. Una sección desactivada se sigue consultando.
-- Criterio 4: se cumple con E8-04, que agrega el retiro de un anuncio y lo excluye de esta consulta. Por ahora un anuncio no se puede eliminar.
+- Criterio 4. `test_retirar_por_api_oculta_solo_el_anuncio_elegido_a_profesor_y_alumno` publica dos anuncios y retira uno con `DELETE /api/announcements/<id>/`. Después, `GET` lista solo el otro anuncio para el profesor y el alumno inscrito. [Pruebas de anuncios](../backend/announcements/tests.py).
+
+### E8-03 · Editar anuncio
+
+Como Profesor, quiero editar un anuncio publicado, para corregir información cuando sea necesario.
+
+**Criterios de aceptación**
+
+1. El profesor puede editar un anuncio publicado en una sección que tiene asignada.
+2. Los cambios se reflejan en la versión visible para los alumnos.
+3. La edición afecta únicamente al anuncio seleccionado.
+4. Un profesor no puede editar anuncios de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- Desde «Anuncios» en el panel del curso, el profesor asignado pulsa «Editar» en un anuncio propio vigente. El formulario precarga el título y el mensaje y permite guardar o cancelar. `PATCH /api/announcements/<id>/` admite uno o ambos campos, con los límites de publicación, y devuelve 200 (criterio 1). `test_editar_parcialmente_y_validar_sin_modificar_ante_error` comprueba la edición parcial y las validaciones.
+- Al consultar la sección por `GET /api/announcements/sections/<id>/`, el alumno con inscripción activa ve el texto actualizado y la fecha original (criterio 2).
+- La API actualiza el anuncio indicado y registra `updated_at`. Conserva autor, sección y fecha de publicación. La pantalla reemplaza solo la fila editada y conserva el orden. `test_editar_anuncio_conserva_autor_seccion_fecha_y_otros_anuncios` comprueba el resultado para el alumno y que el otro anuncio no cambia (criterios 2 y 3).
+- Se requiere el rol Profesor, la asignación vigente y la autoría. Una sección ajena o de otra universidad responde 404. Tras un traspaso, el profesor nuevo puede leer los anuncios del anterior, pero el endpoint no le permite modificarlos. Lo verifican `test_gestionar_responde_404_fuera_del_alcance_o_inexistente` y `test_traspasar_seccion_transfiere_acceso_pero_conserva_autoria_y_fecha` (criterio 4).
+- Los usuarios autenticados sin permiso de Profesor, el SuperAdmin y las cuentas de una universidad desactivada reciben 403. Si la sección, su período, curso, carrera o facultad están desactivados, la API responde 409 y la pantalla oculta la acción «Editar».
+- Las [pruebas de la pantalla](../frontend/src/features/announcements/AnnouncementsPage.test.jsx) verifican el formulario precargado, cancelar, guardar y mostrar errores. Las [pruebas de la API](../backend/announcements/tests.py) ejecutan el endpoint real.
+
+### E8-04 · Eliminar anuncio
+
+Como Profesor, quiero eliminar un anuncio, para retirar una comunicación que ya no deba mostrarse.
+
+**Criterios de aceptación**
+
+1. El profesor puede eliminar un anuncio publicado en una sección que tiene asignada.
+2. Después de eliminarlo, el anuncio deja de ser visible para los alumnos.
+3. La eliminación afecta únicamente al anuncio seleccionado.
+4. Un profesor no puede eliminar anuncios de una sección que no tiene asignada.
+
+**En la aplicación**
+
+- En «Anuncios», el profesor asignado pulsa «Eliminar» en un anuncio propio vigente. La pantalla identifica el anuncio en un diálogo y permite cancelar sin retirarlo. Al confirmar, `DELETE /api/announcements/<id>/` responde 204 y conserva la fila con `deleted_at` y `deleted_by` (criterio 1).
+- La consulta `GET /api/announcements/sections/<id>/` excluye el anuncio retirado para el profesor y los alumnos inscritos (criterio 2). La lista del profesor se actualiza al confirmar la operación.
+- La prueba `test_retirar_por_api_oculta_solo_el_anuncio_elegido_a_profesor_y_alumno` usa el `DELETE` real y verifica que se conserva el otro anuncio de la sección y el de otra sección, así como la fecha y el responsable del retiro (criterios 1 a 3). `test_no_permitir_editar_ni_retirar_de_nuevo_un_anuncio_retirado` verifica el 404 en intentos posteriores.
+- Solo el autor con rol Profesor y asignación vigente puede retirar el anuncio. Una sección ajena o de otra universidad responde 404. Tras un traspaso, el profesor nuevo lee los anuncios anteriores, pero no puede retirarlos. Lo verifican `test_gestionar_responde_404_fuera_del_alcance_o_inexistente` y `test_traspasar_seccion_transfiere_acceso_pero_conserva_autoria_y_fecha` (criterio 4).
+- Los usuarios autenticados sin permiso de Profesor, el SuperAdmin y las cuentas de una universidad desactivada reciben 403. Si la sección, su período, curso, carrera o facultad están desactivados, la API responde 409 y la pantalla oculta la acción «Eliminar».
+- Las [pruebas de la pantalla](../frontend/src/features/announcements/AnnouncementsPage.test.jsx) verifican la confirmación, la cancelación, los errores y la actualización de la lista. Las [pruebas de la API](../backend/announcements/tests.py) verifican la exclusión para ambos roles.
 
 ---
 
@@ -2194,4 +2234,4 @@ Las historias que siguen todavía no tienen código aprobado. Sus historias comp
 | Épica | Historias |
 |---|---|
 | **E7 · Auditoría y cierre de actas** (5 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
-| **E8 · Anuncios del curso** (3 pendientes) | E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
+| **E8 · Anuncios del curso** (1 pendiente) | E8-05 Ver anuncios |

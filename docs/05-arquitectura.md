@@ -56,7 +56,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio y el estado de las actas | E6-01 a E6-12, E7-04 y E7-05 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
-| `announcements` | `/api/announcements/` | Publicaciones de una sección: el profesor asignado publica; él y sus alumnos inscritos consultan | E8-01, E8-02 |
+| `announcements` | `/api/announcements/` | Publicación y consulta por sección; edición y retiro de anuncios propios por el profesor asignado | E8-01 a E8-04 |
 | `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad, carrera y curso del Admin de Universidad, filtrables por período | E10-01 a E10-07 |
 | `exceptions` | `/api/exceptions/` | Solicitudes de excepción para cambiar una nota oficial después del cierre del acta | E7-06 a E7-08 |
 
@@ -74,7 +74,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
 | `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
-| `features/announcements` | Publicación y consulta de anuncios en `/mis-cursos/<sectionId>/anuncios`, con formulario solo para el profesor asignado y si la sección admite publicaciones |
+| `features/announcements` | Publicación, consulta, edición y retiro en `/mis-cursos/<sectionId>/anuncios`. La edición y el retiro solo aparecen en los anuncios propios del profesor asignado |
 | `features/exceptions` | Excepciones de una sección: el profesor pide cambiar una nota oficial, con la nota propuesta y una justificación, y consulta el estado de sus solicitudes; el Admin de Facultad ve las pendientes de su facultad |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 | `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente; reporte de notas por curso y sección (Admin de Facultad); reporte de rendimiento por facultad y por curso (Admin de Universidad) |
@@ -118,6 +118,7 @@ erDiagram
     User ||--o{ MaterialEvent : "quién"
     Section ||--o{ Announcement : "anuncios"
     User ||--o{ Announcement : "autor"
+    User |o--o{ Announcement : "retirado por"
     Section ||--o{ ClassSession : "clases"
     User ||--o{ ClassSession : "registrada por"
     ClassSession ||--o{ AttendanceRecord : "marcas"
@@ -228,6 +229,7 @@ erDiagram
         string body
         datetime created_at
         datetime updated_at
+        datetime deleted_at
     }
     ClassSession {
         date date
@@ -260,7 +262,7 @@ El SuperAdmin y el Directorio no tienen una universidad propia (`User.university
 
 `ClassSession` es una clase de la sección en una fecha, con quién la registró y cuándo. `AttendanceRecord` es la marca de un alumno en esa clase: Presente, Ausente o Justificado. Cuelga de la inscripción, como la nota, así que se conserva si el alumno se desinscribe. `AttendanceEvent` registra cada corrección de una marca (E5-03), con la marca anterior, la nueva, quién y cuándo.
 
-`Announcement` pertenece a una sección y conserva a su autor aunque la sección se traspase. Las dos relaciones usan `PROTECT`. El servidor fija `created_at` al publicar y deja `updated_at` nulo, para E8-03; la consulta ordena por fecha e id descendentes. Su universidad es la del período de la sección. El retiro de E8-04 agregará la fecha y quién lo retiró ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#anuncios-del-curso)).
+`Announcement` pertenece a una sección y conserva su autor y fecha de publicación aunque se edite o la sección se traspase. `updated_at` se fija al editar. Los retiros conservan la fila en PostgreSQL y registran `deleted_at` y `deleted_by` juntos; las relaciones usan `PROTECT`. La universidad es la del período de la sección. La consulta excluye retirados y conserva el orden por fecha de publicación e ID descendentes.
 
 `ExceptionRequest` es la solicitud de un profesor para cambiar una nota oficial (E7-06 a E7-10). Guarda la nota que había al pedirla (`previous_value`), la propuesta, la justificación, su estado (Pendiente, Aprobada, Rechazada o Aplicada) y el motivo si se rechaza, con quién la pidió y quién la resolvió, y cuándo. Cuelga de la nota, y las resueltas se conservan. Una señal de `exceptions` sobre `AcademicPeriod` aplica las pendientes cuando el acta del período se reabre, en la misma transacción que guarda el período; `academics` no depende de `exceptions`.
 
@@ -289,6 +291,8 @@ Formato de errores, el de Django REST Framework:
 - Todos los mensajes están en español.
 
 Para anuncios, `GET /api/announcements/sections/<id>/` devuelve la sección con su curso y período, cómo entra quien pide (`viewer`), si puede publicar y, si no, por qué (`can_publish` y `publish_blocker`), y la lista de anuncios. Cada anuncio trae su título, su mensaje, su fecha y quién lo publicó (`author`: id, correo y nombre). El `POST` a la misma ruta valida `title` (hasta 150 caracteres) y `body` (hasta 5000), y responde el anuncio creado con 201. Una sección fuera del alcance responde 404, y una desactivada, o con algo de lo que depende desactivado, no recibe anuncios (409) pero se sigue consultando.
+
+`PATCH /api/announcements/<id>/` acepta título o mensaje, aplica las mismas validaciones de publicación y devuelve el anuncio actualizado (200). `DELETE` en esa ruta lo retira (204); un retirado ya no es editable ni se puede retirar de nuevo (404). Ambas operaciones requieren al autor con rol Profesor y asignación vigente, y respetan el bloqueo por estructura desactivada (409). Cada anuncio vigente incluye `updated_at` y `can_manage` para que la pantalla sepa si presenta las acciones.
 
 ## Seguridad
 

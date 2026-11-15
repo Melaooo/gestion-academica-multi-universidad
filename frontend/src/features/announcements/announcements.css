@@ -45,3 +45,19 @@
   margin: 8px 0 0;
   white-space: pre-wrap;
 }
+
+.sga-announcement-list .sga-announcement-form,
+.sga-announcement-actions {
+  margin-top: 12px;
+}
+
+.sga-announcement-form h4 {
+  font-size: var(--sga-fs-card);
+  margin: 0;
+}
+
+.sga-announcement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
