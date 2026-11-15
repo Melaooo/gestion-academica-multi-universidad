@@ -1,20 +1,26 @@
 import { useState } from "react";
+import { useOutletContext } from "react-router-dom";
 
 import { apiFetch } from "../../api/client";
 import { usePageTitle } from "../../components/AppShell";
 import { Button, Card, FormError, Notice, PageActions, PasswordField, focusFirstError } from "../../components/ui";
+import { isDirectorio } from "./session";
 import "./platform.css";
 
 const errorText = (value) => (Array.isArray(value) ? value.join(" ") : value);
 
-// Cambio de la contraseña propia (E1-29). Está en el área institucional, así que el
-// SuperAdmin no llega aquí; la API también lo rechaza. La sesión sigue abierta después.
+// Cambio de la contraseña propia (E1-29). Está en el área de la cuenta (AccountArea): entran
+// los usuarios institucionales y el Directorio, y el SuperAdmin no llega aquí; la API también
+// lo rechaza. La sesión sigue abierta después.
 export default function ChangePasswordPage() {
+  const { session } = useOutletContext();
+  // El Directorio no tiene /inicio: vuelve a su resumen.
+  const home = isDirectorio(session) ? "/directorio" : "/inicio";
   // Errores de la API: uno por campo, o un detail general.
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
   const [changed, setChanged] = useState(false);
-  usePageTitle("Cambiar mi contraseña", [{ label: "Inicio", to: "/inicio" }, { label: "Cambiar mi contraseña" }]);
+  usePageTitle("Cambiar mi contraseña", [{ label: "Inicio", to: home }, { label: "Cambiar mi contraseña" }]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -82,7 +88,7 @@ export default function ChangePasswordPage() {
             <Button type="submit" size="lg" pending={sending}>
               Cambiar contraseña
             </Button>
-            <Button variant="secondary" size="lg" to="/inicio">
+            <Button variant="secondary" size="lg" to={home}>
               Cancelar
             </Button>
           </PageActions>

@@ -35,7 +35,7 @@ Al compartir el origen, la sesión de Django y el token CSRF funcionan sin CORS 
 | Servidor | Gunicorn, con WhiteNoise para los archivos estáticos | Gunicorn 26, WhiteNoise 6.12 |
 | Contenedores | Docker y Docker Compose | — |
 | Despliegue | Render: un Web Service con el runtime Python 3 nativo y Render Postgres | Plan Free |
-| Pruebas | Pruebas de Django (backend), Vitest con Testing Library y jsdom (frontend) | Vitest 5 |
+| Pruebas | Pruebas de Django (backend), Vitest con Testing Library y jsdom (frontend); cobertura con coverage.py y con Vitest y V8 | Vitest 5, coverage.py 7 |
 | Integración continua | GitHub Actions | — |
 
 Las dependencias van con versión fija en `requirements.txt` y `frontend/package-lock.json`.
@@ -47,14 +47,14 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | Backend (`backend/`) | Prefijo de la API | Contenido | Historias |
 |---|---|---|---|
 | `config` | — | Configuración, URLs generales, health check y entrega del frontend | — |
-| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E10-01 |
-| `institutions` | `/api/institutions/` | Universidades y sus administradores | E1-03 a E1-09 |
+| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, cambio de contraseña, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E1-29, E10-01 |
+| `institutions` | `/api/institutions/` | Universidades, su configuración (roles de apoyo, asistencia mínima y paleta de colores) y sus administradores | E1-03 a E1-09, E1-30 |
 | `organization` | `/api/organization/` | Facultades, carreras y sus administradores | E1-12 a E1-24 |
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
-| `academics` | `/api/academics/` | Períodos, cursos, secciones, planta docente, inscripciones, ayudantes y correctores | E2-01 a E2-22 |
+| `academics` | `/api/academics/` | Períodos y el estado de sus actas, cursos, secciones, planta docente, inscripciones, ayudantes y correctores, y el historial académico del alumno | E2-01 a E2-22, E7-11, E9-01 a E9-03 |
 | `syllabus` | `/api/syllabus/` | Syllabus del curso, estructura de la sección y su revisión | E3-01 a E3-14 |
-| `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio, el estado de las actas, el historial de cambios de notas y la auditoría del curso | E6-01 a E6-12, E7-01 a E7-05 |
-| `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
+| `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio, el estado de las actas, el historial de cambios de notas y la auditoría del curso | E6-01 a E6-12, E7-01 a E7-05, E7-11 |
+| `materials` | `/api/materials/` | Material de cada sección, también el de las secciones cursadas, y el registro de lo que se hace con él | E4-01 a E4-06, E9-04, E9-05 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
 | `announcements` | `/api/announcements/` | Publicación y gestión por sección para el profesor asignado, y consulta de anuncios vigentes para el alumno inscrito | E8-01 a E8-05 |
 | `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad, carrera y curso del Admin de Universidad, filtrables por período | E10-01 a E10-07 |
@@ -66,18 +66,18 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `router.jsx`, `App.jsx` | Router principal: junta las rutas de cada feature y carga la sesión |
 | `components/AppShell.jsx`, `components/navigation.js` | Marco común de todas las pantallas salvo los inicios de sesión: barra de navegación, panel según el rol y barra superior |
 | `components/ui/`, `styles/` | Componentes base (botones, campos, tablas, diálogos, avisos, filtros) y los tokens del sistema de diseño, documentado en `frontend/DESIGN.md` |
-| `features/platform` | Inicio de sesión, panel de inicio, mi universidad y el área SuperAdmin |
+| `features/platform` | Inicio de sesión, panel de inicio, cambio de contraseña, mi universidad con su paleta de colores y el área SuperAdmin |
 | `features/organization` | Facultades, carreras y sus administradores |
 | `features/users` | Usuarios de la universidad |
-| `features/academics` | Períodos, cursos, secciones, planta docente, inscripciones, mis secciones y apoyo |
-| `features/syllabus` | Mis cursos, syllabus, cronograma y revisión del Admin de Carrera |
-| `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
-| `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
+| `features/academics` | Períodos con el estado de sus actas, cursos, secciones, planta docente, inscripciones, mis secciones, apoyo e historial académico |
+| `features/syllabus` | Mis cursos, syllabus (en PDF o redactado), cronograma y revisión del Admin de Carrera |
+| `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas, mis notas, actas, historial de cambios de notas y auditoría del curso |
+| `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno, también desde su historial |
 | `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
 | `features/announcements` | Publicación, consulta, edición y retiro en `/mis-cursos/<sectionId>/anuncios`. La edición y el retiro solo aparecen en los anuncios propios del profesor asignado. `/mis-anuncios` reúne los anuncios vigentes del alumno |
 | `features/exceptions` | Excepciones de una sección: el profesor pide cambiar una nota oficial, con la nota propuesta y una justificación, y consulta el estado de sus solicitudes; el Admin de Facultad ve las pendientes de su facultad y las rechaza con un motivo |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
-| `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente; reporte de notas por curso y sección (Admin de Facultad); reporte de rendimiento por facultad y por curso (Admin de Universidad) |
+| `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente; reporte de notas por curso y sección (Admin de Facultad); reporte de rendimiento por facultad, por carrera y por curso (Admin de Universidad) |
 
 ## Modelo de datos
 
@@ -337,7 +337,8 @@ En cada despliegue, `build.sh` compila el frontend, instala el backend, ejecuta 
 
 - Backend: pruebas de Django por app (`python manage.py test`), con PostgreSQL. Cada endpoint se prueba al menos con el caso que funciona, un rol sin permiso y un usuario de otra universidad.
 - Frontend: Vitest con Testing Library y jsdom (`npm test`), en archivos `*.test.js` y `*.test.jsx` junto a cada pantalla.
-- CI (`.github/workflows/ci.yml`), en cada PR y push hacia `develop` y `main`: revisa que no falten migraciones (`makemigrations --check`), corre las pruebas del backend con PostgreSQL 18 y las del frontend, y compila el frontend. No se integra un PR con el CI en rojo.
+- Cobertura: `coverage run manage.py test` y `coverage report` en el backend, y `npm run test:coverage` en el frontend. Cómo verla y la cobertura actual están en el [README](../README.md).
+- CI (`.github/workflows/ci.yml`), en cada PR y push hacia `develop` y `main`: revisa que no falten migraciones (`makemigrations --check`), corre las pruebas del backend con PostgreSQL 18 y las del frontend midiendo la cobertura, y compila el frontend. Falla si la cobertura baja de los mínimos: 95 % en el backend (`fail_under` en `backend/.coveragerc`) y, en el frontend, 95 % de statements, líneas y funciones y 90 % de ramas (`thresholds` en `frontend/vite.config.js`). No se integra un PR con el CI en rojo.
 
 ## Datos de prueba
 

@@ -1,3 +1,4 @@
+import AccountArea from "./AccountArea";
 import ChangePasswordPage from "./ChangePasswordPage";
 import EditUniversityPage from "./EditUniversityPage";
 import HomePage from "./HomePage";
@@ -26,8 +27,12 @@ export const platformRoutes = [
     children: [
       { path: "inicio", element: <HomePage /> },
       { path: "mi-universidad", element: <MyUniversityPage /> },
-      { path: "mi-cuenta/contrasena", element: <ChangePasswordPage /> },
     ],
+  },
+  {
+    // Cambiar la contraseña propia: los usuarios institucionales y también el Directorio.
+    element: <AccountArea />,
+    children: [{ path: "mi-cuenta/contrasena", element: <ChangePasswordPage /> }],
   },
   {
     path: "superadmin",

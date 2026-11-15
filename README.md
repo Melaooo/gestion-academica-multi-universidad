@@ -4,7 +4,7 @@ Proyecto del equipo **Berliné (Grupo 4)** para ICC 4204 – Introducción a la 
 
 Plataforma web que centraliza la gestión académica de dos universidades: cursos, syllabus, materiales, notas, asistencia, anuncios y reportes, con acceso según rol y datos separados por institución.
 
-La primera iteración (Entrega 5) implementa las Épicas 1 a 3: acceso y plataforma multi-universidad, creación y mantenimiento de cursos, y syllabus con su aprobación. La documentación del proyecto, con las historias, los roles, la arquitectura y el proceso, está en [docs/](docs/README.md).
+La primera iteración (Entrega 5) implementó las Épicas 1 a 3: acceso y plataforma multi-universidad, creación y mantenimiento de cursos, y syllabus con su aprobación. La segunda (17 de noviembre de 2026) agrega las Épicas 4 a 10: material, asistencia, notas, auditoría y cierre de actas, anuncios, historial académico y reportes; de ellas solo falta integrar E7-09 (aprobar una excepción). La documentación del proyecto, con las historias, los roles, la arquitectura y el proceso, está en [docs/](docs/README.md).
 
 ## Stack
 
@@ -22,12 +22,14 @@ backend/
   institutions/      Universidades
   organization/      Facultades y carreras
   user_management/   Administradores y usuarios
-  academics/         Períodos, cursos y secciones
+  academics/         Períodos, cursos, secciones e historial académico
   syllabus/          Syllabus y planificación
-  grades/            Evaluaciones, ponderaciones y notas
+  grades/            Evaluaciones, ponderaciones, notas, actas y auditoría
   materials/         Material de la sección
   attendance/        Asistencia
-  reports/           Reportes y métricas (área Directorio)
+  announcements/     Anuncios por sección
+  reports/           Reportes y métricas
+  exceptions/        Excepciones para cambiar una nota con el acta cerrada
 
 frontend/
   DESIGN.md          Sistema de diseño
@@ -35,16 +37,18 @@ frontend/
     api/             Cliente para llamar a la API
     components/      Marco común (navegación por rol) y componentes base
     features/
-      platform/      Inicio de sesión, panel, mi universidad y área SuperAdmin
+      platform/      Inicio de sesión, panel, cambio de contraseña, mi universidad y área SuperAdmin
       organization/  Facultades y carreras
       users/         Usuarios de la universidad
-      academics/     Períodos, cursos, secciones, inscripciones, ayudantes y correctores
+      academics/     Períodos, cursos, secciones, inscripciones, ayudantes, correctores e historial académico
       assignments/   Reservada; las asignaciones quedaron en academics/
       syllabus/      Syllabus, cronograma y aprobación
-      grades/        Evaluaciones, ponderaciones y notas
+      grades/        Evaluaciones, ponderaciones, notas, actas y auditoría
       materials/     Material de la sección
       attendance/    Asistencia
+      announcements/ Anuncios por sección
       reports/       Reportes y métricas, área Directorio
+      exceptions/    Excepciones para cambiar una nota con el acta cerrada
 
 docs/                Documentación del proyecto
 ```
@@ -79,6 +83,7 @@ Son cuentas exclusivamente de demostración, con contraseñas públicas: no se u
 | `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `decano-prueba` |
 | `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |
 | `profesor@prueba.cl`, `profesor2@prueba.cl` | Profesor | `profesor-prueba`, `profesor2-prueba` |
+| `profesor3@prueba.cl` | Profesor de Psicología | `profesor3-prueba` |
 | `alumno@prueba.cl`, `alumno2@prueba.cl`, `alumno3@prueba.cl` | Alumno | `alumno-prueba`, `alumno2-prueba`, `alumno3-prueba` |
 | `ayudante@prueba.cl` | Ayudante | `ayudante-prueba` |
 | `corrector@prueba.cl` | Corrector | `corrector-prueba` |
@@ -86,7 +91,7 @@ Son cuentas exclusivamente de demostración, con contraseñas públicas: no se u
 | `profesor@ensayo.cl` | Profesor | `profesor-ensayo` |
 | `alumno@ensayo.cl` | Alumno | `alumno-ensayo` |
 
-Incluyen además períodos, cursos, secciones e inscripciones de las dos universidades; el detalle está en [docs/05-arquitectura.md](docs/05-arquitectura.md#datos-de-prueba).
+Incluyen además períodos, cursos, secciones e inscripciones de las dos universidades, y datos de E3 a E10 para que cada pantalla tenga algo que mostrar; el detalle está en [docs/05-arquitectura.md](docs/05-arquitectura.md#datos-de-prueba).
 
 Para crear el SuperAdmin de la plataforma, con la contraseña en la variable `DJANGO_SUPERADMIN_PASSWORD`:
 
@@ -138,8 +143,8 @@ Cobertura al 15 de noviembre de 2026, con las dos suites en verde:
 
 | | Statements | Líneas | Funciones | Ramas | Pruebas |
 |---|---:|---:|---:|---:|---:|
-| Backend (coverage.py) | 99 % | 99 % | — | — | 2.230 |
-| Frontend (Vitest + V8) | 96,7 % | 97,8 % | 96,1 % | 91,4 % | 1.110 |
+| Backend (coverage.py) | 99 % | 99 % | — | — | 2.231 |
+| Frontend (Vitest + V8) | 96,7 % | 97,8 % | 96,1 % | 91,5 % | 1.112 |
 
 El CI ejecuta las pruebas con cobertura y falla si baja de los mínimos: 95 % en el backend (`fail_under` en `backend/.coveragerc`) y 95 % de statements, líneas y funciones, y 90 % de ramas, en el frontend (`thresholds` en `frontend/vite.config.js`).
 

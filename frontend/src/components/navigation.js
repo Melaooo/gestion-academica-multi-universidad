@@ -19,7 +19,8 @@ export function roleFor(session, pathname) {
   if (!session?.authenticated) return null;
   const roles = session.user.roles;
   if (isSuperadmin(session) && pathname.startsWith("/superadmin")) return "superadmin";
-  if (isDirectorio(session) && pathname.startsWith("/directorio")) return "directorio";
+  // El Directorio también cambia su contraseña en /mi-cuenta (E1-29), con su propio panel.
+  if (isDirectorio(session) && startsWithAny(pathname, ["/directorio", "/mi-cuenta"])) return "directorio";
   if (startsWithAny(pathname, PROGRAM_ADMIN_PATHS) && roles.includes("program_admin")) return "program_admin";
   if (startsWithAny(pathname, PROFESSOR_PATHS) && roles.includes("professor")) return "professor";
   if (startsWithAny(pathname, ["/mis-cursos", "/mis-notas", "/mi-historial", "/mis-anuncios"]) && roles.includes("student")) return "student";
@@ -65,11 +66,12 @@ export function railFor(session, pathname) {
     student: "/mis-cursos",
   }[role];
   const coursesActive = startsWithAny(pathname, [...PROGRAM_ADMIN_PATHS.filter((p) => p !== "/mi-carrera"), ...PROFESSOR_PATHS, ...SUPPORT_PATHS, "/periodos", "/mis-anuncios"]);
-  // Cuenta: cambiar la contraseña propia (E1-29), para todos menos el SuperAdmin.
+  // Cuenta: cambiar la contraseña propia (E1-29), para todos menos el SuperAdmin: los usuarios
+  // institucionales y el Directorio, que no tiene universidad.
   const accountActive = startsWithAny(pathname, ["/mi-cuenta"]);
 
   return [
-    session && isInstitutional(session)
+    session && (isInstitutional(session) || isDirectorio(session))
       ? { label: "Cuenta", icon: "account", to: "/mi-cuenta/contrasena", active: accountActive }
       : { label: "Cuenta", icon: "account", disabled: true },
     { label: "Panel", icon: "panel", to: home, active: pathname === home || (admin && !coursesActive && !accountActive) },

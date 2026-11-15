@@ -1,6 +1,6 @@
 # Cambios y decisiones
 
-Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar E1 a E6, el cierre de actas, la solicitud de excepción, la consulta de su estado, las excepciones pendientes y su rechazo (E7-04 a E7-08 y E7-10) y el Directorio de la Épica 10, y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
+Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al implementar las historias de E1 a E10 (todas salvo E7-09, en revisión), incluidos los cambios solicitados por el cliente (E1-30, E3-14 y E7-11), y qué queda pendiente. Las decisiones de cada historia también están en los comentarios de su tarjeta y en su ficha de [03-casos-de-uso.md](03-casos-de-uso.md).
 
 ## Resumen
 
@@ -11,11 +11,18 @@ Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al
 | [Eliminar o desactivar](#eliminar-o-desactivar) | Seis historias decían "eliminar o desactivar" sin definir cuál | Siempre se desactiva; solo se elimina lo desactivado y sin nada asociado |
 | [Contraseña inicial](#cuentas-y-contraseña-inicial) | Ninguna historia decía cómo obtiene su contraseña un usuario nuevo | La escribe quien lo registra; cambiarla es la nueva historia E1-29 |
 | [Sesión](#inicio-de-sesión) | Expiración por inactividad (Entrega 3, sección 4.2) | Pendiente |
+| [Paleta de colores](#universidades) | Los informes no la contemplaban; la pidió el cliente (E1-30) | El Admin de Universidad elige una de seis paletas predefinidas, que cambian el acento y el rail de las pantallas de su universidad |
 | [Syllabus](#syllabus-y-estructura) | Documento estandarizado, sin formato definido | Un PDF o un texto redactado en la plataforma (E3-14) por curso, con versiones aprobadas y reemplazadas |
 | [Períodos](#períodos-académicos) | Período con nombre (criterio de E2-01) | Período identificado por año y semestre, por ejemplo `2026-20` |
 | [Cursos y secciones](#cursos-y-secciones) | Crear curso y crear sección como pasos separados | El curso se crea con sus primeras secciones, numeradas desde 1 |
 | [Material](#material-del-curso) | Material agrupado por curso, en un almacenamiento de archivos aparte (Entregas 2 y 3) | Material de cada sección, en la base de datos, con una lista de tipos aceptados y un registro de lo que se hace con él |
 | [Asistencia](#asistencia) | Asistencia por clase con un campo `presente` (Entrega 3, figura 4); las tarjetas no definían qué es una clase | Una clase por sección y fecha, con las marcas Presente, Ausente y Justificado. El porcentaje es de presentes sobre las clases en que cada alumno tiene marca, y Justificado cuenta como ausencia |
+| [Evaluaciones y notas](#evaluaciones-y-notas) | La Épica 6 no definía qué es una ponderación válida ni cómo se calcula el promedio | Ponderaciones de toda la sección que suman 100 %, escala de 1,0 a 7,0, estados Pendiente, Oficial y Rechazada, y un promedio ponderado sobre lo ya evaluado |
+| [Cierre de actas](#cierre-de-actas) | El Admin de Facultad cerraba el acta a mano (E7-05) | El acta se cierra sola al terminar el día de cierre de notas del período, con las fechas de cada universidad (cambios del cliente en E7-05 y E7-11) |
+| [Historial de cambios de notas](#historial-de-cambios-de-notas) | E7-01 no decía cuándo se pide el motivo ni qué cuenta como modificación | Un motivo por cada nota oficial que cambia de valor, en un registro inmutable |
+| [Auditoría del curso](#auditoría-del-curso-e7-03) | E7-03 no definía qué es un problema pendiente | Una revisión por sección que marca los problemas antes del cierre, con la asistencia mínima de cada universidad (70 % por defecto) |
+| [Excepciones de notas](#excepciones-de-notas) | Las tarjetas no decían qué notas admiten una excepción ni cuántas solicitudes puede tener una nota | Solo notas oficiales y con el acta cerrada, una solicitud pendiente por nota, y si el acta se reabre la solicitud se aplica sola |
+| [Anuncios](#anuncios-del-curso) | Las tarjetas no decían si eliminar borra el anuncio ni qué secciones reúne la lista del alumno | Retiro lógico, solo el autor que sigue asignado edita o retira, y la lista del alumno reúne sus secciones con inscripción activa y acta abierta |
 | [Historial académico](#historial-académico-e9) | Las tarjetas no definían qué entra al historial ni cómo se calcula la nota final | Una sección entra cuando el acta está cerrada; la nota final se calcula al consultar, no se guarda, y se agrega si aprobó, con la regla de los reportes (E9-01 a E9-03) |
 | [Despliegue](#despliegue) | Frontend estático aparte y archivos en S3 (Entrega 3) | Un solo servicio en el mismo origen; los archivos en la base de datos |
 | [Datos de prueba](#datos-de-prueba) | Nunca se cargaban en Render, porque sus contraseñas están en el repositorio | Se cargan en Render con `preparar_demo`, y `DJANGO_RESET_DEMO` limpia la base antes de una demo |
@@ -282,10 +289,10 @@ Decisiones al construir los reportes del Admin de Facultad (notas por curso y se
 | Admins de Facultad y de Carrera en la lista de usuarios | No aparecen en `/usuarios`, porque esa lista muestra las cuentas registradas con datos personales (E1-25); los Admins de Carrera se consultan en E1-22 |
 | Cupos de la sección | Se guardan y se editan, pero no limitan las inscripciones (E2-16) |
 | Secciones de un curso en otro período | Las secciones nuevas quedan en el período de la sección 1, y la sigla no se repite en la carrera, así que un curso no puede tener secciones en otro período |
-| Opciones deshabilitadas en la navegación | El marco muestra como "próximamente" opciones de épicas futuras y algunas sin historia, como "Tareas", que está fuera del alcance ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)) |
+| Opciones deshabilitadas en la navegación | El marco muestra como "próximamente" opciones sin historia, como "Tareas", que está fuera del alcance ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)) |
 | Dos clases el mismo día | Una sección tiene una sola clase por fecha (E5-01) |
 | Eliminar una clase o cambiar su fecha | Ninguna historia lo pide; solo se corrigen las marcas (E5-03) |
-| Mínimo de asistencia | Ninguna tarjeta lo define; el resumen muestra el porcentaje sin destacar a nadie (E5-04) |
+| Mínimo de asistencia | Cada universidad lo define (`min_attendance`, 70 % por defecto) y la auditoría del curso marca a quien está bajo él (E7-03); el resumen de asistencia (E5-04) sigue mostrando el porcentaje sin destacar a nadie |
 | Registrar un Directorio desde la aplicación | Ninguna historia lo pide; hoy solo se asigna el rol y sus universidades desde `/admin/` (ver [Reportes y el Directorio](#reportes-y-el-directorio-épica-10)) |
 | Bitácora de cambios del material | Queda en `MaterialEvent`, sin pantalla; las correcciones de asistencia ya se ven en la auditoría del curso (E7-03) |
 | Copias de seguridad de la base | El plan Free de Render no las tiene |

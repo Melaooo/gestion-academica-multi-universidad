@@ -1,6 +1,6 @@
 # Problema y alcance
 
-Resume la definición del problema y del alcance de las Entregas 1 y 2 (7 de septiembre de 2026), obtenida de la entrevista con el cliente, y la actualiza con el estado del producto al 19 de octubre de 2026.
+Resume la definición del problema y del alcance de las Entregas 1 y 2 (7 de septiembre de 2026), obtenida de la entrevista con el cliente, y la actualiza con el estado del producto al 15 de noviembre de 2026.
 
 ## Cliente
 
@@ -41,7 +41,7 @@ Los roles de esta tabla son los de la entrevista. En el producto, el Director y 
 | Arquitectura y acceso | Ambas universidades en la misma plataforma, con dominios distintos y datos de usuario separados. | Implementado: cada universidad tiene su dominio, toda consulta se filtra por universidad y las pruebas de cada endpoint incluyen un usuario de otra universidad (E1-03, E1-10). |
 | | Una persona que está en las dos universidades tiene dos cuentas independientes. | Implementado (E1-25). |
 | | Acceso solo con correos institucionales. | Implementado: el correo de cada cuenta debe ser del dominio de su universidad. El SuperAdmin es la excepción, porque no pertenece a ninguna. |
-| | La visibilidad depende del rol y la facultad. | Implementado para E1 a E3 ([02-roles-y-permisos.md](02-roles-y-permisos.md)). |
+| | La visibilidad depende del rol y la facultad. | Implementado en todas las épicas ([02-roles-y-permisos.md](02-roles-y-permisos.md)). |
 | | Presupuesto limitado: sin plataformas comerciales ni módulos administrativos adicionales. | Plataforma propia, desplegada en el plan gratuito de Render. |
 | Funcionales | Fuera del sistema: toma de ramos, encuestas de evaluación docente y certificados. | Sin historias. La inscripción (E2-16) solo registra que el alumno pertenece a la sección; no es toma de ramos. |
 | | Evaluaciones y tareas presenciales, sin entrega remota. | Sin historias de entregas en línea. |
@@ -63,7 +63,7 @@ El alcance definido en la Entrega 2 es una aplicación web con el flujo completo
 | Notas, asistencia y auditoría | Registro y consulta de notas y asistencia; auditoría de cada cambio de nota con justificación; bloqueo de actas con flujo de excepción | E5, E6, E7 | Notas (E6) y asistencia (E5) implementadas; el registro de cada cambio de nota con su motivo y su historial (E7-01 y E7-02), la auditoría del curso (E7-03), el cierre de actas automático por universidad y su consulta (E7-04, E7-05 y E7-11), y la solicitud de excepción, la consulta de su estado, las pendientes de la facultad y su rechazo (E7-06 a E7-08 y E7-10) implementados; la aprobación de las excepciones (E7-09), pendiente |
 | Historial y anuncios | Historial de las secciones cursadas; anuncios por curso o sección | E8, E9 | Historial (E9-01 a E9-05): secciones cursadas, nota final, filtro por período y material anterior implementados; publicación, consulta, edición y eliminación de anuncios por sección (E8-01 a E8-04) y lista de anuncios del alumno de las secciones con el acta abierta (E8-05) implementadas |
 | Roles y multi-tenancy | Roles con visibilidad por facultad; cada universidad en su propio entorno; traspaso de una sección a otro profesor | E1, E2 | Implementado |
-| Reportes | Notas, rendimiento de cursos y desempeño de profesores, prioridad alta para el cliente | E10 | Pendiente |
+| Reportes | Notas, rendimiento de cursos y desempeño de profesores, prioridad alta para el cliente | E10 | Implementado: resumen consolidado y desempeño docente del Directorio (E10-01 a E10-03 y E10-07), reporte de notas por curso y sección del Admin de Facultad (E10-04) y rendimiento por facultad y por carrera del Admin de Universidad (E10-05 y E10-06) |
 
 ### Fuera del alcance
 
@@ -114,7 +114,7 @@ Las preguntas al cliente de la Entrega 2 (tabla 6.1) y su estado.
 |---|---|---|
 | Q1 | ¿Ayudantes y correctores tienen el mismo nivel de acceso a las notas? | Definida en el Informe 4: ambos ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08 a E6-11). |
 | Q2 | ¿Cómo es el flujo de excepción tras el cierre de actas? | Definida en el Informe 4: el profesor solicita la excepción y el Admin de Facultad la aprueba o rechaza (E7-06 a E7-10). El profesor ya la pide y consulta su estado (E7-06 y E7-07) y el Admin de Facultad ve las pendientes y las rechaza (E7-08 y E7-10); aprobarla, pendiente. |
-| Q3 | ¿Qué métricas exactas debe incluir el resumen que consulta el directorio? | Abierta; se refina con la Épica 10. |
+| Q3 | ¿Qué métricas exactas debe incluir el resumen que consulta el directorio? | Definida por el equipo en el acuerdo de indicadores de la Épica 10, sin validar con el cliente. El resumen (E10-01) trae la cantidad de universidades, facultades, carreras, secciones, profesores y alumnos, la nota promedio y la asistencia ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#reportes-y-el-directorio-épica-10)). |
 | Q4 | ¿El syllabus aprobado debe quedar versionado? | Implementado: cada versión aprobada se conserva como Reemplazada cuando se aprueba otra (E3-12). |
 | Q5 | Con dos cuentas separadas, ¿un profesor necesita compartir material entre ambas universidades? | Abierta. La Épica 4 no la resolvió: el material es de cada sección y los datos de cada universidad siguen separados, así que no se comparte entre cuentas. |
 | Q6 | ¿Cuánto tiempo toma hoy organizar un semestre completo? | Abierta. |
