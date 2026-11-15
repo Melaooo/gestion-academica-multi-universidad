@@ -82,14 +82,14 @@ describe("Mis anuncios", () => {
   });
 
   it("anuncia la carga y muestra el estado vacío al recibir una lista sin anuncios", async () => {
-    let finish;
-    renderPage({ read: () => new Promise((resolve) => { finish = resolve; }) });
+    const { promise, resolve } = Promise.withResolvers();
+    renderPage({ read: () => promise });
     expect(await screen.findByText("Cargando anuncios…")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Cargando anuncios…");
 
     expect(screen.queryByText(/semestres anteriores/)).toBeNull();
-    await act(async () => finish([]));
-    expect(screen.getByText("Todavía no hay anuncios en tus cursos.")).toBeTruthy();
+    await act(async () => { resolve([]); });
+    expect(await screen.findByText("Todavía no hay anuncios en tus cursos.")).toBeTruthy();
     expect(within(screen.getByRole("main")).queryByRole("list")).toBeNull();
   });
 
