@@ -53,6 +53,9 @@ export default function E3Layout() {
             // Asistencia (E5) es de la feature attendance: el profesor ve las clases de la sección
             // (E5-01 a E5-04) y el alumno, sus marcas y su porcentaje (E5-05 y E5-06).
             { label: "Asistencia", to: `/mis-cursos/${sectionId}/asistencia` },
+            // Anuncios (E8) es de la feature announcements: el profesor publica y consulta los de la
+            // sección (E8-01 y E8-02) y el alumno inscrito los lee.
+            { label: "Anuncios", to: `/mis-cursos/${sectionId}/anuncios` },
             ...COURSE_SOON.map((label) => ({ label, disabled: true })),
           ],
         }

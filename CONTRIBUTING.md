@@ -59,6 +59,7 @@ El ámbito es el nombre de la carpeta que cambia: una app de `backend/` o una fe
 | `grades` | `backend/grades/`, `frontend/src/features/grades/` | Evaluaciones, ponderaciones y notas |
 | `materials` | `backend/materials/`, `frontend/src/features/materials/` | Material del curso |
 | `attendance` | `backend/attendance/`, `frontend/src/features/attendance/` | Asistencia |
+| `announcements` | `backend/announcements/`, `frontend/src/features/announcements/` | Publicación y consulta de anuncios por sección |
 | `exceptions` | `backend/exceptions/`, `frontend/src/features/exceptions/` | Excepciones para cambiar una nota con el acta cerrada |
 | `platform` | `frontend/src/features/platform/` | Área SuperAdmin: universidades y sus administradores |
 | `reports` | `backend/reports/`, `frontend/src/features/reports/` | Reportes y métricas, áreas del Directorio y del Admin de Facultad |

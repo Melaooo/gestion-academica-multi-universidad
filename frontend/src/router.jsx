@@ -3,6 +3,7 @@ import { createBrowserRouter } from "react-router-dom";
 import App from "./App";
 import { academicsRoutes } from "./features/academics/routes";
 import { assignmentsRoutes } from "./features/assignments/routes";
+import { announcementsRoutes } from "./features/announcements/routes";
 import { attendanceRoutes } from "./features/attendance/routes";
 import { exceptionsRoutes } from "./features/exceptions/routes";
 import { gradesRoutes } from "./features/grades/routes";
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
       ...gradesRoutes,
       ...materialsRoutes,
       ...attendanceRoutes,
+      ...announcementsRoutes,
       ...reportsRoutes,
       ...exceptionsRoutes,
     ],

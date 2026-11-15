@@ -15,6 +15,7 @@ urlpatterns = [
     path('api/grades/', include('grades.urls')),
     path('api/materials/', include('materials.urls')),
     path('api/attendance/', include('attendance.urls')),
+    path('api/announcements/', include('announcements.urls')),
     path('api/reports/', include('reports.urls')),
     path('api/exceptions/', include('exceptions.urls')),
     # Las demás rutas son del frontend (React Router). Quedan fuera la API, el admin,

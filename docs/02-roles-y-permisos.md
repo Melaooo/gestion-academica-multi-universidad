@@ -10,9 +10,9 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Admin de Universidad | Configura su universidad: datos, roles de apoyo, facultades, usuarios y períodos académicos. Compara el rendimiento de sus facultades, carreras y cursos (E10-05 y E10-06). | Su universidad | E1, E2, E10 |
 | Admin de Facultad | Administra las carreras de su facultad y a sus Admins de Carrera. Consulta el estado de las actas de su facultad (E7-04) y las notas de sus cursos (E10-04). Más adelante las audita. | Su facultad | E1, E7, E10 |
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
-| Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial y consulta el estado de esas solicitudes. Más adelante, anuncios. | Las secciones donde es responsable | E2 a E8 |
+| Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial y consulta el estado de esas solicitudes. En E8-01 y E8-02 publica y consulta los anuncios de las secciones asignadas. | Las secciones donde es responsable | E2 a E8 |
 | Ayudante y Corrector | Apoyan la sección. El ayudante consulta el material y, si la universidad usa roles de apoyo, lo sube, reemplaza y elimina (E4-01 a E4-04). Ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08). | Las secciones donde fueron asignados | E2, E4, E6 |
-| Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. Su historial académico (E9) y, más adelante, anuncios. | Las secciones donde está inscrito | E3 a E6, E8, E9 |
+| Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. También consulta su historial académico (E9) y los anuncios de sus secciones con inscripción activa (E8-01). | Las secciones donde está inscrito | E3 a E6, E8, E9 |
 | Directorio | Consulta el resumen consolidado y los indicadores de sus universidades. Se agrega con la Épica 10. | Sus universidades | E10 |
 
 Los nueve están implementados en `accounts.models.Role`. El Directorio no pertenece a ninguna universidad (como el SuperAdmin): su acceso a cada una se otorga por separado con `User.directorio_universities`, hoy solo desde `/admin/`.
@@ -29,7 +29,7 @@ Los nueve están implementados en `accounts.models.Role`. El Directorio no perte
 
 ## Permisos implementados
 
-Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E7-07) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
+Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E7-07), la publicación y consulta de anuncios por sección (E8-01 y E8-02) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -60,6 +60,8 @@ Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E
 | Subir, consultar, abrir, reemplazar y eliminar el material de la sección (E4-01 a E4-04) | — | — | — | — | Sí | — | Solo el Ayudante; si la universidad no usa roles de apoyo, solo consulta y abre | — |
 | Registrar la asistencia de una clase, consultarla y corregirla, y consultar el resumen por alumno (E5-01 a E5-04) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Consultar mis marcas de asistencia y mi porcentaje (E5-05, E5-06) | — | — | — | — | — | Sí, de las secciones donde está inscrito | — | — |
+| Publicar un anuncio para toda la sección (E8-01) | — | — | — | — | Sí, de sus secciones habilitadas para publicar | — | — | — |
+| Consultar anuncios de una sección (E8-01 y E8-02) | — | — | — | — | Sí, de sus secciones | Sí, con inscripción activa | — | — |
 | Evaluaciones y ponderaciones: crear, consultar, editar y eliminar (E6-01 a E6-05) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Ingresar notas oficiales (E6-06) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Ingresar notas pendientes de validación (E6-08) | — | — | — | — | — | — | Sí, de sus secciones y si la universidad usa roles de apoyo | — |
@@ -77,7 +79,7 @@ Cubren E1 a E6, la solicitud de excepción y la consulta de su estado (E7-06 y E
 | Comparar el rendimiento de las facultades y sus cursos (E10-05) | La universidad que indique | Su universidad | — | — | — | — | — | — |
 | Comparar el rendimiento de las carreras y sus cursos (E10-06) | La universidad que indique | Su universidad | — | — | — | — | — | — |
 
-Lo que el SuperAdmin no hace es lo que depende de tener una carrera, una sección o una inscripción propias: "Mi carrera", la planta docente, la asignación de profesores, las inscripciones, el material y la asistencia de una sección y las pantallas del Profesor y del Alumno.
+Lo que el SuperAdmin no hace es lo que depende de tener una carrera, una sección o una inscripción propias: "Mi carrera", la planta docente, la asignación de profesores, las inscripciones, el material, la asistencia y los anuncios de una sección y las pantallas del Profesor y del Alumno.
 
 ## Cómo se aplican
 

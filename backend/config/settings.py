@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'grades',
     'materials',
     'attendance',
+    'announcements',
     'reports',
     'exceptions',
 ]

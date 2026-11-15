@@ -178,6 +178,22 @@ El Informe 4 respondió la Q2 de la Entrega 2: con el acta cerrada, el profesor 
 - **Acta cerrada:** la excepción solo se pide con el acta cerrada (E7-05), que además bloquea el ingreso normal de notas. Con el acta abierta responde 409, porque la nota todavía se cambia por el flujo normal.
 - **Si el acta se reabre:** ninguna tarjeta define qué pasa con una solicitud pendiente cuando el Admin de Universidad atrasa la fecha de cierre (E2-03) y el acta se reabre. Se decidió en la revisión del PR #81 que se aplica sola: con el acta abierta el profesor ya cambia la nota sin pedir permiso, y si quedara pendiente, el ingreso de notas (E6-06) podría cambiar la nota y aprobarla después (E7-09) pisaría ese cambio. La nota toma el valor propuesto, oficial y a nombre de quien pidió la excepción, como si la hubiera ingresado, y la solicitud pasa a **Aplicada**, un estado propio, porque nadie la aprobó ni la rechazó. Lo hace una señal de `exceptions` sobre el período, en la misma transacción que lo guarda (por eso la edición del período quedó en una transacción): si algo falla, el acta no se reabre. Solo actúa si el acta pasa de cerrada a abierta, y no con `loaddata`. Mientras el acta esté abierta no se piden excepciones nuevas.
 
+## Anuncios del curso
+
+La publicación y la consulta del profesor (E8-01 y E8-02). Se definió:
+
+- **Una sola sección:** E8-01 exige publicar a una sección asignada completa. El servidor fija la sección, el autor y la fecha, y el flujo no tiene un destinatario individual.
+- **Lectura del alumno:** E8-01 exige que los alumnos inscritos vean el anuncio y su fecha. Por eso los alumnos con inscripción activa leen los anuncios en la misma pantalla de la sección, sin el formulario, aunque su lista propia sea E8-05. Como en Material y Asistencia, el profesor que recibe una sección por traspaso (E2-22) consulta sus anuncios, y el autor y la fecha se conservan.
+- **El autor:** cada anuncio muestra quién lo publicó, al profesor y al alumno. Se decidió en la revisión del PR #90: después de un traspaso, el profesor nuevo ve los anuncios del anterior y, sin el nombre, no sabría que no son suyos.
+- **Lo desactivado:** como el material, solo se publica en una sección activa de un período activo, con su universidad, facultad, carrera y curso activos (409). Lo publicado se sigue consultando. Desactivar la universidad cierra la sesión de sus cuentas, como en el resto de la aplicación.
+- **Acceso:** "Anuncios" en el panel del curso, junto a Material y Asistencia, para el profesor y el alumno.
+
+Para el resto de la épica se decidió en la revisión del PR #90:
+
+- **Eliminar (E8-04):** borrado lógico. El anuncio retirado guarda la fecha y quién lo retiró, en una migración de E8-04, y las consultas de E8-02 y E8-05 lo excluyen. Hasta entonces, el criterio 4 de E8-02 queda para E8-04.
+- **Después de un traspaso (E8-03 y E8-04):** cada profesor edita y elimina solo los anuncios que publicó; los del profesor anterior quedan como están.
+- **Ver anuncios (E8-05):** es una lista con los anuncios de todas las secciones donde el alumno está inscrito. La pantalla de cada sección no la reemplaza.
+
 ## Historial académico (E9)
 
 El historial del Alumno (E9-01 a E9-03). Se definió:

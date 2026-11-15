@@ -1,0 +1,47 @@
+.sga-announcement-form {
+  display: grid;
+  gap: 16px;
+}
+
+.sga-announcement-form .sga-page-actions {
+  margin-top: 8px;
+}
+
+.sga-announcement-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sga-announcement-list li + li {
+  border-top: 1px solid var(--sga-rule);
+}
+
+.sga-announcement-list article {
+  padding-block: 16px;
+}
+
+.sga-announcement-list li:first-child article {
+  padding-top: 0;
+}
+
+.sga-announcement-list li:last-child article {
+  padding-bottom: 0;
+}
+
+.sga-announcement-list h3 {
+  font-size: var(--sga-fs-card);
+  margin: 0 0 4px;
+}
+
+.sga-announcement-meta {
+  margin: 0;
+  color: var(--sga-faint);
+  font-size: var(--sga-fs-meta);
+}
+
+.sga-announcement-body {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+}

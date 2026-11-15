@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-07, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-07, de E8-01 y E8-02, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -27,6 +27,7 @@ Salvo los inicios de sesión, todas las pantallas van dentro de un marco común:
 - [Épica 5: Asistencia](#épica-5-asistencia)
 - [Épica 6: Registro de notas](#épica-6-registro-de-notas)
 - [Épica 7: Auditoría y cierre de actas](#épica-7-auditoría-y-cierre-de-actas)
+- [Épica 8: Anuncios del curso](#épica-8-anuncios-del-curso)
 - [Épica 10: Reportes y métricas](#épica-10-reportes-y-métricas)
 - [Historias pendientes](#historias-pendientes)
 
@@ -1842,6 +1843,53 @@ Como Profesor, quiero consultar el estado de mis solicitudes de excepción, para
 
 ---
 
+## Épica 8: Anuncios del curso
+
+El profesor publica anuncios para una de sus secciones y los alumnos inscritos los leen, sin mensajería uno a uno. Por ahora están la publicación y la consulta del profesor (E8-01 y E8-02), en la pantalla de cada sección. Siguen pendientes editar y eliminar un anuncio (E8-03 y E8-04) y la lista del alumno con los anuncios de todas sus secciones (E8-05). Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#anuncios-del-curso).
+
+- Un anuncio es de una sección y tiene título, mensaje, quién lo publicó y cuándo. La sección, el autor y la fecha los fija el servidor.
+- Lo publica el profesor responsable de la sección, y lo leen él y los alumnos con inscripción activa.
+
+### E8-01 · Publicar anuncio
+
+Como Profesor, quiero publicar un anuncio para mi curso, para comunicar información a todos sus alumnos.
+
+**Criterios de aceptación**
+
+1. El profesor puede publicar un anuncio dirigido a toda una sección que tiene asignada.
+2. El anuncio contiene al menos un título y un mensaje.
+3. El anuncio queda visible para todos los alumnos inscritos en la sección y muestra su fecha de publicación.
+4. La función no permite enviar mensajes uno a uno mediante este flujo.
+
+**En la aplicación**
+
+- Pantalla `/mis-cursos/<id>/anuncios`, desde "Anuncios" en el panel del curso, para el profesor y el alumno. API: `GET` y `POST /api/announcements/sections/<id>/`.
+- El formulario "Publicar anuncio" aparece solo para el profesor responsable de la sección. El anuncio queda para la sección completa (criterio 1) y aparece primero en la lista, sin recargar la pantalla. Solo publica quien tiene la sección asignada y conserva el rol Profesor: otra sección, una de otra universidad o una que se traspasó a otro profesor responden 404. El alumno, el ayudante, el corrector y el SuperAdmin reciben 403.
+- El título, de hasta 150 caracteres, y el mensaje, de hasta 5000, son obligatorios, y los espacios al principio y al final no cuentan (400 en `title` o `body`). La pantalla revisa lo mismo antes de enviar y, si la API rechaza el anuncio, conserva lo escrito (criterio 2).
+- Los alumnos con inscripción activa abren la misma pantalla y ven cada anuncio con su título, su mensaje, su fecha de publicación y quién lo publicó, sin el formulario (criterio 3). Un alumno de otra sección, o que se desinscribió, recibe 404, y la pantalla dice que no puede acceder a la sección.
+- No hay destinatario (criterio 4): el servidor toma la sección de la URL y fija el autor y la fecha. Ignora cualquier otro campo que llegue, como un destinatario, otro autor u otra sección.
+- Una sección desactivada, o con su período, curso, carrera o facultad desactivados, no recibe anuncios (409): la pantalla dice por qué y no muestra el formulario, y los anuncios se siguen consultando. Desactivar la universidad cierra la sesión de sus cuentas, como en el resto de la aplicación.
+
+### E8-02 · Consultar anuncios publicados
+
+Como Profesor, quiero consultar los anuncios que he publicado, para revisar las comunicaciones del curso.
+
+**Criterios de aceptación**
+
+1. El profesor puede consultar los anuncios publicados en sus secciones.
+2. La consulta identifica la sección y fecha de cada anuncio.
+3. No se muestran anuncios de secciones fuera del alcance del profesor.
+4. Los anuncios eliminados dejan de aparecer entre las publicaciones vigentes.
+
+**En la aplicación**
+
+- La pantalla de E8-01, `/mis-cursos/<id>/anuncios`, lista los anuncios de la sección, del más reciente al más antiguo (criterio 1). API: `GET /api/announcements/sections/<id>/`. Cada sección del profesor tiene la suya, desde "Anuncios" en su panel del curso. Sin anuncios, la pantalla dice «Todavía no hay anuncios en esta sección.».
+- El encabezado dice el curso, la sección y el período, y cada anuncio, su fecha de publicación y quién lo publicó (criterio 2).
+- Solo se consultan las secciones que el profesor tiene asignadas (criterio 3): otra sección o una de otra universidad responden 404, y el ayudante, el corrector y el SuperAdmin reciben 403. Los anuncios son de la sección: si se traspasa (E2-22), el profesor nuevo ve los que publicó el anterior, con su nombre, y el anterior deja de verlos. Una sección desactivada se sigue consultando.
+- Criterio 4: se cumple con E8-04, que agrega el retiro de un anuncio y lo excluye de esta consulta. Por ahora un anuncio no se puede eliminar.
+
+---
+
 ## Épica 10: Reportes y métricas
 
 Tiene código toda la épica: el rol Directorio (E10-01 a E10-03 y E10-07), el Admin de Facultad (E10-04) y el Admin de Universidad (E10-05 y E10-06).
@@ -2124,4 +2172,4 @@ Las historias que siguen todavía no tienen código aprobado. Sus historias comp
 | Épica | Historias |
 |---|---|
 | **E7 · Auditoría y cierre de actas** (6 pendientes) | E7-01 Modificar nota con justificación · E7-02 Consultar historial de cambios · E7-03 Auditar curso antes del cierre · E7-08 Consultar excepciones pendientes · E7-09 Aprobar excepción · E7-10 Rechazar excepción |
-| **E8 · Anuncios del curso** (5) | E8-01 Publicar anuncio · E8-02 Consultar anuncios publicados · E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
+| **E8 · Anuncios del curso** (3 pendientes) | E8-03 Editar anuncio · E8-04 Eliminar anuncio · E8-05 Ver anuncios |
