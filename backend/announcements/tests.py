@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from itertools import count
 
 from django.test import TestCase
@@ -7,6 +7,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from academics.models import AcademicPeriod, Course, Enrollment, Section, SectionSupportStaffMember, TeachingStaffMember
+from academics.services import student_history
 from accounts.models import Role, RoleAssignment, User
 from institutions.models import University
 from organization.models import Faculty, Program
@@ -36,14 +37,22 @@ def author_data(user):
     return {'id': user.pk, 'email': user.email, 'full_name': user.profile.full_name}
 
 
+def create_period(university, year=2026, term=AcademicPeriod.Term.SECOND, deadline_in=30):
+    """Un período cuya fecha de cierre de notas es en `deadline_in` días (negativo: ya pasó)."""
+    # Fechas relativas a hoy: con fechas fijas, el acta se cerraría sola y "Mis anuncios" (E8-05)
+    # dejaría de mostrar la sección en cuanto pasara esa fecha.
+    deadline = timezone.localdate() + timedelta(days=deadline_in)
+    return AcademicPeriod.objects.create(
+        university=university, year=year, term=term,
+        start_date=deadline - timedelta(days=120), grades_deadline=deadline, end_date=deadline + timedelta(days=7),
+    )
+
+
 def create_section(university, professor):
     faculty = Faculty.objects.create(university=university, name='Facultad de Ingeniería')
     program = Program.objects.create(faculty=faculty, name='Computación')
     course = Course.objects.create(program=program, code='ICC4204', name='Ingeniería de Software')
-    period = AcademicPeriod.objects.create(
-        university=university, year=2026, term=AcademicPeriod.Term.SECOND,
-        start_date=date(2026, 8, 3), grades_deadline=date(2026, 12, 4), end_date=date(2026, 12, 11),
-    )
+    period = create_period(university)
     return Section.objects.create(course=course, academic_period=period, number=1, capacity=30, professor=professor)
 
 
@@ -220,6 +229,151 @@ class AnnouncementTests(TestCase):
         self.assertEqual(self.client.get(unrelated).status_code, 404)
         Enrollment.objects.filter(pk=self.enrollment.pk).update(is_active=False)
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_mis_anuncios_orden_global_y_sin_duplicados_en_varias_secciones(self):
+        Enrollment.objects.create(section=self.other_section, student=self.student)
+        oldest = Announcement.objects.create(section=self.other_section, author=self.replacement, **MESSAGE)
+        first = Announcement.objects.create(section=self.section, author=self.professor, **MESSAGE)
+        second = Announcement.objects.create(section=self.other_section, author=self.replacement, **MESSAGE)
+        now = timezone.now()
+        Announcement.objects.filter(pk=oldest.pk).update(created_at=now - timedelta(days=1))
+        Announcement.objects.filter(pk__in=[first.pk, second.pk]).update(created_at=now)
+        self.client.force_login(self.student)
+
+        response = self.client.get(reverse('my-announcements'))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual([item['id'] for item in data], [second.pk, first.pk, oldest.pk])
+        self.assertEqual([item['section']['id'] for item in data], [
+            self.other_section.pk, self.section.pk, self.other_section.pk,
+        ])
+        self.assertEqual({**data[0], 'created_at': parse_datetime(data[0]['created_at'])}, {
+            'id': second.pk,
+            'section': {
+                'id': self.other_section.pk,
+                'number': self.other_section.number,
+                'course': {
+                    'id': self.other_section.course_id,
+                    'code': self.other_section.course.code,
+                    'name': self.other_section.course.name,
+                },
+                'period': {'id': self.other_section.academic_period_id, 'code': '2026-20'},
+            },
+            **MESSAGE,
+            'author': author_data(self.replacement),
+            'created_at': now,
+        })
+
+    def test_mis_anuncios_excluye_otras_secciones_e_inscripciones_desactivadas(self):
+        visible = Announcement.objects.create(section=self.section, author=self.professor, **MESSAGE)
+        Announcement.objects.create(section=self.other_section, author=self.replacement, **MESSAGE)
+        self.client.force_login(self.student)
+        url = reverse('my-announcements')
+
+        self.assertEqual([item['id'] for item in self.client.get(url).json()], [visible.pk])
+        Enrollment.objects.filter(pk=self.enrollment.pk).update(is_active=False)
+        self.assertEqual(self.client.get(url).json(), [])
+
+    def test_mis_anuncios_aisla_universidades_aun_con_datos_inconsistentes(self):
+        # El ORM permite preparar inscripciones y secciones que la API de Academics rechaza.
+        Enrollment.objects.create(section=self.foreign_section, student=self.student)
+        Announcement.objects.create(section=self.foreign_section, author=self.foreign_section.professor, **MESSAGE)
+        Section.objects.filter(pk=self.other_section.pk).update(course=self.foreign_section.course)
+        Enrollment.objects.create(section=self.other_section, student=self.student)
+        Announcement.objects.create(section=self.other_section, author=self.replacement, **MESSAGE)
+        visible = Announcement.objects.create(section=self.section, author=self.professor, **MESSAGE)
+        self.client.force_login(self.student)
+
+        response = self.client.get(reverse('my-announcements'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.json()], [visible.pk])
+
+    def test_mis_anuncios_requiere_sesion_y_rol_alumno(self):
+        url = reverse('my-announcements')
+        self.assertEqual(self.client.get(url).status_code, 403)
+        # El SuperAdmin tampoco entra si datos inconsistentes le dan el rol Alumno.
+        RoleAssignment.objects.bulk_create([RoleAssignment(user=self.superadmin, role=Role.STUDENT)])
+        for user in (self.professor, self.assistant, self.grader, self.superadmin):
+            with self.subTest(user=user):
+                self.client.force_login(user)
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_mis_anuncios_usa_inscripciones_aunque_el_usuario_tambien_sea_profesor(self):
+        RoleAssignment.objects.create(user=self.professor, role=Role.STUDENT)
+        Enrollment.objects.create(section=self.other_section, student=self.professor)
+        Announcement.objects.create(section=self.section, author=self.professor, **MESSAGE)
+        enrolled = Announcement.objects.create(section=self.other_section, author=self.replacement, **MESSAGE)
+        self.client.force_login(self.professor)
+
+        self.assertEqual([item['id'] for item in self.client.get(reverse('my-announcements')).json()], [enrolled.pk])
+
+    def enroll_in_period(self, period):
+        section = Section.objects.create(
+            course=self.section.course, academic_period=period, number=1, capacity=30, professor=self.professor,
+        )
+        Enrollment.objects.create(section=section, student=self.student)
+        return section, Announcement.objects.create(section=section, author=self.professor, **MESSAGE)
+
+    def test_mis_anuncios_excluye_actas_cerradas_que_siguen_en_la_pantalla_de_la_seccion(self):
+        past, closed = self.enroll_in_period(
+            create_period(self.university, term=AcademicPeriod.Term.FIRST, deadline_in=-90),
+        )
+        current = Announcement.objects.create(section=self.section, author=self.professor, **MESSAGE)
+        self.client.force_login(self.student)
+
+        self.assertEqual([item['id'] for item in self.client.get(reverse('my-announcements')).json()], [current.pk])
+        response = self.client.get(reverse('section-announcements', args=[past.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.json()['announcements']], [closed.pk])
+
+    def test_mis_anuncios_saca_la_seccion_el_dia_en_que_entra_al_historial(self):
+        announcement = Announcement.objects.create(section=self.section, author=self.professor, **MESSAGE)
+        period = AcademicPeriod.objects.filter(pk=self.section.academic_period_id)
+        self.client.force_login(self.student)
+        url = reverse('my-announcements')
+        today = timezone.localdate()
+
+        for deadline, listed in ((today, [announcement.pk]), (today - timedelta(days=1), [])):
+            with self.subTest(deadline=deadline):
+                period.update(grades_deadline=deadline)
+                self.assertEqual([item['id'] for item in self.client.get(url).json()], listed)
+                # La misma regla que el historial (E9-01): está en una lista o en la otra, nunca en las dos.
+                in_history = student_history(self.student).filter(section=self.section).exists()
+                self.assertEqual(in_history, not listed)
+
+    def test_mis_anuncios_incluye_periodos_que_todavia_no_empiezan(self):
+        upcoming = create_period(self.university, year=2027, term=AcademicPeriod.Term.FIRST, deadline_in=150)
+        self.assertGreater(upcoming.start_date, timezone.localdate())
+        _, announcement = self.enroll_in_period(upcoming)
+        self.client.force_login(self.student)
+
+        self.assertEqual([item['id'] for item in self.client.get(reverse('my-announcements')).json()], [announcement.pk])
+
+    def test_mis_anuncios_refleja_publicar_y_retirar_por_api(self):
+        self.client.force_login(self.professor)
+        kept_response = self.publish()
+        withdrawn_response = self.publish({'title': 'Aviso anterior', 'body': 'Se va a retirar.'})
+        self.assertEqual(kept_response.status_code, 201)
+        self.assertEqual(withdrawn_response.status_code, 201)
+        kept_id = kept_response.json()['id']
+        withdrawn_id = withdrawn_response.json()['id']
+        url = reverse('my-announcements')
+
+        self.client.force_login(self.student)
+        self.assertEqual([item['id'] for item in self.client.get(url).json()], [withdrawn_id, kept_id])
+        self.assertEqual(self.client.post(url, MESSAGE, content_type='application/json').status_code, 405)
+
+        no_enrollment = create_user('sin_inscripcion', Role.STUDENT, self.university)
+        self.client.force_login(no_enrollment)
+        self.assertEqual(self.client.get(url).json(), [])
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+        self.client.force_login(self.professor)
+        self.assertEqual(self.remove(withdrawn_id).status_code, 204)
+        self.client.force_login(self.student)
+        self.assertEqual([item['id'] for item in self.client.get(url).json()], [kept_id])
 
     def test_retirar_por_api_oculta_solo_el_anuncio_elegido_a_profesor_y_alumno(self):
         self.client.force_login(self.professor)

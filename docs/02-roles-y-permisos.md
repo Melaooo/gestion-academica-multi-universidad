@@ -12,7 +12,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Admin de Carrera | Administra cursos, secciones, planta docente e inscripciones de su carrera, y aprueba o rechaza el syllabus y la estructura. | Su carrera | E2, E3 |
 | Profesor | Gestiona sus secciones: syllabus, estructura, material, asistencia, ayudantes y correctores, evaluaciones y notas, y pide excepciones para cambiar una nota oficial y consulta el estado de esas solicitudes. En E8-01 y E8-02 publica y consulta los anuncios de las secciones asignadas. | Las secciones donde es responsable | E2 a E8 |
 | Ayudante y Corrector | Apoyan la sección. El ayudante consulta el material y, si la universidad usa roles de apoyo, lo sube, reemplaza y elimina (E4-01 a E4-04). Ingresan notas que quedan pendientes hasta que el profesor las valida (E6-08). | Las secciones donde fueron asignados | E2, E4, E6 |
-| Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. También consulta su historial académico (E9) y los anuncios de sus secciones con inscripción activa (E8-01). | Las secciones donde está inscrito | E3 a E6, E8, E9 |
+| Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. También consulta su historial académico (E9) y los anuncios de sus secciones con inscripción activa, por sección (E8-01) o juntos, los de las secciones con el acta abierta (E8-05). | Las secciones donde está inscrito | E3 a E6, E8, E9 |
 | Directorio | Consulta el resumen consolidado y los indicadores de sus universidades. Se agrega con la Épica 10. | Sus universidades | E10 |
 
 Los nueve están implementados en `accounts.models.Role`. El Directorio no pertenece a ninguna universidad (como el SuperAdmin): su acceso a cada una se otorga por separado con `User.directorio_universities`, hoy solo desde `/admin/`.
@@ -29,7 +29,7 @@ Los nueve están implementados en `accounts.models.Role`. El Directorio no perte
 
 ## Permisos implementados
 
-Cubren E1 a E6, la modificación de notas con motivo y su historial (E7-01 y E7-02), el estado del acta (E7-04), la solicitud de excepción, la consulta de su estado, las pendientes de la facultad y su rechazo (E7-06 a E7-08 y E7-10), la publicación, consulta, edición y retiro de anuncios por sección (E8-01 a E8-04) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
+Cubren E1 a E6, la modificación de notas con motivo y su historial (E7-01 y E7-02), el estado del acta (E7-04), la solicitud de excepción, la consulta de su estado, las pendientes de la facultad y su rechazo (E7-06 a E7-08 y E7-10), los anuncios del curso (E8-01 a E8-05) y, de la Épica 10, las historias del Directorio (E10-01, E10-02, E10-03 y E10-07), del Admin de Facultad (E10-04) y del Admin de Universidad (E10-05 y E10-06).
 
 "Sí" significa dentro del alcance del rol. La API revisa cada permiso en cada solicitud; ocultar una opción en la pantalla solo mejora la experiencia, no reemplaza esa revisión.
 
@@ -63,6 +63,7 @@ Cubren E1 a E6, la modificación de notas con motivo y su historial (E7-01 y E7-
 | Publicar un anuncio para toda la sección (E8-01) | — | — | — | — | Sí, de sus secciones habilitadas para publicar | — | — | — |
 | Consultar anuncios vigentes de una sección (E8-01 y E8-02) | — | — | — | — | Sí, de sus secciones | Sí, con inscripción activa | — | — |
 | Editar o retirar un anuncio (E8-03 y E8-04) | — | — | — | — | Sí, solo sus propios anuncios vigentes en secciones asignadas y habilitadas | — | — | — |
+| Consultar juntos los anuncios vigentes de mis cursos (E8-05) | — | — | — | — | — | Sí, de sus inscripciones activas en su universidad con el acta abierta | — | — |
 | Evaluaciones y ponderaciones: crear, consultar, editar y eliminar (E6-01 a E6-05) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Ingresar notas oficiales (E6-06) | — | — | — | — | Sí, de sus secciones | — | — | — |
 | Ingresar notas pendientes de validación (E6-08) | — | — | — | — | — | — | Sí, de sus secciones y si la universidad usa roles de apoyo | — |

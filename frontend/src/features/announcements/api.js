@@ -8,6 +8,10 @@ export function getSectionAnnouncements(sectionId) {
   return apiFetch(sectionUrl(sectionId));
 }
 
+export function getMyAnnouncements() {
+  return apiFetch("/api/announcements/my-announcements/");
+}
+
 export function publishAnnouncement(sectionId, body) {
   return apiFetch(sectionUrl(sectionId), { method: "POST", body });
 }

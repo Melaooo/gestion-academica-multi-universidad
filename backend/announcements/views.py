@@ -8,6 +8,7 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
 from academics.models import Enrollment, Section
+from academics.services import closed_grades_q
 from academics.views import SECTION_NOT_FOUND
 from accounts.models import Role
 from accounts.permissions import HasRole, IsNotSuperAdmin
@@ -17,7 +18,7 @@ from materials.services import upload_blocker
 from organization.views import _get_or_404
 
 from .models import Announcement
-from .serializers import AnnouncementSerializer, AnnouncementWriteSerializer
+from .serializers import AnnouncementSerializer, AnnouncementWriteSerializer, StudentAnnouncementSerializer
 
 ANNOUNCEMENT_NOT_FOUND = 'El anuncio no existe.'
 
@@ -34,6 +35,30 @@ def _sections(user):
     )
 
 
+def _enrolled_section_ids(user):
+    return Enrollment.objects.filter(student=user, is_active=True).values('section_id')
+
+
+@api_view(['GET'])
+@permission_classes([HasRole(Role.STUDENT), IsNotSuperAdmin])
+def my_announcements(request):
+    """
+    Lista los anuncios vigentes de las inscripciones activas del alumno cuya acta sigue abierta.
+
+    Una sección sale de esta lista el mismo día en que entra al historial (E9-01), con la misma
+    regla (`closed_grades_q`). Sus anuncios se siguen consultando en la pantalla de la sección.
+    """
+    user = request.user
+    # El período y el curso deben pertenecer a la misma universidad que el alumno.
+    announcements = filter_by_university(Announcement.objects.active(), user).filter(
+        section_id__in=_enrolled_section_ids(user),
+        section__course__program__faculty__university_id=user.university_id,
+    ).exclude(
+        closed_grades_q('section__'),
+    ).select_related('section__course', 'section__academic_period', 'author__profile')
+    return Response(StudentAnnouncementSerializer(announcements, many=True).data)
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([ReadOrPublish, IsNotSuperAdmin])
 def section_announcements(request, pk):
@@ -46,10 +71,7 @@ def section_announcements(request, pk):
     # Una persona con varios roles entra según su relación con esta sección.
     is_professor = user.has_role(Role.PROFESSOR)
     assigned = Q(professor=user) if is_professor else Q(pk__in=[])
-    enrolled = Q(pk__in=[])
-    if user.has_role(Role.STUDENT):
-        enrollments = Enrollment.objects.filter(student=user, is_active=True)
-        enrolled = Q(pk__in=enrollments.values('section_id'))
+    enrolled = Q(pk__in=_enrolled_section_ids(user)) if user.has_role(Role.STUDENT) else Q(pk__in=[])
     section = _get_or_404(sections.filter(assigned | enrolled), SECTION_NOT_FOUND, pk=pk)
 
     staff = is_professor and section.professor_id == user.pk

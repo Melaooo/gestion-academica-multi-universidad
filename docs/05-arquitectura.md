@@ -56,7 +56,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `grades` | `/api/grades/` | Evaluaciones, ponderaciones, notas, su validación, el promedio, el estado de las actas y el historial de cambios de notas | E6-01 a E6-12, E7-01, E7-02, E7-04 y E7-05 |
 | `materials` | `/api/materials/` | Material de cada sección y el registro de lo que se hace con él | E4-01 a E4-06 |
 | `attendance` | `/api/attendance/` | Clases de cada sección, la marca de asistencia de cada alumno y sus correcciones | E5-01 a E5-06 |
-| `announcements` | `/api/announcements/` | Publicación y consulta por sección; edición y retiro de anuncios propios por el profesor asignado | E8-01 a E8-04 |
+| `announcements` | `/api/announcements/` | Publicación y gestión por sección para el profesor asignado, y consulta de anuncios vigentes para el alumno inscrito | E8-01 a E8-05 |
 | `reports` | `/api/reports/` | Reportes de la Épica 10: resumen consolidado y desempeño docente del Directorio, notas por curso y sección del Admin de Facultad, y rendimiento por facultad, carrera y curso del Admin de Universidad, filtrables por período | E10-01 a E10-07 |
 | `exceptions` | `/api/exceptions/` | Solicitudes de excepción para cambiar una nota oficial después del cierre del acta | E7-06 a E7-08, E7-10 |
 
@@ -74,7 +74,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | `features/grades` | Evaluaciones, ponderaciones, ingreso y validación de notas, libro de notas y mis notas |
 | `features/materials` | Material de una sección: lo publican el profesor y el ayudante, y lo ve y descarga el alumno |
 | `features/attendance` | Asistencia de una sección: el profesor registra cada clase, consulta y corrige sus marcas y ve el resumen por alumno; el alumno ve sus marcas y su porcentaje |
-| `features/announcements` | Publicación, consulta, edición y retiro en `/mis-cursos/<sectionId>/anuncios`. La edición y el retiro solo aparecen en los anuncios propios del profesor asignado |
+| `features/announcements` | Publicación, consulta, edición y retiro en `/mis-cursos/<sectionId>/anuncios`. La edición y el retiro solo aparecen en los anuncios propios del profesor asignado. `/mis-anuncios` reúne los anuncios vigentes del alumno |
 | `features/exceptions` | Excepciones de una sección: el profesor pide cambiar una nota oficial, con la nota propuesta y una justificación, y consulta el estado de sus solicitudes; el Admin de Facultad ve las pendientes de su facultad y las rechaza con un motivo |
 | `features/assignments` | Reservada; las asignaciones quedaron en `academics` |
 | `features/reports` | Inicio de sesión del Directorio, resumen consolidado y reporte de desempeño docente; reporte de notas por curso y sección (Admin de Facultad); reporte de rendimiento por facultad y por curso (Admin de Universidad) |
@@ -293,6 +293,8 @@ Formato de errores, el de Django REST Framework:
 Para anuncios, `GET /api/announcements/sections/<id>/` devuelve la sección con su curso y período, cómo entra quien pide (`viewer`), si puede publicar y, si no, por qué (`can_publish` y `publish_blocker`), y la lista de anuncios. Cada anuncio trae su título, su mensaje, su fecha y quién lo publicó (`author`: id, correo y nombre). El `POST` a la misma ruta valida `title` (hasta 150 caracteres) y `body` (hasta 5000), y responde el anuncio creado con 201. Una sección fuera del alcance responde 404, y una desactivada, o con algo de lo que depende desactivado, no recibe anuncios (409) pero se sigue consultando.
 
 `PATCH /api/announcements/<id>/` acepta título o mensaje, aplica las mismas validaciones de publicación y devuelve el anuncio actualizado (200). `DELETE` en esa ruta lo retira (204); un retirado ya no es editable ni se puede retirar de nuevo (404). Ambas operaciones requieren al autor con rol Profesor y asignación vigente, y respetan el bloqueo por estructura desactivada (409). Cada anuncio vigente incluye `updated_at` y `can_manage` para que la pantalla sepa si presenta las acciones.
+
+`GET /api/announcements/my-announcements/` reúne los anuncios vigentes de las inscripciones activas del Alumno en su universidad cuya acta sigue abierta. Excluye las secciones con el acta cerrada con `closed_grades_q` (`academics/services.py`), la misma condición del historial (E9-01), para que la regla viva en un solo lugar. Devuelve una lista con `id`, `section` (incluye curso y período), `title`, `body`, `author` y `created_at`, ordenada por fecha e identificador descendentes. La consulta por sección conserva su propio alcance.
 
 ## Seguridad
 

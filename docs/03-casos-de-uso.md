@@ -1,4 +1,4 @@
-# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-08 y E7-10, de E8-01 a E8-04, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
+# Casos de uso: historias de usuario de E1 a E6, de E7-04 a E7-08 y E7-10, de E8-01 a E8-05, de E9-01 a E9-05, y de la E10 lo construido (Directorio, Admin de Facultad y Admin de Universidad)
 
 Cada ficha corresponde a una tarjeta de Trello y contiene:
 
@@ -1927,7 +1927,7 @@ Como Admin de Facultad, quiero rechazar una excepción indicando el motivo, para
 
 ## Épica 8: Anuncios del curso
 
-En la pantalla de cada sección, el profesor asignado publica, consulta, edita y retira anuncios (E8-01 a E8-04), y los alumnos con inscripción activa consultan los anuncios vigentes. La lista de anuncios de todas las secciones del alumno (E8-05) queda pendiente. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#anuncios-del-curso).
+En la pantalla de cada sección, el profesor asignado publica, consulta, edita y retira anuncios (E8-01 a E8-04). Los alumnos con inscripción activa consultan los anuncios vigentes por sección o en una lista que reúne sus secciones con el acta abierta (E8-05). Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#anuncios-del-curso).
 
 - Un anuncio es de una sección y tiene título, mensaje, quién lo publicó y cuándo. La sección, el autor y la fecha los fija el servidor.
 - Lo publica el profesor responsable de la sección, y lo leen él y los alumnos con inscripción activa.
@@ -2009,6 +2009,25 @@ Como Profesor, quiero eliminar un anuncio, para retirar una comunicación que ya
 - Solo el autor con rol Profesor y asignación vigente puede retirar el anuncio. Una sección ajena o de otra universidad responde 404. Tras un traspaso, el profesor nuevo lee los anuncios anteriores, pero no puede retirarlos. Lo verifican `test_gestionar_responde_404_fuera_del_alcance_o_inexistente` y `test_traspasar_seccion_transfiere_acceso_pero_conserva_autoria_y_fecha` (criterio 4).
 - Los usuarios autenticados sin permiso de Profesor, el SuperAdmin y las cuentas de una universidad desactivada reciben 403. Si la sección, su período, curso, carrera o facultad están desactivados, la API responde 409 y la pantalla oculta la acción «Eliminar».
 - Las [pruebas de la pantalla](../frontend/src/features/announcements/AnnouncementsPage.test.jsx) verifican la confirmación, la cancelación, los errores y la actualización de la lista. Las [pruebas de la API](../backend/announcements/tests.py) verifican la exclusión para ambos roles.
+
+### E8-05 · Ver anuncios
+
+Como Alumno, quiero consultar los anuncios de mis cursos, para mantenerme informado.
+
+**Criterios de aceptación**
+
+1. El alumno puede consultar los anuncios de las secciones en las que está inscrito.
+2. Los anuncios se muestran ordenados desde los más recientes.
+3. El alumno no puede ver anuncios de secciones en las que no está inscrito.
+4. Los anuncios eliminados dejan de aparecer en la consulta.
+
+**En la aplicación**
+
+- El Alumno abre «Anuncios» desde su panel de «Mis cursos». En `/mis-anuncios` ve en una sola lista los anuncios de sus secciones cuya acta sigue abierta, con el curso, la sección, el período, el título, el mensaje, el autor y la fecha de cada uno. La lista es de solo lectura (criterio 1).
+- Una sección sale de la lista el día siguiente a su fecha de cierre de notas, el mismo día en que entra al historial (E9-01). Sus anuncios se siguen consultando en «Anuncios» de esa sección, desde «Mis cursos», y la lista lo indica. Así el criterio 1 se cumple con la lista para las secciones en curso y con la pantalla de cada sección para las anteriores.
+- `GET /api/announcements/my-announcements/` ordena por fecha de publicación descendente y desempata por identificador descendente. El orden abarca las secciones de la lista (criterio 2).
+- La API exige el rol Alumno y filtra por inscripción activa y universidad. Cuando no hay anuncios autorizados, la lista está vacía. Las solicitudes sin sesión, sin rol Alumno o de SuperAdmin reciben 403 (criterio 3).
+- La consulta excluye el anuncio retirado por el `DELETE` de E8-04. Los demás anuncios vigentes siguen visibles (criterio 4). [Pruebas de API](../backend/announcements/tests.py) y [pruebas de pantalla](../frontend/src/features/announcements/MyAnnouncementsPage.test.jsx).
 
 ---
 
@@ -2287,11 +2306,10 @@ Como Alumno, quiero descargar material de una sección anterior, para conservar 
 
 ## Historias pendientes
 
-### Épicas 7 a 9
+### Épica 7
 
 Las historias que siguen todavía no tienen código aprobado. Sus historias completas están en el Anexo A del Informe 4. Según el diagrama PERT del Informe 4, todas dependen de una sección con profesor y alumnos (E2-11, E2-15 y E2-16), que ya existe.
 
 | Épica | Historias |
 |---|---|
 | **E7 · Auditoría y cierre de actas** (2 pendientes) | E7-03 Auditar curso antes del cierre · E7-09 Aprobar excepción |
-| **E8 · Anuncios del curso** (1 pendiente) | E8-05 Ver anuncios |

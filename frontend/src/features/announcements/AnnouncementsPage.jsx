@@ -3,21 +3,12 @@ import { useParams } from "react-router-dom";
 
 import { usePageTitle } from "../../components/AppShell";
 import { Button, Card, ConfirmDialog, EmptyState, ErrorBlock, Field, FormError, LoadingRows, Notice, PageActions, TextArea } from "../../components/ui";
+import AnnouncementHeading from "./AnnouncementHeading";
 import { deleteAnnouncement, getSectionAnnouncements, publishAnnouncement, updateAnnouncement } from "./api";
 import "./announcements.css";
 
 const TITLE_LIMIT = 150;
 const BODY_LIMIT = 5000;
-const publicationDate = new Intl.DateTimeFormat("es-CL", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "America/Santiago",
-});
-
-// Quién publicó el anuncio: después de un traspaso, el profesor nuevo distingue los del anterior.
-function personName(user) {
-  return user.full_name || user.email;
-}
 
 function validate(value, label, limit) {
   if (!value) return `Ingresa ${label}.`;
@@ -208,11 +199,7 @@ function SectionAnnouncements({ sectionId }) {
             {data.announcements.map((announcement) => (
               <li key={announcement.id}>
                 <article>
-                  <h3>{announcement.title}</h3>
-                  <p className="sga-announcement-meta">
-                    <time dateTime={announcement.created_at}>{publicationDate.format(new Date(announcement.created_at))}</time>
-                    {" · "}Publicado por {personName(announcement.author)}
-                  </p>
+                  <AnnouncementHeading announcement={announcement} />
                   {editingId === announcement.id ? (
                     <AnnouncementForm
                       announcement={announcement}

@@ -116,7 +116,8 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E9-01 a E9-05: historial académico | Francisco Castillo |
 | E8-01 y E8-02: publicación y consulta de anuncios | Enzo Palavicino |
 | E8-03 y E8-04: edición y retiro de anuncios | Enzo Palavicino |
-| El resto de E7 y E8-05: auditoría y cierre de actas, y ver anuncios | Sin asignar todavía |
+| E8-05: ver anuncios de mis cursos | Enzo Palavicino |
+| El resto de E7: auditoría y cierre de actas | Sin asignar todavía |
 
 Cada carpeta del código tiene un responsable, y un cambio en una carpeta ajena se acuerda antes con esa persona.
 

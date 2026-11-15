@@ -149,6 +149,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E8-02 Consultar anuncios publicados | `/mis-cursos/<sectionId>/anuncios` | `GET announcements/sections/<id>/` | #90 | Terminado |
 | E8-03 Editar anuncio | Editar en `/mis-cursos/<sectionId>/anuncios` | `PATCH announcements/<id>/` | #91 | Terminado |
 | E8-04 Eliminar anuncio | Eliminar en `/mis-cursos/<sectionId>/anuncios` | `DELETE announcements/<id>/` | #91 | Terminado |
+| E8-05 Ver anuncios | `/mis-anuncios` | `GET announcements/my-announcements/` | #94 | En revisión |
 
 ### Épica 9
 
@@ -244,6 +245,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mis-cursos/<sectionId>/asistencia/resumen` | Profesor | E5-04 |
 | `/mis-cursos/<sectionId>/asistencia/<classId>` | Profesor | E5-01, E5-02, E5-03 |
 | `/mis-cursos/<sectionId>/anuncios` | Profesor asignado; alumno con inscripción activa (solo lectura) | E8-01 a E8-04 |
+| `/mis-anuncios` | Alumno (solo lectura, secciones con inscripción activa y acta abierta) | E8-05 |
 | `/coordinacion/por-aprobar` | Admin de Carrera | E3-07, E3-08, E3-09 |
 | `/coordinacion/cronogramas/<id>` | Admin de Carrera | E3-07, E3-08, E3-09 |
 | `/directorio/login` | Directorio | E10-01 |
