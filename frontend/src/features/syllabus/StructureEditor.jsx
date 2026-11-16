@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 
 import { Button, DataTable, Icon } from "../../components/ui";
 import { emptyEntry, emptyUnit, moveUnit, removeUnit } from "./structureForm";
@@ -24,7 +24,9 @@ export default function StructureEditor({ form, onChange, errors, period, disabl
   // no se pierde. Es un selector dentro del editor.
   const focusNext = useRef(null);
 
-  useEffect(() => {
+  // En el mismo commit que pinta el cambio: con un efecto normal, el de un render anterior que
+  // todavía no corrió podía leer el selector antes de que existiera la fila, y el foco se perdía.
+  useLayoutEffect(() => {
     const selector = focusNext.current;
     if (!selector) return;
     focusNext.current = null;
