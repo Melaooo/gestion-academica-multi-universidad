@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -54,7 +54,8 @@ describe("ProgramPage (E1-17)", () => {
     expect(await canvasHeading("Ingeniería Civil")).toBeTruthy();
     const facultyLink = await within(breadcrumb()).findByRole("link", { name: "Facultad de Ingeniería" });
     expect(facultyLink.getAttribute("href")).toBe("/facultades/7");
-    expect(document.title).toBe("Ingeniería Civil · Berliné");
+    // El título lo pone un efecto (usePageTitle), que puede correr un poco después de mostrar la ficha.
+    await waitFor(() => expect(document.title).toBe("Ingeniería Civil · Berliné"));
     expect(apiFetch).toHaveBeenCalledWith("/api/organization/programs/3/");
     // En el resumen, cada campo es el encabezado de su fila.
     const summary = screen.getByRole("table", { name: "Resumen de Ingeniería Civil" });

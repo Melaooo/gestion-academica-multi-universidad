@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -47,7 +47,8 @@ describe("FacultyPage (E1-13)", () => {
     expect(await screen.findByRole("link", { name: "Editar" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Editar" }).getAttribute("href")).toBe("/facultades/7/editar");
     expect(screen.getByRole("link", { name: "Registrar administrador" }).getAttribute("href")).toBe("/facultades/7/administradores/nuevo");
-    expect(document.title).toBe("Facultad de Ingeniería · Berliné");
+    // El título lo pone un efecto (usePageTitle), que puede correr un poco después de mostrar la ficha.
+    await waitFor(() => expect(document.title).toBe("Facultad de Ingeniería · Berliné"));
   });
 
   it("al SuperAdmin también le ofrece gestionarla", async () => {
