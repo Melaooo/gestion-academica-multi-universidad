@@ -56,7 +56,8 @@ describe("ClassAttendancePage: la asistencia de una clase (E5-02)", () => {
     renderAt({ pathname: PATH, state: { recorded: true } });
 
     const notice = await screen.findByText("Se registró la asistencia del 20-10-2026.");
-    expect(document.activeElement).toBe(notice.closest("[tabindex]"));
+    // El foco lo pone un efecto, que puede correr un poco después de que aparece el aviso.
+    await waitFor(() => expect(document.activeElement).toBe(notice.closest("[tabindex]")));
   });
 
   it("una clase que no es del profesor muestra el error de la API", async () => {
@@ -126,7 +127,7 @@ describe("ClassAttendancePage: corregir marcas (E5-03)", () => {
 
     const notice = await screen.findByText("Se guardaron los cambios en la asistencia del 20-10-2026.");
     expect(api.correctClass).toHaveBeenCalledWith("5", { records: [{ enrollment: 12, status: "excused" }] });
-    expect(document.activeElement).toBe(notice.closest("[tabindex]"));
+    await waitFor(() => expect(document.activeElement).toBe(notice.closest("[tabindex]")));
     // Vuelve a la consulta, con la marca corregida.
     expect(screen.queryByRole("radio")).toBeNull();
     const rows = screen.getAllByRole("row").slice(1);
