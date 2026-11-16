@@ -1,3 +1,5 @@
+import { notifyForbidden } from "./forbidden";
+
 // Vacía cuando frontend y API comparten origen (proxy de Vite en desarrollo).
 // Si en producción la API queda en otro dominio, se define VITE_API_URL.
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -32,6 +34,8 @@ export async function apiFetch(path, { method = "GET", body } = {}) {
     const error = new Error(`${method} ${path} respondió ${response.status}`);
     error.status = response.status;
     error.data = await response.json().catch(() => null);
+    // Sin sesión o sin permiso: App comprueba cuál de los dos (forbidden.js).
+    if (response.status === 403) notifyForbidden(path);
     throw error;
   }
   return response.status === 204 ? null : response.json();

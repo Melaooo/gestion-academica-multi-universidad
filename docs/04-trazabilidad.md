@@ -42,7 +42,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E1-26 Consultar usuarios de universidad | `/usuarios` | `GET users/`, `GET users/<id>/` | #19 | Terminado |
 | E1-27 Editar usuario de universidad | `/usuarios/<id>/editar` | `PATCH users/<id>/` | #19 | Terminado |
 | E1-28 Desactivar usuario de universidad | `/usuarios` | `POST users/<id>/deactivate/`, `.../activate/` | #19 | Terminado |
-| E1-29 Cambiar mi contraseña | `/mi-cuenta/contrasena`, `/inicio` | `POST accounts/password/` | #64 | Terminado |
+| E1-29 Cambiar mi contraseña | `/mi-cuenta/contrasena`, `/inicio` | `POST accounts/password/` | #64, #103 | Terminado |
 | E1-30 Configurar paleta de colores institucional | `/mi-universidad`, `/superadmin/universidades/nueva`, `/superadmin/universidades/<id>/editar` | `PATCH institutions/universities/<id>/`, `POST institutions/universities/`, `GET accounts/session/` | #99 | Terminado |
 
 ### Épica 2
@@ -70,7 +70,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E2-19 Quitar ayudante o corrector | `/mis-secciones/<id>/apoyo` | `DELETE academics/my-sections/<id>/support/<id>/` | #46 | Terminado |
 | E2-20 Ver mis secciones | `/mis-secciones` | `GET academics/my-sections/` | #46 | Terminado |
 | E2-21 Ver alumnos de la sección | `/mis-secciones/<id>/alumnos` | `GET academics/my-sections/<id>/students/` | #46 | Terminado |
-| E2-22 Traspasar sección a otro profesor | `/cursos/<id>` | `POST academics/sections/<id>/transfer/` | #47 | Terminado |
+| E2-22 Traspasar sección a otro profesor | `/cursos/<id>` | `POST academics/sections/<id>/transfer/` | #47, #103 | Terminado |
 
 ### Épica 3
 
@@ -124,7 +124,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E6-05 Definir ponderaciones | `/mis-secciones/<id>/evaluaciones` | `PUT grades/my-sections/<id>/weights/` | #65 | Terminado |
 | E6-06 Ingresar notas como profesor | `/mis-secciones/<id>/evaluaciones/<id>/notas` | `GET`, `PUT grades/my-sections/<id>/evaluations/<id>/grades/` | #66 | Terminado |
 | E6-07 Consultar libro de notas | `/mis-secciones/<id>/libro-de-notas` | `GET grades/my-sections/<id>/gradebook/` | #67 | Terminado |
-| E6-08 Ingresar notas como ayudante o corrector | `/secciones-de-apoyo/<id>/notas` | `GET grades/my-support-sections/<id>/grades/`, `PUT .../evaluations/<id>/grades/` | #66 | Terminado |
+| E6-08 Ingresar notas como ayudante o corrector | `/secciones-de-apoyo/<id>/notas` | `GET grades/my-support-sections/<id>/grades/`, `PUT .../evaluations/<id>/grades/` | #66, #104 | Terminado |
 | E6-09 Consultar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `GET grades/my-sections/<id>/pending-grades/` | #66 | Terminado |
 | E6-10 Aprobar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/approve/` | #66 | Terminado |
 | E6-11 Rechazar notas pendientes | `/mis-secciones/<id>/notas-pendientes` | `POST grades/my-sections/<id>/pending-grades/<id>/reject/` | #66 | Terminado |
@@ -142,8 +142,9 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E7-06 Solicitar excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/grades/`, `POST exceptions/my-sections/<id>/requests/` | #81 | Terminado |
 | E7-07 Consultar estado de excepción | `/mis-secciones/<id>/excepciones` | `GET exceptions/my-sections/<id>/requests/` | #82 | Terminado |
 | E7-08 Consultar excepciones pendientes | `/excepciones` | `GET exceptions/my-faculty/requests/` | #89 | Terminado |
-| E7-10 Rechazar excepción | `/excepciones` | `POST exceptions/my-faculty/requests/<id>/reject/` | #92 | En revisión |
-| E7-11 [CC] Aplicar cierre automático de notas por universidad | `/periodos` (columna «Actas») | `grades_closed` en `GET academics/periods/` | #98 | En revisión |
+| E7-09 Aprobar excepción | `/excepciones` | `POST exceptions/my-faculty/requests/<id>/approve/` | #93 | Terminado |
+| E7-10 Rechazar excepción | `/excepciones` | `POST exceptions/my-faculty/requests/<id>/reject/` | #92 | Terminado |
+| E7-11 [CC] Aplicar cierre automático de notas por universidad | `/periodos` (columna «Actas») | `grades_closed` en `GET academics/periods/` | #98 | Terminado |
 
 ### Épica 8
 
@@ -162,8 +163,8 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E9-01 Consultar secciones cursadas | `/mi-historial` | `GET academics/my-history/` | #83 | Terminado |
 | E9-02 Consultar nota final histórica | `/mi-historial` | `GET academics/my-history/` (`final_average`, `passed`) | #87 | Terminado |
 | E9-03 Filtrar historial por período | `/mi-historial` | `GET academics/my-history/` (el filtro es de la pantalla) | #84 | Terminado |
-| E9-04 Consultar material anterior | `/mi-historial/<id>/material` | `GET materials/sections/<id>/` | #88 | En revisión |
-| E9-05 Descargar material anterior | `/mi-historial/<id>/material` | `GET materials/<id>/file/` | #88 | En revisión |
+| E9-04 Consultar material anterior | `/mi-historial/<id>/material` | `GET materials/sections/<id>/` | #88 | Terminado |
+| E9-05 Descargar material anterior | `/mi-historial/<id>/material` | `GET materials/<id>/file/` | #88 | Terminado |
 
 ### Épica 10
 
@@ -172,12 +173,12 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E10-01 Consultar resumen consolidado | `/directorio/login`, `/directorio` | `POST accounts/directorio/login/`, `GET accounts/session/`, `GET reports/summary/` | #76 | Terminado |
 | E10-02 Filtrar métricas por universidad | `/directorio`, `/directorio/profesores` | `GET reports/universities/`, `?university=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
 | E10-03 Filtrar métricas por período | `/directorio`, `/directorio/profesores` | `GET reports/periods/`, `?period=` en `GET reports/summary/` y `GET reports/professors/` | #76 | Terminado |
-| E10-04 Reporte de notas por curso | `/reportes/notas`, `/reportes/notas/cursos/<id>`, `/reportes/notas/cursos/<id>/secciones/<id>` | `GET reports/faculty/courses/`, `GET reports/faculty/periods/`, `GET reports/faculty/courses/<id>/grade-report/`, `GET reports/faculty/sections/<id>/grade-report/` | #77 | Terminado |
-| E10-05 Reporte de rendimiento por facultad | `/reportes/rendimiento`, `/reportes/rendimiento/facultades/<id>` | `GET reports/university/periods/`, `GET reports/university/faculties/performance/`, `GET reports/university/faculties/<id>/courses/performance/` | #78 | Terminado |
-| E10-06 Reporte de rendimiento por carrera | `/reportes/carreras`, `/reportes/carreras/<id>` | `GET reports/university/periods/`, `GET reports/university/programs/performance/`, `GET reports/university/programs/<id>/courses/performance/` | #85 | En revisión |
+| E10-04 Reporte de notas por curso | `/reportes/notas`, `/reportes/notas/cursos/<id>`, `/reportes/notas/cursos/<id>/secciones/<id>` | `GET reports/faculty/courses/`, `GET reports/faculty/periods/`, `GET reports/faculty/courses/<id>/grade-report/`, `GET reports/faculty/sections/<id>/grade-report/` | #77, #86 | Terminado |
+| E10-05 Reporte de rendimiento por facultad | `/reportes/rendimiento`, `/reportes/rendimiento/facultades/<id>` | `GET reports/university/periods/`, `GET reports/university/faculties/performance/`, `GET reports/university/faculties/<id>/courses/performance/` | #78, #86 | Terminado |
+| E10-06 Reporte de rendimiento por carrera | `/reportes/carreras`, `/reportes/carreras/<id>` | `GET reports/university/periods/`, `GET reports/university/programs/performance/`, `GET reports/university/programs/<id>/courses/performance/` | #85, #86 | Terminado |
 | E10-07 Reporte de desempeño docente | `/directorio/profesores` | `GET reports/professors/` | #76 | Terminado |
 
-PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`) y #59 (rediseño del frontend según el sistema de diseño del Figma).
+PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`), #59 (rediseño del frontend según el sistema de diseño del Figma), #60 (documentación de la Entrega 5), #62 (proceso de la segunda iteración), #63 (actualización de Vite, Vitest y undici), #69 (ampliación de los datos de prueba y su carga automática), #72 (prueba de «Mi facultad»), #86 (selectores de período y de universidad de los reportes, citado también en E10-04 a E10-06), #96 (cierre de la Épica 8 en la documentación), #97 (prueba de los anuncios del alumno), #101 (datos de prueba de E3 a E10 y corrección de las excepciones resueltas por cuentas sin perfil), #102 (medición de la cobertura de las pruebas, con mínimos en el CI, y más pruebas del frontend), #103 (documentación de la segunda iteración, prueba del traspaso de las notas y cambio de contraseña del Directorio, citado también en E1-29 y E2-22), #104 (vencimiento de la sesión tras 15 minutos sin actividad, que pedía la Entrega 3 en la sección 4.2, manual de acceso y enlace «Notas» del panel del ayudante y el corrector, citado también en E6-08), #105 (cierre de la segunda iteración en el README, promesas de los journeys de la Entrega 2 sin historia y prueba intermitente de la sesión vencida) y #107 (prueba de la asistencia de una clase).
 
 El #59 cambió todas las pantallas de las tablas anteriores, con el mismo marco y los mismos componentes, sin cambiar la API ni las rutas.
 
@@ -190,7 +191,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/` | todos | E1-01, E1-10 (lleva a `/superadmin`, `/inicio` o `/login`) |
 | `/login` | usuario institucional | E1-10 |
 | `/inicio` (panel) | usuario institucional | E1-10, E1-11, E1-29 |
-| `/mi-cuenta/contrasena` | usuario institucional | E1-29 |
+| `/mi-cuenta/contrasena` | usuario institucional y Directorio | E1-29 |
 | `/mi-universidad` | Admin de Universidad | E1-05, E1-09, E1-30 |
 | `/superadmin/login` | SuperAdmin | E1-01 |
 | `/superadmin` (panel) | SuperAdmin | E1-01, E1-02, E1-04 |
@@ -238,7 +239,7 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/mi-historial` | Alumno | E9-01, E9-02, E9-03 |
 | `/mi-historial/<id>/material` | Alumno | E9-04, E9-05 |
 | `/actas` | Admin de Facultad | E7-04 |
-| `/excepciones` | Admin de Facultad | E7-08, E7-10 |
+| `/excepciones` | Admin de Facultad | E7-08, E7-09, E7-10 |
 | `/auditoria`, `/auditoria/<id>` | Admin de Facultad | E7-02, E7-03 |
 | `/mis-cursos` | Profesor y Alumno | E3-10, E3-13 |
 | `/mis-cursos/<sectionId>/syllabus` | Profesor y Alumno | E3-01, E3-02, E3-03, E3-06, E3-10, E3-11, E3-12, E3-13, E3-14 |
@@ -310,7 +311,7 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Selector de universidad para que el SuperAdmin entre a los reportes de rendimiento | E10-05, E10-06 | — |
 | Aprobado o reprobado en el historial, con la regla de los reportes, y el aviso de nota parcial | E9-02 | — |
 
-Las marcadas con "—" no tienen registro en el tablero al 20 de octubre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
+Las marcadas con "—" no tienen registro en el tablero al 15 de noviembre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
 
 ## Opciones deshabilitadas en la navegación
 
@@ -318,15 +319,15 @@ El marco del #59 sigue el diseño del Figma y muestra, deshabilitadas y marcadas
 
 | Dónde | Opción | Corresponde a |
 |---|---|---|
-| Barra de navegación (SuperAdmin) | Cuenta | Sin historia; para los demás usuarios lleva a cambiar la contraseña (E1-29) |
+| Barra de navegación (SuperAdmin) | Cuenta | Sin pantalla: el SuperAdmin cambia su contraseña con `crear_superadmin`. Para los demás usuarios, también el Directorio, lleva a cambiar la contraseña (E1-29) |
+| Barra de navegación (SuperAdmin, Admin de Facultad y Directorio) | Cursos | Sin historia. Para los demás roles lleva a su lista principal: períodos (Admin de Universidad), cursos (Admin de Carrera), mis cursos (Profesor y Alumno) y secciones de apoyo (Ayudante y Corrector) |
 | Barra de navegación (todos) | Calendario, Bandeja, Ayuda | Sin historia |
 | Panel del Admin de Universidad | Configuración | Sin historia; la configuración de la universidad está en "Mi universidad" (E1-05 y E1-09) |
 | Panel del Admin de Facultad | Profesores, Configuración | Sin historia |
-| Panel del Admin de Carrera | Reportes | E10 |
+| Panel del Admin de Carrera | Reportes | Sin historia: los reportes de la Épica 10 son del Directorio, el Admin de Facultad y el Admin de Universidad |
 | Panel del Admin de Carrera | Profesores, Configuración | Sin historia; la planta docente está en "Mi carrera" (E2-09) |
 | Panel del Profesor | Activos, Por iniciar, Cerrados, Favoritos | Sin historia |
-| Panel del Ayudante o Corrector | Notas | E6-08; se entra desde «Notas» de cada sección en `/secciones-de-apoyo` |
 | Panel del Ayudante o Corrector | Asistencia | Sin historia |
-| Panel de un curso (`/mis-cursos/<id>`) | Notas | E6 |
+| Panel de un curso (`/mis-cursos/<id>`) | Notas | Sin pantalla en el curso: las notas de la Épica 6 están en «Notas» del panel del alumno (`/mis-notas`, E6-12) y en «Mis secciones» del profesor (`/mis-secciones/<id>/...`, E6-01 a E6-11) |
 | Panel de un curso | Tareas | Fuera del alcance: el cliente rechazó las tareas en línea (Entrega 2, tabla 4.2.1) |
 | Panel de un curso | Módulos, Personas, Configuración | Sin historia |

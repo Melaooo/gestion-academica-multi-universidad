@@ -19,7 +19,8 @@ export function roleFor(session, pathname) {
   if (!session?.authenticated) return null;
   const roles = session.user.roles;
   if (isSuperadmin(session) && pathname.startsWith("/superadmin")) return "superadmin";
-  if (isDirectorio(session) && pathname.startsWith("/directorio")) return "directorio";
+  // El Directorio también cambia su contraseña en /mi-cuenta (E1-29), con su propio panel.
+  if (isDirectorio(session) && startsWithAny(pathname, ["/directorio", "/mi-cuenta"])) return "directorio";
   if (startsWithAny(pathname, PROGRAM_ADMIN_PATHS) && roles.includes("program_admin")) return "program_admin";
   if (startsWithAny(pathname, PROFESSOR_PATHS) && roles.includes("professor")) return "professor";
   if (startsWithAny(pathname, ["/mis-cursos", "/mis-notas", "/mi-historial", "/mis-anuncios"]) && roles.includes("student")) return "student";
@@ -65,11 +66,12 @@ export function railFor(session, pathname) {
     student: "/mis-cursos",
   }[role];
   const coursesActive = startsWithAny(pathname, [...PROGRAM_ADMIN_PATHS.filter((p) => p !== "/mi-carrera"), ...PROFESSOR_PATHS, ...SUPPORT_PATHS, "/periodos", "/mis-anuncios"]);
-  // Cuenta: cambiar la contraseña propia (E1-29), para todos menos el SuperAdmin.
+  // Cuenta: cambiar la contraseña propia (E1-29), para todos menos el SuperAdmin: los usuarios
+  // institucionales y el Directorio, que no tiene universidad.
   const accountActive = startsWithAny(pathname, ["/mi-cuenta"]);
 
   return [
-    session && isInstitutional(session)
+    session && (isInstitutional(session) || isDirectorio(session))
       ? { label: "Cuenta", icon: "account", to: "/mi-cuenta/contrasena", active: accountActive }
       : { label: "Cuenta", icon: "account", disabled: true },
     { label: "Panel", icon: "panel", to: home, active: pathname === home || (admin && !coursesActive && !accountActive) },
@@ -182,17 +184,23 @@ export function panelFor(session, pathname) {
         ],
       };
     case "teaching_assistant":
-    case "grader":
+    case "grader": {
+      // Notas (E6-08) son de una sección: dentro de una lleva a las suyas, y fuera, a la lista,
+      // donde cada sección tiene su botón "Notas". En las notas, solo queda marcado Notas, y en la
+      // lista, solo Secciones de apoyo, aunque los dos lleven ahí.
+      const sectionId = pathname.match(/^\/secciones-de-apoyo\/(\d+)(\/|$)/)?.[1];
+      const grades = sectionId ? `/secciones-de-apoyo/${sectionId}/notas` : "/secciones-de-apoyo";
       return {
         eyebrow: ROLE_NAMES[role],
         title: "Mis secciones",
         items: [
           { label: "Panel", to: "/inicio", end: true },
-          { label: "Secciones de apoyo", to: "/secciones-de-apoyo" },
-          { label: "Notas", disabled: true },
+          { label: "Secciones de apoyo", to: "/secciones-de-apoyo", end: pathname === grades },
+          sectionId ? { label: "Notas", to: grades, end: true } : { label: "Notas", to: grades, active: false },
           { label: "Asistencia", disabled: true },
         ],
       };
+    }
     default:
       return {
         eyebrow: ROLE_NAMES[role] ?? "Cuenta",

@@ -69,3 +69,27 @@ describe("AuditPage (E7-02)", () => {
     expect(await screen.findByText("Tu facultad todavía no tiene secciones.")).toBeTruthy();
   });
 });
+
+describe("AuditPage: casos de borde", () => {
+  it("una sección sin profesor lo marca con un guion", async () => {
+    apiFetch.mockResolvedValue([{ ...SOFTWARE, professor: null }]);
+    renderPage();
+
+    await screen.findByText(/ICC4204 ·/);
+    expect(within(row("ICC4204")).getByText("—")).toBeTruthy();
+  });
+
+  it("si no se pueden cargar las secciones, muestra el motivo de la API o uno general, y reintenta", async () => {
+    apiFetch
+      .mockRejectedValueOnce(Object.assign(new Error("403"), { status: 403, data: { detail: "No tienes permiso." } }))
+      .mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }))
+      .mockResolvedValueOnce([SOFTWARE]);
+    renderPage();
+
+    expect(await screen.findByText("No tienes permiso.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("No se pudieron cargar las secciones.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText(/ICC4204 ·/)).toBeTruthy();
+  });
+});

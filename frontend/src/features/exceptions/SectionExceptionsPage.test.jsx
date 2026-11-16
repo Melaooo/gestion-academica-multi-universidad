@@ -337,6 +337,24 @@ describe("SectionExceptionsPage (E7-07)", () => {
     }
   });
 
+  it("si quien la resolvió no tiene nombre, muestra su correo", async () => {
+    mockLoad(sheet(), [
+      resolved(38, ANA, {
+        proposed_value: "6.0",
+        status: "rejected",
+        rejection_reason: "La nota está bien ingresada.",
+        reviewed_by: { ...FACULTY_ADMIN, full_name: null },
+      }),
+    ]);
+
+    renderPage();
+
+    const requests = await screen.findByRole("table", { name: "Solicitudes de excepción de la sección" });
+    const [, rejected] = within(requests).getAllByRole("row");
+    expect(rejected.textContent).toContain("Resuelta el 03-11-2026 por decana@prueba.cl");
+    expect(rejected.textContent).not.toContain("null");
+  });
+
   it("una solicitud aplicada al reabrirse el acta dice cuándo se aplicó, sin quien la resolvió", async () => {
     mockLoad(sheet(), [
       exceptionRequest(42, ANA, { proposed_value: "6.0", status: "applied", reviewed_at: "2026-11-20T10:00:00-03:00" }),
@@ -386,5 +404,28 @@ describe("SectionExceptionsPage (E7-07)", () => {
     expect(await screen.findByText("Todavía no se han pedido excepciones en esta sección.")).toBeTruthy();
     expect(screen.getByText("0 solicitudes")).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Solicitudes de excepción de la sección" })).toBeNull();
+  });
+});
+
+describe("SectionExceptionsPage: casos de borde", () => {
+  it("con una sola nota oficial la cuenta en singular", async () => {
+    mockLoad(sheet({ grades: [ANA] }));
+
+    renderPage();
+
+    expect(await screen.findByText(/· 1 nota oficial$/)).toBeTruthy();
+  });
+
+  it("si la nota ya no admite la solicitud y la API no dice por qué, lo avisa igual", async () => {
+    mockLoad();
+    apiFetch.mockRejectedValueOnce(apiError(409));
+    mockLoad();
+
+    renderPage();
+    await fillAndSend();
+
+    const message = await screen.findByText("No se pudo enviar la solicitud.");
+    expect(message.closest('[role="alert"]')).toBeTruthy();
+    expect(screen.queryByLabelText("Nota propuesta")).toBeNull();
   });
 });

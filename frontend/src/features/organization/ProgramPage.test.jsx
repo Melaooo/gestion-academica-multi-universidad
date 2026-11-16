@@ -135,3 +135,19 @@ describe("ProgramPage (E1-17)", () => {
     expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("ProgramPage: casos de borde", () => {
+  it("muestra el mensaje con que se llega, y avisa que una carrera desactivada no admite administradores", async () => {
+    const current = session(["university_admin"]);
+    apiFetch.mockResolvedValueOnce({ id: 3, name: "Ingeniería Civil", is_active: false, faculty: { id: 7, name: "Facultad de Ingeniería", is_active: true } });
+    apiFetch.mockResolvedValue([]);
+    const router = createMemoryRouter(
+      [{ element: <Outlet context={{ session: current }} />, children: [{ path: "/facultades/:id/carreras/:programId", element: <ProgramPage /> }] }],
+      { initialEntries: [{ pathname: "/facultades/7/carreras/3", state: { message: "Administrador registrado: jefe@prueba.cl." } }] },
+    );
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("Carrera desactivada")).toBeTruthy();
+    expect(screen.getByText("Administrador registrado: jefe@prueba.cl.")).toBeTruthy();
+  });
+});

@@ -49,6 +49,43 @@ def request_exception(grade, proposed_value, justification, user):
         )
 
 
+def _lock_pending(exception_request):
+    """
+    Bloquea la solicitud hasta que termine la transacción y lanza ExceptionConflict si ya no está
+    pendiente. Así dos resoluciones a la vez se revisan una después de la otra, y ninguna se cruza con
+    la reapertura del acta (apply_pending_requests).
+    """
+    current = ExceptionRequest.objects.select_for_update().get(pk=exception_request.pk)
+    if current.status != ExceptionStatus.PENDING:
+        raise ExceptionConflict(NOT_PENDING)
+
+
+def approve_request(exception_request, user):
+    """
+    Aprueba una solicitud pendiente (E7-09) a nombre de `user`: la nota oficial toma el valor
+    propuesto y la solicitud queda aprobada, con quién la resolvió y cuándo. La nota queda a nombre
+    de quien pidió la excepción, como si la hubiera ingresado (E6-06); quien la autorizó queda en la
+    solicitud. El cambio queda en el historial de la nota (E7-01), con la justificación de la
+    solicitud como motivo, igual que al aplicarse sola. Devuelve la solicitud, ya aprobada.
+
+    Lanza ExceptionConflict si la solicitud ya no está pendiente; se revisa con la solicitud
+    bloqueada. La nota y la solicitud cambian juntas, o no cambia ninguna.
+    """
+    with transaction.atomic():
+        _lock_pending(exception_request)
+        grade = exception_request.grade
+        save_official_grades(
+            grade.evaluation,
+            [(grade.enrollment, exception_request.proposed_value, exception_request.justification)],
+            exception_request.requested_by,
+        )
+        exception_request.status = ExceptionStatus.APPROVED
+        exception_request.reviewed_by = user
+        exception_request.reviewed_at = timezone.now()
+        exception_request.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+    return exception_request
+
+
 def reject_request(exception_request, user, reason):
     """
     Rechaza una solicitud pendiente (E7-10) a nombre de `user`, con un motivo que el profesor ve en
@@ -60,11 +97,7 @@ def reject_request(exception_request, user, reason):
     """
     reason = (reason or '').strip()
     with transaction.atomic():
-        # Con la solicitud bloqueada, dos resoluciones a la vez se revisan una después de la otra, y
-        # tampoco se cruza con la reapertura del acta (apply_pending_requests).
-        current = ExceptionRequest.objects.select_for_update().get(pk=exception_request.pk)
-        if current.status != ExceptionStatus.PENDING:
-            raise ExceptionConflict(NOT_PENDING)
+        _lock_pending(exception_request)
         if not reason:
             raise ValidationError({'reason': [REASON_REQUIRED]})
         exception_request.status = ExceptionStatus.REJECTED

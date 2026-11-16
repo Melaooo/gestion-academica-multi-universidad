@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 
 import App from "../../App";
-import { railFor } from "../../components/navigation";
+import { railFor, roleFor } from "../../components/navigation";
 import { platformRoutes } from "./routes";
 
 // E1-29 · Cambiar mi contraseña: pantalla, acceso desde la navegación y aviso tras el login.
@@ -11,6 +11,7 @@ const PASSWORD_URL = "/api/accounts/password/";
 const university = { id: 1, name: "Universidad de Prueba", uses_support_roles: true };
 const professor = { authenticated: true, user: { email: "profesor@prueba.cl", roles: ["professor"], university, faculty: null, program: null } };
 const superadmin = { authenticated: true, user: { email: "superadmin@example.com", roles: ["superadmin"], university: null, faculty: null, program: null } };
+const directorio = { authenticated: true, user: { email: "directorio@example.com", roles: ["directorio"], university: null, faculty: null, program: null } };
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 let session, api, router;
 
@@ -145,12 +146,30 @@ describe("pantalla Cambiar mi contraseña", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/superadmin"));
     expect(screen.queryByLabelText("Contraseña actual")).toBeNull();
   });
+
+  it("el Directorio también la cambia, y Cancelar lo devuelve a su resumen", async () => {
+    session = directorio;
+    mount("/mi-cuenta/contrasena");
+
+    await fill();
+
+    await screen.findByText("Contraseña cambiada");
+    expect(api.mock.calls.some(([url, options]) => url === PASSWORD_URL && options.method === "POST")).toBe(true);
+    expect(router.state.location.pathname).toBe("/mi-cuenta/contrasena");
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe("/directorio");
+  });
 });
 
 describe("navegación", () => {
   it("Cuenta lleva a cambiar la contraseña, salvo para el SuperAdmin", () => {
     expect(railFor(professor, "/mi-cuenta/contrasena").find((item) => item.label === "Cuenta")).toMatchObject({ to: "/mi-cuenta/contrasena", active: true });
     expect(railFor(superadmin, "/superadmin").find((item) => item.label === "Cuenta").disabled).toBe(true);
+  });
+
+  it("al Directorio también le habilita Cuenta, y en esa pantalla sigue con su panel", () => {
+    expect(railFor(directorio, "/directorio").find((item) => item.label === "Cuenta")).toMatchObject({ to: "/mi-cuenta/contrasena", active: false });
+    expect(railFor(directorio, "/mi-cuenta/contrasena").find((item) => item.label === "Cuenta").active).toBe(true);
+    expect(roleFor(directorio, "/mi-cuenta/contrasena")).toBe("directorio");
   });
 
   it("en la pantalla de la cuenta, Panel no queda activo para un administrador", () => {

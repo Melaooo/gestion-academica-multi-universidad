@@ -113,3 +113,20 @@ describe("NewFacultyAdminPage (E1-20)", () => {
     expect(screen.getByRole("button", { name: "Registrar administrador" }).disabled).toBe(true);
   });
 });
+
+describe("NewFacultyAdminPage: casos de borde", () => {
+  it("si la facultad no se puede cargar por otra causa, lo dice", async () => {
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }));
+    renderPage();
+
+    expect(await screen.findByText("No se pudo cargar la facultad.")).toBeTruthy();
+  });
+
+  it("si no se puede registrar y la API no dice por qué, lo dice igual", async () => {
+    apiFetch.mockResolvedValueOnce(FACULTY).mockRejectedValueOnce(new Error("offline"));
+    renderPage();
+    await fillAndSubmit("decano@prueba.cl", "clave-segura-123");
+
+    expect(await screen.findByText("No se pudo registrar el administrador.")).toBeTruthy();
+  });
+});

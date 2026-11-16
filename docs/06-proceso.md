@@ -4,7 +4,7 @@ Desde la Entrega 4 se evalúan el producto y el proceso. Este documento resume e
 
 ## Tablero Kanban
 
-El trabajo se gestiona en Trello: <https://trello.com/b/GQfuPWYo/proyecto-berline>. El profesor y el ayudante tienen acceso.
+El trabajo se gestiona en Trello: <https://trello.com/b/GQfuPWYo/proyecto-berline>. El ayudante del curso es miembro del tablero; el profesor no tiene acceso.
 
 ### Tarjetas
 
@@ -43,15 +43,15 @@ Reglas generales:
 4. Las dependencias se registran en la tarjeta, y una historia no se inicia mientras una dependencia lo impida.
 5. Las dudas, decisiones y bloqueos se dejan por escrito en la tarjeta. Una tarjeta bloqueada por una causa externa lleva la etiqueta "Bloqueada" y un comentario con la causa; se queda en su columna hasta que se resuelve.
 
-### Estado del tablero al 23 de octubre de 2026
+### Estado del tablero al 16 de noviembre de 2026
 
 | Columna | Tarjetas |
 |---|---|
-| Por refinar | 45: las Épicas 5 a 10 |
-| Por hacer | 7: E1-29 y E4-01 a E4-06 |
+| Por refinar | 0 |
+| Por hacer | 0 |
 | En desarrollo | 0 |
 | En revisión | 0 |
-| Terminado | 63: las Épicas 1 a 3 completas, salvo E1-29 |
+| Terminado | 118: todas, de E1 a E10 |
 
 ## Definition of Ready
 
@@ -110,7 +110,7 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E5-01 a E5-06: asistencia | Rodolfo Bertens |
 | E6-01 a E6-12: registro de notas | Nader Abuawad |
 | E7-01 a E7-05 y E7-11: modificar notas con motivo y su historial, auditar el curso, y el cierre de actas (automático por universidad) y su consulta | Tomás Melin |
-| E7-06 a E7-08 y E7-10: solicitar excepción, consultar su estado, consultar las pendientes de la facultad y rechazarlas | Maximiliano Huerta |
+| E7-06 a E7-10: solicitar excepción, consultar su estado, consultar las pendientes de la facultad, y aprobarlas o rechazarlas | Maximiliano Huerta |
 | E10-01, E10-02, E10-03 y E10-07: rol Directorio, resumen consolidado y reporte de desempeño docente | Antonia Grandón |
 | E10-04, E10-05 y E10-06: reporte de notas por curso y reportes de rendimiento por facultad y por carrera | Domingo Huidobro |
 | E9-01 a E9-05: historial académico | Francisco Castillo |
@@ -118,7 +118,6 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E8-01 y E8-02: publicación y consulta de anuncios | Enzo Palavicino |
 | E8-03 y E8-04: edición y retiro de anuncios | Enzo Palavicino |
 | E8-05: ver anuncios de mis cursos | Enzo Palavicino |
-| El resto de E7: auditoría y cierre de actas | Sin asignar todavía |
 
 Cada carpeta del código tiene un responsable, y un cambio en una carpeta ajena se acuerda antes con esa persona.
 
@@ -176,7 +175,7 @@ Plantilla de PR (`.github/pull_request_template.md`):
 
 ### Integración continua
 
-GitHub Actions corre en cada PR y push hacia `develop` y `main`. Revisa que no falten migraciones, ejecuta las pruebas del backend con PostgreSQL 18 y las del frontend, y compila el frontend.
+GitHub Actions corre en cada PR y push hacia `develop` y `main`. Revisa que no falten migraciones, ejecuta las pruebas del backend con PostgreSQL 18 y las del frontend midiendo la cobertura, y compila el frontend. Falla si la cobertura baja de los mínimos: 95 % en el backend y, en el frontend, 95 % de statements, líneas y funciones y 90 % de ramas (#102).
 
 ### Cierre de una entrega
 
@@ -191,7 +190,7 @@ El repositorio es privado y está en una cuenta gratuita, así que GitHub no apl
 | Informe 4 o reparto de la Entrega 5 | Ahora | Detalle |
 |---|---|---|
 | Reparto por capa: backend (P1 a P4), frontend (P5 a P7) e integración (P8) | Grupos full-stack por épica | Cada grupo programa el backend y el frontend de sus historias ([Organización del equipo](#organización-del-equipo)). |
-| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02; E5-03 y E5-04; E5-05 y E5-06; E8-01 y E8-02; E8-03 y E8-04 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. Editar y retirar comparten el control de autor y sección y se comprueban sobre el mismo anuncio publicado. E1-30 y E3-14, los dos cambios del cliente, van juntos en `feat/colores-y-syllabus` aunque no son del mismo flujo; se justifica en el PR. |
+| Una historia por rama y por PR | Las historias de un mismo flujo pueden ir en una rama: E1-01 y E1-02; E1-03, E1-04 y E1-06; E1-07 y E1-08; E1-10 y E1-11; E1-05 y E1-09; E4-01 y E4-02; E4-03 y E4-04; E4-05 y E4-06; E5-01 y E5-02; E5-03 y E5-04; E5-05 y E5-06; E6-01 a E6-05; E6-06 y E6-08 a E6-11; E6-07 y E6-12; E7-01 y E7-02; E7-04 y E7-05; E8-01 y E8-02; E8-03 y E8-04; E9-04 y E9-05; E10-01 a E10-03 y E10-07 | Son partes del mismo flujo. Se justifica en las tarjetas y en el PR. Editar y retirar comparten el control de autor y sección y se comprueban sobre el mismo anuncio publicado. E1-30 y E3-14, los dos cambios del cliente, van juntos en `feat/colores-y-syllabus` aunque no son del mismo flujo; se justifica en el PR. |
 | Ramas solo desde `develop` | También desde otra rama de trabajo, con merge commit hacia ella | Para trabajar en paralelo sobre una misma funcionalidad, como E2-18 a E2-21 (PR #46). |
 | Sin CI | GitHub Actions en cada PR (PR #4) | No se integra un PR con el CI en rojo. |
 | Plantilla de PR con tarjeta, responsables, tipo, descripción y cómo probar | Plantilla con tarjeta, épica, tipo, descripción y cómo probar | Ver [la plantilla](#pull-requests-revisión-y-merge). |

@@ -58,3 +58,32 @@ describe("NewProgramPage (E1-16)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/facultades/7"));
   });
 });
+
+describe("NewProgramPage: casos de borde", () => {
+  function renderWithoutFaculty() {
+    const router = createMemoryRouter(
+      [{ element: <Outlet context={{ session: session(["university_admin"]) }} />, children: [{ path: "/facultades/:id/carreras/nueva", element: <NewProgramPage /> }] }],
+      { initialEntries: ["/facultades/7/carreras/nueva"] },
+    );
+    render(<RouterProvider router={router} />);
+  }
+
+  it("sin el nombre de la facultad, el formulario no lo menciona", () => {
+    renderWithoutFaculty();
+
+    expect(screen.getByText("Datos de la carrera")).toBeTruthy();
+  });
+
+  it("muestra el error de la API en su campo, o uno general si no da ninguno", async () => {
+    apiFetch
+      .mockRejectedValueOnce(Object.assign(new Error("400"), { status: 400, data: { name: ["Ya existe una carrera con ese nombre."] } }))
+      .mockRejectedValueOnce(new Error("offline"));
+    renderWithoutFaculty();
+
+    await fillAndSubmit("Ingeniería Civil");
+    expect(await screen.findByText("Ya existe una carrera con ese nombre.")).toBeTruthy();
+
+    await fillAndSubmit("Ingeniería Civil");
+    expect(await screen.findByText("No se pudo crear la carrera.")).toBeTruthy();
+  });
+});

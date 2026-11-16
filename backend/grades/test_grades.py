@@ -194,6 +194,24 @@ class ProfessorGradesApiTests(GradesScenario, TestCase):
         self.assertEqual(self.client.get(grades_url(self.section, self.control)).status_code, 404)
         self.assertFalse(Grade.objects.exists())
 
+    def test_despues_de_un_traspaso_las_notas_siguen_y_las_maneja_el_profesor_nuevo(self):
+        # E2-22: las notas son de la sección, no del profesor, así que el traspaso no las toca.
+        self.grade(self.ana_enrollment, 5.5)
+        nueva = self.registered('nueva', Role.PROFESSOR)
+        Section.objects.filter(pk=self.section.pk).update(professor=nueva)
+
+        self.assertEqual(self.client.get(grades_url(self.section, self.control)).status_code, 404)
+        self.assertEqual(self.put(beto=4.0).status_code, 404)
+
+        self.client.force_login(nueva)
+        students = self.client.get(grades_url(self.section, self.control)).json()['students']
+        by_email = {row['student']['email']: row['grade'] for row in students}
+        self.assertEqual(by_email['ana@prueba.cl']['value'], '5.5')
+        self.assertEqual(self.put(beto=4.0).status_code, 200)
+
+        self.assertEqual(self.stored(), [('ana@prueba.cl', '5.5', 'official'), ('beto@prueba.cl', '4.0', 'official')])
+        self.assertEqual(Grade.objects.get(enrollment=self.ana_enrollment).entered_by, self.profe)
+
     def test_no_ingresa_notas_de_una_evaluacion_de_otra_seccion(self):
         otra = self.new_section(2, self.profe)
         ajena = Evaluation.objects.create(section=otra, name='Otra')

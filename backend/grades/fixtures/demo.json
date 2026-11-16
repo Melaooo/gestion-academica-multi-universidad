@@ -1,0 +1,563 @@
+[
+  {
+    "model": "grades.evaluation",
+    "pk": 9001,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Control 1",
+      "date": "2026-08-28",
+      "weight": "20.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9001,
+    "fields": {
+      "evaluation": 9001,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "value": "6.2",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-08-28T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9002,
+    "fields": {
+      "evaluation": 9001,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "5.1",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-08-28T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9003,
+    "fields": {
+      "evaluation": 9001,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "value": "3.4",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-08-28T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9002,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Control 2",
+      "date": "2026-09-25",
+      "weight": "20.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9004,
+    "fields": {
+      "evaluation": 9002,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "value": "5.8",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-25T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9005,
+    "fields": {
+      "evaluation": 9002,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "4.6",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-25T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9006,
+    "fields": {
+      "evaluation": 9002,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "value": "3.9",
+      "status": "pending",
+      "entered_by": ["ayudante@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-25T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9003,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Tarea 1",
+      "date": "2026-10-16",
+      "weight": "20.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9007,
+    "fields": {
+      "evaluation": 9003,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "value": "6.5",
+      "status": "official",
+      "entered_by": ["corrector@prueba.cl"],
+      "reviewed_by": ["profesor@prueba.cl"],
+      "updated_at": "2026-10-16T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9008,
+    "fields": {
+      "evaluation": 9003,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "2.0",
+      "status": "rejected",
+      "entered_by": ["corrector@prueba.cl"],
+      "reviewed_by": ["profesor@prueba.cl"],
+      "updated_at": "2026-10-16T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9009,
+    "fields": {
+      "evaluation": 9003,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "value": "4.2",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-10-16T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9004,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Examen",
+      "date": "2026-12-04",
+      "weight": "40.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9005,
+    "fields": {
+      "section": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Prueba 1",
+      "date": "2026-09-10",
+      "weight": "50.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9010,
+    "fields": {
+      "evaluation": 9005,
+      "enrollment": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "value": "5.5",
+      "status": "official",
+      "entered_by": ["profesor2@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-10T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9011,
+    "fields": {
+      "evaluation": 9005,
+      "enrollment": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "4.0",
+      "status": "official",
+      "entered_by": ["profesor2@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-10T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9006,
+    "fields": {
+      "section": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Proyecto",
+      "date": "2026-11-06",
+      "weight": "50.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9012,
+    "fields": {
+      "evaluation": 9006,
+      "enrollment": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "value": "6.0",
+      "status": "official",
+      "entered_by": ["profesor2@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-11-06T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9013,
+    "fields": {
+      "evaluation": 9006,
+      "enrollment": ["ICC2002", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "3.5",
+      "status": "official",
+      "entered_by": ["profesor2@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-11-06T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9007,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Informe 1",
+      "date": "2026-09-18",
+      "weight": "30.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9014,
+    "fields": {
+      "evaluation": 9007,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "value": "6.0",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-18T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9015,
+    "fields": {
+      "evaluation": 9007,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "4.4",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-18T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9008,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Prueba 1",
+      "date": "2026-10-23",
+      "weight": "30.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9016,
+    "fields": {
+      "evaluation": 9008,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno@prueba.cl"],
+      "value": "5.7",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-10-23T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9017,
+    "fields": {
+      "evaluation": 9008,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "4.9",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-10-23T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9009,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Proyecto final",
+      "date": "2026-12-02",
+      "weight": "40.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9010,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2],
+      "name": "Informe 1",
+      "date": "2026-09-18",
+      "weight": "30.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9018,
+    "fields": {
+      "evaluation": 9010,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2, "alumno3@prueba.cl"],
+      "value": "3.5",
+      "status": "official",
+      "entered_by": ["profesor2@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-18T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9011,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2],
+      "name": "Prueba 1",
+      "date": "2026-10-23",
+      "weight": "30.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9019,
+    "fields": {
+      "evaluation": 9011,
+      "enrollment": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2, "alumno3@prueba.cl"],
+      "value": "4.1",
+      "status": "official",
+      "entered_by": ["profesor2@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-10-23T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9012,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 2],
+      "name": "Proyecto final",
+      "date": "2026-12-02",
+      "weight": "40.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9013,
+    "fields": {
+      "section": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1],
+      "name": "Ensayo",
+      "date": "2026-09-24",
+      "weight": "40.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9020,
+    "fields": {
+      "evaluation": 9013,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "5.0",
+      "status": "official",
+      "entered_by": ["profesor3@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-24T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9021,
+    "fields": {
+      "evaluation": 9013,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "value": "6.1",
+      "status": "official",
+      "entered_by": ["profesor3@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-24T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9014,
+    "fields": {
+      "section": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1],
+      "name": "Prueba",
+      "date": "2026-10-29",
+      "weight": "60.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9022,
+    "fields": {
+      "evaluation": 9014,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno2@prueba.cl"],
+      "value": "5.4",
+      "status": "official",
+      "entered_by": ["profesor3@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-10-29T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9023,
+    "fields": {
+      "evaluation": 9014,
+      "enrollment": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1, "alumno3@prueba.cl"],
+      "value": "5.8",
+      "status": "official",
+      "entered_by": ["profesor3@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-10-29T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9015,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1],
+      "name": "Prueba 1",
+      "date": "2026-04-17",
+      "weight": "30.00",
+      "created_at": "2026-03-09T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9024,
+    "fields": {
+      "evaluation": 9015,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1, "alumno@prueba.cl"],
+      "value": "5.0",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-04-17T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9016,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1],
+      "name": "Prueba 2",
+      "date": "2026-05-29",
+      "weight": "30.00",
+      "created_at": "2026-03-09T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9025,
+    "fields": {
+      "evaluation": 9016,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1, "alumno@prueba.cl"],
+      "value": "4.5",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-05-29T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9017,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1],
+      "name": "Examen",
+      "date": "2026-07-03",
+      "weight": "40.00",
+      "created_at": "2026-03-09T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9026,
+    "fields": {
+      "evaluation": 9017,
+      "enrollment": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1, "alumno@prueba.cl"],
+      "value": "3.8",
+      "status": "official",
+      "entered_by": ["profesor@prueba.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-07-03T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.evaluation",
+    "pk": 9018,
+    "fields": {
+      "section": ["BIO1001", "Biología", "Facultad de Ciencias", "ensayo.cl", 2026, "20", 1],
+      "name": "Laboratorio 1",
+      "date": "2026-09-16",
+      "weight": "100.00",
+      "created_at": "2026-08-03T13:00:00Z"
+    }
+  },
+  {
+    "model": "grades.grade",
+    "pk": 9027,
+    "fields": {
+      "evaluation": 9018,
+      "enrollment": ["BIO1001", "Biología", "Facultad de Ciencias", "ensayo.cl", 2026, "20", 1, "alumno@ensayo.cl"],
+      "value": "5.6",
+      "status": "official",
+      "entered_by": ["profesor@ensayo.cl"],
+      "reviewed_by": null,
+      "updated_at": "2026-09-16T20:00:00Z"
+    }
+  },
+  {
+    "model": "grades.gradechange",
+    "pk": 9001,
+    "fields": {
+      "grade": 9002,
+      "previous_value": "4.8",
+      "new_value": "5.1",
+      "changed_by": ["profesor@prueba.cl"],
+      "changed_at": "2026-09-04T13:00:00Z",
+      "reason": "Se corrigió la pauta de la pregunta 3, que tenía un error en el puntaje."
+    }
+  }
+]

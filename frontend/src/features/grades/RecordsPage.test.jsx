@@ -88,3 +88,16 @@ describe("RecordsPage (E7-04)", () => {
     expect(await screen.findByText(/ICC4204 ·/)).toBeTruthy();
   });
 });
+
+describe("RecordsPage: casos de borde", () => {
+  it("«Abiertas» deja solo las actas abiertas", async () => {
+    apiFetch.mockResolvedValue([OPEN, CLOSED]);
+    renderPage();
+    await screen.findByText(/ICC4204 ·/);
+
+    fireEvent.click(screen.getByRole("button", { name: /Abiertas/ }));
+
+    expect(screen.getByText(/ICC4204 ·/)).toBeTruthy();
+    expect(screen.queryByText(/ICC2304 ·/)).toBeNull();
+  });
+});

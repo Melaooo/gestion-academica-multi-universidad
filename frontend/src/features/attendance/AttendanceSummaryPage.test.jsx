@@ -100,3 +100,13 @@ describe("AttendanceSummaryPage: la asistencia consolidada de la sección (E5-04
     expect(screen.getByRole("heading", { level: 1, name: "Resumen de asistencia" })).toBeTruthy();
   });
 });
+
+describe("AttendanceSummaryPage: casos de borde", () => {
+  it("una sección que no existe, sin detalle de la API, lo dice igual", async () => {
+    api.getSectionSummary.mockRejectedValue(apiError(404));
+
+    renderAt(PATH);
+
+    expect(await screen.findByText("La sección no existe.")).toBeTruthy();
+  });
+});

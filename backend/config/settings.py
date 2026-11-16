@@ -163,6 +163,11 @@ CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_SAMESITE = os.environ.get('DJANGO_COOKIE_SAMESITE', 'Lax')
 CSRF_COOKIE_SAMESITE = SESSION_COOKIE_SAMESITE
 
+# La sesión vence tras 15 minutos sin actividad (Entrega 3, sección 4.2): cada solicitud la
+# vuelve a guardar y corre el plazo. Sin solicitudes, vencen la sesión y su cookie.
+SESSION_COOKIE_AGE = 15 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+
 # Render termina HTTPS antes de llegar a Django.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

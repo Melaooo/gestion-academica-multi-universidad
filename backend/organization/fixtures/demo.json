@@ -66,5 +66,43 @@
       "faculty": ["Facultad de Ciencias", "ensayo.cl"],
       "is_active": true
     }
+  },
+  {
+    "model": "organization.faculty",
+    "fields": {
+      "name": "Facultad de Ciencias Sociales",
+      "university": ["prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "organization.program",
+    "fields": {
+      "name": "Psicología",
+      "faculty": ["Facultad de Ciencias Sociales", "prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": ["decano@prueba.cl"],
+      "university": ["prueba.cl"],
+      "full_name": "Roberto Salinas Campos",
+      "nationality": "Chilena",
+      "rut": "11222333-9",
+      "address": "Av. Vicuña Mackenna 4860, Macul"
+    }
+  },
+  {
+    "model": "user_management.userprofile",
+    "fields": {
+      "user": ["jefe@prueba.cl"],
+      "university": ["prueba.cl"],
+      "full_name": "Patricia Vergara Lagos",
+      "nationality": "Chilena",
+      "rut": "13444555-6",
+      "address": "Av. Libertador Bernardo O'Higgins 340, Santiago"
+    }
   }
 ]

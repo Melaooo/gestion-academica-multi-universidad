@@ -129,3 +129,25 @@ describe("ProgramAdminsSection (E1-22)", () => {
     expect(screen.getByText("Activa")).toBeTruthy();
   });
 });
+
+describe("ProgramAdminsSection: casos de borde", () => {
+  it("al desactivar una cuenta, las demás quedan igual", async () => {
+    const OTRO = { ...ADMIN, id: 6, email: "otro@prueba.cl" };
+    apiFetch.mockResolvedValueOnce([ADMIN, OTRO]).mockResolvedValueOnce({ ...ADMIN, is_active: false });
+    renderSection();
+    const dialog = await openDeactivate();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Desactivar cuenta" }));
+
+    expect(await screen.findByRole("button", { name: "Reactivar jefe@prueba.cl" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Desactivar otro@prueba.cl" })).toBeTruthy();
+  });
+
+  it("si la acción falla y la API no dice por qué, lo dice igual", async () => {
+    apiFetch.mockResolvedValueOnce([ADMIN]).mockRejectedValueOnce(new Error("offline"));
+    renderSection();
+    const dialog = await openDeactivate();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Desactivar cuenta" }));
+
+    expect(await screen.findByText("No se pudo completar la acción.")).toBeTruthy();
+  });
+});

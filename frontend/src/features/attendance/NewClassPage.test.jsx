@@ -168,3 +168,61 @@ describe("NewClassPage: registrar la asistencia de una clase (E5-01)", () => {
     expect(await screen.findByText("La sección no existe.")).toBeTruthy();
   });
 });
+
+describe("NewClassPage: casos de borde", () => {
+  it("si la carga falla por otra causa, lo dice y se puede reintentar", async () => {
+    api.getSectionAttendance.mockRejectedValueOnce(apiError(500)).mockResolvedValueOnce(sectionState());
+
+    renderAt(PATH);
+
+    expect(await screen.findByText("No se pudo cargar la sección.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByLabelText("Fecha de la clase")).toBeTruthy();
+  });
+
+  it("una sección que no existe, sin detalle de la API, lo dice igual", async () => {
+    api.getSectionAttendance.mockRejectedValue(apiError(404));
+
+    renderAt(PATH);
+
+    expect(await screen.findByText("La sección no existe.")).toBeTruthy();
+  });
+
+  it("con un solo alumno lo cuenta en singular", async () => {
+    api.getSectionAttendance.mockResolvedValue(sectionState({ students: [sectionState().students[0]] }));
+
+    renderAt(PATH);
+
+    expect(await screen.findByText("1 alumno inscrito")).toBeTruthy();
+  });
+
+  it("si la sección dejó de recibir clases por otro motivo que el de la API, muestra los dos", async () => {
+    api.getSectionAttendance
+      .mockResolvedValueOnce(sectionState())
+      .mockResolvedValueOnce(blockedState("El período académico está desactivado."));
+    api.recordClass.mockRejectedValue(apiError(409, { detail: "La sección ya no recibe clases." }));
+
+    renderAt(PATH);
+    await screen.findByLabelText("Fecha de la clase");
+    mark("Ana Pérez", "Presente");
+    mark("Beto Soto", "Ausente");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar asistencia" }));
+
+    expect(await screen.findByText("El período académico está desactivado.")).toBeTruthy();
+    expect(screen.getByText("La sección ya no recibe clases.")).toBeTruthy();
+  });
+
+  it("si el registro no llega a la API, lo dice sin volver a cargar la sección", async () => {
+    api.getSectionAttendance.mockResolvedValue(sectionState());
+    api.recordClass.mockRejectedValue(new TypeError("offline"));
+
+    renderAt(PATH);
+    await screen.findByLabelText("Fecha de la clase");
+    mark("Ana Pérez", "Presente");
+    mark("Beto Soto", "Ausente");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar asistencia" }));
+
+    expect(await screen.findByText("No se pudo registrar la asistencia.")).toBeTruthy();
+    expect(api.getSectionAttendance).toHaveBeenCalledTimes(1);
+  });
+});

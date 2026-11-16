@@ -56,7 +56,8 @@ describe("ClassAttendancePage: la asistencia de una clase (E5-02)", () => {
     renderAt({ pathname: PATH, state: { recorded: true } });
 
     const notice = await screen.findByText("Se registró la asistencia del 20-10-2026.");
-    expect(document.activeElement).toBe(notice.closest("[tabindex]"));
+    // El foco lo pone un efecto, que puede correr un poco después de que aparece el aviso.
+    await waitFor(() => expect(document.activeElement).toBe(notice.closest("[tabindex]")));
   });
 
   it("una clase que no es del profesor muestra el error de la API", async () => {
@@ -126,7 +127,7 @@ describe("ClassAttendancePage: corregir marcas (E5-03)", () => {
 
     const notice = await screen.findByText("Se guardaron los cambios en la asistencia del 20-10-2026.");
     expect(api.correctClass).toHaveBeenCalledWith("5", { records: [{ enrollment: 12, status: "excused" }] });
-    expect(document.activeElement).toBe(notice.closest("[tabindex]"));
+    await waitFor(() => expect(document.activeElement).toBe(notice.closest("[tabindex]")));
     // Vuelve a la consulta, con la marca corregida.
     expect(screen.queryByRole("radio")).toBeNull();
     const rows = screen.getAllByRole("row").slice(1);
@@ -229,5 +230,41 @@ describe("ClassAttendancePage: corregir marcas (E5-03)", () => {
     expect(api.getClass).toHaveBeenCalledTimes(2);
     // Sigue corrigiendo, con lo que había elegido.
     expect(markOf("Beto Soto").getByRole("radio", { name: "Presente" }).checked).toBe(true);
+  });
+});
+
+describe("ClassAttendancePage: casos de borde", () => {
+  it("una clase que no existe, sin detalle de la API, lo dice igual", async () => {
+    api.getClass.mockRejectedValue(apiError(404));
+
+    renderAt(PATH);
+
+    expect(await screen.findByText("La clase no existe.")).toBeTruthy();
+  });
+
+  it("sin marca en el primer alumno, el foco va a su primera opción, y cuenta varias marcas cambiadas", async () => {
+    api.getClass.mockResolvedValue(classState({ students: [{ ...CARLA, status: null }, { ...ANA, status: "present" }] }));
+
+    renderAt(PATH);
+    await startCorrecting();
+
+    expect(document.activeElement).toBe(markOf("Carla Díaz").getAllByRole("radio")[0]);
+    fireEvent.click(markOf("Carla Díaz").getByRole("radio", { name: "Presente" }));
+    fireEvent.click(markOf("Ana Pérez").getByRole("radio", { name: "Ausente" }));
+    expect(screen.getByText("2 marcas cambiadas.")).toBeTruthy();
+  });
+
+  it("si la corrección no llega a la API, lo dice sin volver a cargar la clase", async () => {
+    api.getClass.mockResolvedValue(classState());
+    api.correctClass.mockRejectedValue(new TypeError("offline"));
+
+    renderAt(PATH);
+    await startCorrecting();
+    fireEvent.click(markOf("Ana Pérez").getByRole("radio", { name: "Ausente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText("No se pudieron guardar los cambios.")).toBeTruthy();
+    expect(api.getClass).toHaveBeenCalledTimes(1);
+    expect(markOf("Ana Pérez").getByRole("radio", { name: "Ausente" }).checked).toBe(true);
   });
 });

@@ -265,5 +265,48 @@
       "user": ["corrector@prueba.cl"],
       "role": "grader"
     }
+  },
+  {
+    "model": "academics.teachingstaffmember",
+    "fields": {
+      "program": ["Psicología", "Facultad de Ciencias Sociales", "prueba.cl"],
+      "professor": ["profesor3@prueba.cl"]
+    }
+  },
+  {
+    "model": "academics.course",
+    "fields": {
+      "program": ["Psicología", "Facultad de Ciencias Sociales", "prueba.cl"],
+      "code": "PSI1001",
+      "name": "Psicología General",
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.section",
+    "fields": {
+      "course": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl"],
+      "academic_period": ["prueba.cl", 2026, "20"],
+      "number": 1,
+      "capacity": 40,
+      "professor": ["profesor3@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno2@prueba.cl"],
+      "is_active": true
+    }
+  },
+  {
+    "model": "academics.enrollment",
+    "fields": {
+      "section": ["PSI1001", "Psicología", "Facultad de Ciencias Sociales", "prueba.cl", 2026, "20", 1],
+      "student": ["alumno3@prueba.cl"],
+      "is_active": true
+    }
   }
 ]

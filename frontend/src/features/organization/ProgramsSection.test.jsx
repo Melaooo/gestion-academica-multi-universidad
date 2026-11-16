@@ -110,3 +110,42 @@ describe("ProgramsSection (E1-16 a E1-19)", () => {
     expect(apiFetch).toHaveBeenLastCalledWith("/api/organization/programs/4/", { method: "DELETE" });
   });
 });
+
+describe("ProgramsSection: casos de borde", () => {
+  it("si las carreras no cargan, lo dice y avisa a la ficha que no hay lista", async () => {
+    const onProgramsChange = vi.fn();
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }));
+    renderSection({ onProgramsChange });
+
+    expect(await screen.findByText("No se pudieron cargar las carreras.")).toBeTruthy();
+    await waitFor(() => expect(onProgramsChange).toHaveBeenLastCalledWith(null));
+  });
+
+  it("al desactivar una carrera, las demás quedan igual", async () => {
+    const ARQ = { id: 5, name: "Arquitectura", is_active: true, faculty: FACULTY };
+    apiFetch.mockResolvedValueOnce([CIVIL, ARQ]).mockResolvedValueOnce({ ...CIVIL, is_active: false });
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar Ingeniería Civil" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desactivar carrera" }));
+
+    expect(await screen.findByRole("button", { name: "Reactivar Ingeniería Civil" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Desactivar Arquitectura" })).toBeTruthy();
+  });
+
+  it("si una acción falla, muestra el motivo de la API o uno general", async () => {
+    apiFetch
+      .mockResolvedValueOnce([CIVIL])
+      .mockRejectedValueOnce(Object.assign(new Error("409"), { status: 409, data: { detail: "La facultad está desactivada." } }))
+      .mockRejectedValueOnce(new Error("offline"));
+    renderSection();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar Ingeniería Civil" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desactivar carrera" }));
+    expect(await screen.findByText("La facultad está desactivada.")).toBeTruthy();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Desactivar Ingeniería Civil" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desactivar carrera" }));
+    expect(await screen.findByText("No se pudo completar la acción.")).toBeTruthy();
+  });
+});

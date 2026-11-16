@@ -219,3 +219,29 @@ describe("auditChecks", () => {
     expect(checks.find((check) => check.label === "Tiene clases de asistencia registradas").ok).toBe(true);
   });
 });
+
+describe("SectionAuditPage: casos de borde", () => {
+  it("una sección que no existe, sin detalle de la API, lo dice igual", async () => {
+    apiFetch.mockRejectedValue(Object.assign(new Error("404"), { status: 404 }));
+    renderPage();
+
+    expect(await screen.findByText("La sección no existe.")).toBeTruthy();
+  });
+
+  it("si la revisión no se puede cargar por otra causa, lo dice y reintenta", async () => {
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }));
+    renderPage();
+
+    expect(await screen.findByText("No se pudo cargar la revisión de la sección.")).toBeTruthy();
+    mockApi(audit());
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText(/ICC4204 · sección 1/)).toBeTruthy();
+  });
+
+  it("una sección sin profesor lo dice en sus datos", async () => {
+    mockApi(audit({ section: { professor: null } }));
+    renderPage();
+
+    expect(await screen.findByText(/sin profesor/)).toBeTruthy();
+  });
+});

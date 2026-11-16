@@ -7,6 +7,10 @@ venv/
 staticfiles/
 media/
 
+# Cobertura del backend
+.coverage
+htmlcov/
+
 # Node / React
 node_modules/
 dist/

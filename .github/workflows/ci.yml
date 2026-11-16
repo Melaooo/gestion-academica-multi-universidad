@@ -43,8 +43,11 @@ jobs:
         run: pip install -r ../requirements.txt
       - name: Revisar que no falten migraciones
         run: python manage.py makemigrations --check --dry-run
-      - name: Pruebas
-        run: python manage.py test
+      - name: Pruebas con cobertura
+        run: coverage run manage.py test
+      - name: Cobertura mínima
+        # El umbral (fail_under) está en backend/.coveragerc.
+        run: coverage report
 
   frontend:
     runs-on: ubuntu-latest
@@ -60,7 +63,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Instalar dependencias
         run: npm ci
-      - name: Pruebas
-        run: npm test
+      - name: Pruebas con cobertura
+        # Los umbrales mínimos están en frontend/vite.config.js.
+        run: npm run test:coverage
       - name: Build
         run: npm run build

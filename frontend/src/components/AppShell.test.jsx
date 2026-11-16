@@ -3,7 +3,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppShell, { usePageTitle, usePanel } from "./AppShell";
-import { panelFor, railFor, roleFor } from "./navigation";
+import { homeFor, panelFor, railFor, roleFor } from "./navigation";
 
 function session(roles, extra = {}) {
   return {
@@ -175,5 +175,81 @@ describe("navigation (rol, rail y panel por ruta)", () => {
     const ta = session(["teaching_assistant"]);
     expect(railFor(ta, "/secciones-de-apoyo").find((item) => item.label === "Cursos")).toMatchObject({ to: "/secciones-de-apoyo", active: true });
     expect(panelFor(session(["grader"]), "/secciones-de-apoyo").eyebrow).toBe("Corrector");
+  });
+
+  it("al ayudante y al corrector, Notas los lleva a las notas de la sección en que están, o a la lista", () => {
+    const notas = (roles, path) => panelFor(session(roles), path).items.find((item) => item.label === "Notas");
+    expect(notas(["teaching_assistant"], "/secciones-de-apoyo/5/material")).toMatchObject({ to: "/secciones-de-apoyo/5/notas" });
+    expect(notas(["grader"], "/secciones-de-apoyo/7/notas")).toMatchObject({ to: "/secciones-de-apoyo/7/notas" });
+    expect(notas(["teaching_assistant"], "/secciones-de-apoyo")).toMatchObject({ to: "/secciones-de-apoyo" });
+    expect(notas(["grader"], "/inicio")).toMatchObject({ to: "/secciones-de-apoyo" });
+  });
+
+  it("en las notas de una sección de apoyo queda marcado solo Notas", () => {
+    renderShell("/secciones-de-apoyo/5/notas", session(["teaching_assistant"]));
+
+    const panel = screen.getByRole("navigation", { name: "Mis secciones" });
+    expect(within(panel).getByRole("link", { name: "Notas" }).className).toContain("is-active");
+    expect(within(panel).getByRole("link", { name: "Secciones de apoyo" }).className).not.toContain("is-active");
+  });
+
+  it("en la lista de secciones de apoyo queda marcado solo «Secciones de apoyo», aunque Notas lleve ahí", () => {
+    renderShell("/secciones-de-apoyo", session(["grader"]));
+
+    const panel = screen.getByRole("navigation", { name: "Mis secciones" });
+    const notas = within(panel).getByRole("link", { name: "Notas" });
+    const apoyo = within(panel).getByRole("link", { name: "Secciones de apoyo" });
+    expect(notas.getAttribute("href")).toBe("/secciones-de-apoyo");
+    expect(notas.className).not.toContain("is-active");
+    expect(notas.getAttribute("aria-current")).toBeNull();
+    expect(apoyo.className).toContain("is-active");
+    expect(apoyo.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("un ítem del panel que se declara activo se marca aunque la ruta no coincida", () => {
+    const panel = { eyebrow: "Curso", title: "ICC4204", items: [{ label: "Resumen", to: "/otra", active: true }] };
+    renderShell("/inicio", session(["professor"]), { screen: { panel } });
+
+    const item = within(screen.getByRole("navigation", { name: "ICC4204" })).getByRole("link", { name: "Resumen" });
+    expect(item.className).toContain("is-active");
+    expect(item.getAttribute("aria-current")).toBe("page");
+  });
+});
+
+describe("AppShell y navigation: casos de borde", () => {
+  it("el menú de teléfono se cierra con Escape y devuelve el foco al botón; otras teclas no lo cierran", () => {
+    renderShell("/inicio", session(["professor"]));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
+
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(document.querySelector(".sga-shell").className).toContain("is-menu-open");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.querySelector(".sga-shell").className).not.toContain("is-menu-open");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Abrir menú" }));
+  });
+
+  it("sin título, sin panel y sin nombre ni correo, muestra «Berliné»", () => {
+    renderShell("/inicio", { authenticated: true, user: { roles: [], university: null } }, { screen: { title: undefined } });
+
+    expect(document.title).toBe("Berliné");
+    expect(screen.getByRole("heading", { level: 1, name: "Berliné" })).toBeTruthy();
+    expect(document.querySelector(".sga-mobilebar__title").textContent).toBe("Berliné");
+    expect(screen.queryByRole("navigation", { name: "Universidad de Prueba" })).toBeNull();
+  });
+
+  it("el SuperAdmin ve Facultades con su propio panel", () => {
+    expect(roleFor(session(["superadmin"], { university: null }), "/facultades")).toBe("superadmin");
+  });
+
+  it("homeFor da el inicio de cada rol, y /inicio para uno que no conoce", () => {
+    expect(homeFor("superadmin")).toBe("/superadmin");
+    expect(homeFor("directorio")).toBe("/directorio");
+    expect(homeFor("professor")).toBe("/inicio");
+    expect(homeFor("rol_nuevo")).toBe("/inicio");
+  });
+
+  it("sin sesión no hay panel", () => {
+    expect(panelFor({ authenticated: false }, "/inicio")).toBeNull();
   });
 });

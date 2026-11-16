@@ -15,7 +15,7 @@ from organization.views import _get_or_404
 
 from .models import ExceptionRequest, ExceptionStatus
 from .serializers import ExceptionRequestSerializer, exception_request_data
-from .services import ExceptionConflict, reject_request, request_exception
+from .services import ExceptionConflict, approve_request, reject_request, request_exception
 
 RECORD_OPEN = 'El acta de la sección está abierta: sus notas todavía se cambian sin pedir una excepción.'
 REQUEST_NOT_FOUND = 'La solicitud no existe.'
@@ -162,6 +162,40 @@ def faculty_requests(request):
     return Response([_faculty_request_data(exception_request) for exception_request in pending])
 
 
+def _resolve(request, pk, resolve):
+    """
+    Resuelve una solicitud de la facultad del Admin de Facultad con `resolve(solicitud)`, que la
+    aprueba o la rechaza, y la devuelve ya resuelta. Una solicitud de otra facultad responde 404; la
+    de un alumno que ya no está inscrito se resuelve igual, porque sigue en la lista (E7-08). Una
+    sección desactivada o una solicitud que ya fue resuelta responden 409.
+    """
+    exception_request = _get_or_404(_faculty_requests(request.user), REQUEST_NOT_FOUND, pk=pk)
+    if not exception_request.grade.evaluation.section.is_active:
+        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
+    try:
+        resolve(exception_request)
+    except ExceptionConflict as error:
+        return Response({'detail': str(error)}, status=status.HTTP_409_CONFLICT)
+    except DjangoValidationError as error:
+        raise ValidationError(error.message_dict) from error
+    return Response(_faculty_request_data(exception_request))
+
+
+@api_view(['POST'])
+@permission_classes([IsFacultyAdmin])
+def approve_faculty_request(request, pk):
+    """
+    Aprueba una solicitud pendiente de la facultad del Admin de Facultad (E7-09): la nota oficial
+    toma el valor propuesto y la solicitud queda aprobada, con quién la resolvió y cuándo. No lleva
+    body. Devuelve la solicitud.
+
+    Una solicitud de otra facultad responde 404; la de un alumno que ya no está inscrito se aprueba
+    igual, porque sigue en la lista (E7-08). Una sección desactivada o una solicitud que ya fue
+    resuelta responden 409, y la nota no cambia.
+    """
+    return _resolve(request, pk, lambda exception_request: approve_request(exception_request, request.user))
+
+
 @api_view(['POST'])
 @permission_classes([IsFacultyAdmin])
 def reject_faculty_request(request, pk):
@@ -174,15 +208,6 @@ def reject_faculty_request(request, pk):
     igual, porque sigue en la lista (E7-08). Una sección desactivada o una solicitud que ya fue
     resuelta responden 409, y un motivo vacío o que no es texto, 400 en `reason`.
     """
-    exception_request = _get_or_404(_faculty_requests(request.user), REQUEST_NOT_FOUND, pk=pk)
-    if not exception_request.grade.evaluation.section.is_active:
-        return Response({'detail': SECTION_INACTIVE}, status=status.HTTP_409_CONFLICT)
-
     reason = request.data.get('reason')
-    try:
-        reject_request(exception_request, request.user, reason if isinstance(reason, str) else None)
-    except ExceptionConflict as error:
-        return Response({'detail': str(error)}, status=status.HTTP_409_CONFLICT)
-    except DjangoValidationError as error:
-        raise ValidationError(error.message_dict) from error
-    return Response(_faculty_request_data(exception_request))
+    reason = reason if isinstance(reason, str) else None
+    return _resolve(request, pk, lambda exception_request: reject_request(exception_request, request.user, reason))

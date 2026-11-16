@@ -1,0 +1,44 @@
+[
+  {
+    "model": "announcements.announcement",
+    "pk": 9001,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "author": ["profesor@prueba.cl"],
+      "title": "Bienvenida al curso",
+      "body": "Bienvenidos a Programación. El syllabus y la Clase 1 ya están publicados en la plataforma.",
+      "created_at": "2026-08-03T13:00:00Z",
+      "updated_at": null,
+      "deleted_at": null,
+      "deleted_by": null
+    }
+  },
+  {
+    "model": "announcements.announcement",
+    "pk": 9002,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "author": ["profesor@prueba.cl"],
+      "title": "Cambio de sala para el Control 2",
+      "body": "El Control 2 del viernes 25 de septiembre será en la sala B-203, a la hora de siempre.",
+      "created_at": "2026-09-20T13:00:00Z",
+      "updated_at": "2026-09-21T13:00:00Z",
+      "deleted_at": null,
+      "deleted_by": null
+    }
+  },
+  {
+    "model": "announcements.announcement",
+    "pk": 9003,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "author": ["profesor@prueba.cl"],
+      "title": "Entrega del proyecto final",
+      "body": "La presentación del proyecto final es el 2 de diciembre. Cada equipo tiene 15 minutos.",
+      "created_at": "2026-11-03T13:00:00Z",
+      "updated_at": null,
+      "deleted_at": null,
+      "deleted_by": null
+    }
+  }
+]

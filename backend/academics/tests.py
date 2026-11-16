@@ -1426,15 +1426,28 @@ class DemoFixtureTests(TestCase):
             {('ayudante@prueba.cl', 'teaching_assistant'), ('corrector@prueba.cl', 'grader')},
         )
 
+    def test_carga_una_segunda_facultad_en_la_universidad_de_prueba(self):
+        # Para que los reportes por facultad y por carrera (E10-05 y E10-06) tengan qué comparar.
+        self.load()
+
+        section = Section.objects.get(course__code='PSI1001')
+        self.assertEqual(
+            (section.course.program.name, section.course.program.faculty.name, section.professor.email),
+            ('Psicología', 'Facultad de Ciencias Sociales', 'profesor3@prueba.cl'),
+        )
+        self.assertEqual(
+            set(section.enrollments.values_list('student__email', flat=True)), {'alumno2@prueba.cl', 'alumno3@prueba.cl'}
+        )
+
     def test_se_puede_cargar_mas_de_una_vez(self):
         self.load()
         self.load()
 
         self.assertEqual(AcademicPeriod.objects.count(), 4)
-        self.assertEqual(TeachingStaffMember.objects.count(), 3)
-        self.assertEqual(Course.objects.count(), 4)
-        self.assertEqual(Section.objects.count(), 6)
-        self.assertEqual(Enrollment.objects.count(), 10)
+        self.assertEqual(TeachingStaffMember.objects.count(), 4)
+        self.assertEqual(Course.objects.count(), 5)
+        self.assertEqual(Section.objects.count(), 7)
+        self.assertEqual(Enrollment.objects.count(), 12)
         self.assertEqual(SectionSupportStaffMember.objects.count(), 2)
 
     def test_se_puede_cargar_aunque_un_periodo_este_desactivado(self):

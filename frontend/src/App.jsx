@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation, useMatches } from "react-router-dom";
 
 import { apiFetch } from "./api/client";
+import { onForbidden } from "./api/forbidden";
 import AppShell from "./components/AppShell";
 import { Button, Notice } from "./components/ui";
 import { useUniversityPalette } from "./features/platform/palette";
@@ -35,6 +36,13 @@ export default function App() {
 
   const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
 
+  // La última sesión iniciada. Al salir o al vencer la sesión, las pantallas se vuelven a montar
+  // sin el marco y ya sin usuario: así AccountArea sabe a qué login volver.
+  const [lastSession, setLastSession] = useState(null);
+  useEffect(() => {
+    if (session?.authenticated) setLastSession(session);
+  }, [session]);
+
   useEffect(() => {
     let active = true;
     apiFetch("/api/accounts/session/")
@@ -47,6 +55,32 @@ export default function App() {
       });
     return () => { active = false; };
   }, [attempt, setSession]);
+
+  // La sesión vence tras 15 minutos sin actividad (Entrega 3, sección 4.2), y entonces la API
+  // responde 403, igual que a una acción sin permiso. Ante un 403 se vuelve a consultar la sesión:
+  // si ya no existe, las áreas llevan a su login, que avisa que expiró. Si la consulta no llega,
+  // la sesión local se mantiene. El área del SuperAdmin lo comprueba por su cuenta
+  // (SuperadminApiProvider).
+  useEffect(() => {
+    if (!session?.authenticated || isSuperadmin(session)) return undefined;
+    let active = true;
+    // Una sola consulta cuando varias solicitudes responden 403 a la vez.
+    let checking = null;
+    const stop = onForbidden(() => {
+      checking ??= apiFetch("/api/accounts/session/")
+        .then((current) => {
+          if (active && !current.authenticated) setSession(current, { expired: true });
+        })
+        .catch(() => {})
+        .finally(() => {
+          checking = null;
+        });
+    });
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [session, setSession]);
 
   const retrySession = () => {
     setSession(null);
@@ -75,7 +109,7 @@ export default function App() {
     setSession({ authenticated: false });
   }
 
-  const context = { session, setSession, sessionExpired, clearSessionExpired, sessionError, retrySession, logout: handleLogout };
+  const context = { session, lastSession, setSession, sessionExpired, clearSessionExpired, sessionError, retrySession, logout: handleLogout };
 
   if (session === null) {
     return (

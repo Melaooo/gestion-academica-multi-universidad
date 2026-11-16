@@ -592,3 +592,48 @@ describe("MaterialPage: el alumno ve y descarga el material (E4-05 y E4-06)", ()
     expect(await screen.findByText("Todavía no hay material publicado en esta sección.")).toBeTruthy();
   });
 });
+
+describe("MaterialPage: casos de borde", () => {
+  it("quien subió un archivo sin tener nombre aparece con su correo, y un tipo sin nombre conocido, tal cual", async () => {
+    const sinNombre = { id: 12, email: "sin.nombre@prueba.cl", full_name: "" };
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material({ uploaded_by: sinNombre, content_type: "application/x-desconocido" })] }));
+
+    renderPage();
+
+    expect(await screen.findByText("sin.nombre@prueba.cl")).toBeTruthy();
+    expect(screen.getByText("application/x-desconocido")).toBeTruthy();
+  });
+
+  it("cerrar el selector sin elegir archivos no sube ni reemplaza nada", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material()] }));
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    pick();
+    fireEvent.change(screen.getByLabelText("Reemplazar guia.pdf"), { target: { files: [] } });
+
+    expect(screen.queryByRole("list", { name: "Archivos elegidos" })).toBeNull();
+    expect(api.uploadMaterial).not.toHaveBeenCalled();
+    expect(api.replaceMaterial).not.toHaveBeenCalled();
+  });
+
+  it("si el material ya no se puede eliminar y la API no dice por qué, lo avisa igual", async () => {
+    api.getSectionMaterials.mockResolvedValue(state({ materials: [material()] }));
+    api.deleteMaterial.mockRejectedValue(apiError(409));
+    renderPage();
+    await screen.findByRole("link", { name: /guia\.pdf/ });
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar guia.pdf" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, eliminar" }));
+
+    expect(await screen.findByText("No se eliminó guia.pdf: ya no se puede eliminar.")).toBeTruthy();
+  });
+
+  it("una sección que no existe, sin detalle de la API, lo dice igual", async () => {
+    api.getSectionMaterials.mockRejectedValue(apiError(404));
+
+    renderPage();
+
+    expect(await screen.findByText("La sección no existe.")).toBeTruthy();
+  });
+});

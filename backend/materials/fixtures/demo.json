@@ -1,0 +1,122 @@
+[
+  {
+    "model": "materials.material",
+    "pk": 9001,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Clase 1 - Introducción a Python.pdf",
+      "base_name": "Clase 1 - Introducción a Python.pdf",
+      "content_type": "application/pdf",
+      "size": 804,
+      "content": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMjI2ID4+CnN0cmVhbQpCVAovRjEgMTggVGYKNzIgNzcwIFRkCihDbGFzZSAxOiBJbnRyb2R1Y2Np824gYSBQeXRob24pIFRqCi9GMSAxMSBUZgowIC0zMCBUZAooUXXpIGVzIHVuIHByb2dyYW1hIHkgY/NtbyBzZSBlamVjdXRhLikgVGoKMCAtMTYgVGQKKFZhcmlhYmxlcywgdGlwb3MgZGUgZGF0b3MgeSBleHByZXNpb25lcy4pIFRqCjAgLTE2IFRkCihFamVyY2ljaW9zIHBhcmEgbGEgY2FzYS4pIFRqCjAgLTE2IFRkCkVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMSAwMDAwMCBuIAowMDAwMDAwMjQ3IDAwMDAwIG4gCjAwMDAwMDAzNDQgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo2MjEKJSVFT0YK",
+      "uploaded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-08-04T13:00:00Z",
+      "replaced_at": null,
+      "replaced_by": null
+    }
+  },
+  {
+    "model": "materials.materialevent",
+    "pk": 9001,
+    "fields": {
+      "material": 9001,
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "action": "uploaded",
+      "name": "Clase 1 - Introducción a Python.pdf",
+      "content_type": "application/pdf",
+      "size": 804,
+      "user": ["profesor@prueba.cl"],
+      "created_at": "2026-08-04T13:00:00Z"
+    }
+  },
+  {
+    "model": "materials.material",
+    "pk": 9002,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Guía de ejercicios 1.pdf",
+      "base_name": "Guía de ejercicios 1.pdf",
+      "content_type": "application/pdf",
+      "size": 800,
+      "content": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMjIyID4+CnN0cmVhbQpCVAovRjEgMTggVGYKNzIgNzcwIFRkCihHde1hIGRlIGVqZXJjaWNpb3MgMSkgVGoKL0YxIDExIFRmCjAgLTMwIFRkCigxLiBFc2NyaWJhIHVuIHByb2dyYW1hIHF1ZSBwaWRhIGRvcyBu+m1lcm9zIHkgbXVlc3RyZSBzdSBzdW1hLikgVGoKMCAtMTYgVGQKKDIuIEVzY3JpYmEgdW4gcHJvZ3JhbWEgcXVlIGRpZ2Egc2kgdW4gbvptZXJvIGVzIHBhciBvIGltcGFyLikgVGoKMCAtMTYgVGQKRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA2NCAwMDAwMCBuIAowMDAwMDAwMTIxIDAwMDAwIG4gCjAwMDAwMDAyNDcgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjYxNwolJUVPRgo=",
+      "uploaded_by": ["ayudante@prueba.cl"],
+      "created_at": "2026-08-20T13:00:00Z",
+      "replaced_at": null,
+      "replaced_by": null
+    }
+  },
+  {
+    "model": "materials.materialevent",
+    "pk": 9002,
+    "fields": {
+      "material": 9002,
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "action": "uploaded",
+      "name": "Guía de ejercicios 1.pdf",
+      "content_type": "application/pdf",
+      "size": 800,
+      "user": ["ayudante@prueba.cl"],
+      "created_at": "2026-08-20T13:00:00Z"
+    }
+  },
+  {
+    "model": "materials.material",
+    "pk": 9003,
+    "fields": {
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "name": "Proceso de desarrollo de software.pdf",
+      "base_name": "Proceso de desarrollo de software.pdf",
+      "content_type": "application/pdf",
+      "size": 783,
+      "content": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMjA1ID4+CnN0cmVhbQpCVAovRjEgMTggVGYKNzIgNzcwIFRkCihQcm9jZXNvIGRlIGRlc2Fycm9sbG8gZGUgc29mdHdhcmUpIFRqCi9GMSAxMSBUZgowIC0zMCBUZAooSGlzdG9yaWFzIGRlIHVzdWFyaW8geSBjcml0ZXJpb3MgZGUgYWNlcHRhY2nzbi4pIFRqCjAgLTE2IFRkCihUYWJsZXJvIEthbmJhbiB5IGztbWl0ZXMgZGUgdHJhYmFqbyBlbiBjdXJzby4pIFRqCjAgLTE2IFRkCkVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMSAwMDAwMCBuIAowMDAwMDAwMjQ3IDAwMDAwIG4gCjAwMDAwMDAzNDQgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo2MDAKJSVFT0YK",
+      "uploaded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-08-11T13:00:00Z",
+      "replaced_at": null,
+      "replaced_by": null
+    }
+  },
+  {
+    "model": "materials.materialevent",
+    "pk": 9003,
+    "fields": {
+      "material": 9003,
+      "section": ["ICC3003", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "20", 1],
+      "action": "uploaded",
+      "name": "Proceso de desarrollo de software.pdf",
+      "content_type": "application/pdf",
+      "size": 783,
+      "user": ["profesor@prueba.cl"],
+      "created_at": "2026-08-11T13:00:00Z"
+    }
+  },
+  {
+    "model": "materials.material",
+    "pk": 9004,
+    "fields": {
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1],
+      "name": "Apuntes del semestre.pdf",
+      "base_name": "Apuntes del semestre.pdf",
+      "content_type": "application/pdf",
+      "size": 779,
+      "content": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMjAxID4+CnN0cmVhbQpCVAovRjEgMTggVGYKNzIgNzcwIFRkCihBcHVudGVzIGRlIFByb2dyYW1hY2nzbiBcKDIwMjYtMTBcKSkgVGoKL0YxIDExIFRmCjAgLTMwIFRkCihSZXN1bWVuIGRlIGxvcyBjb250ZW5pZG9zIGRlbCBzZW1lc3RyZS4pIFRqCjAgLTE2IFRkCihFamVyY2ljaW9zIHJlc3VlbHRvcyBkZSBsYXMgcHJ1ZWJhcyBhbnRlcmlvcmVzLikgVGoKMCAtMTYgVGQKRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA2NCAwMDAwMCBuIAowMDAwMDAwMTIxIDAwMDAwIG4gCjAwMDAwMDAyNDcgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjU5NgolJUVPRgo=",
+      "uploaded_by": ["profesor@prueba.cl"],
+      "created_at": "2026-04-10T13:00:00Z",
+      "replaced_at": null,
+      "replaced_by": null
+    }
+  },
+  {
+    "model": "materials.materialevent",
+    "pk": 9004,
+    "fields": {
+      "material": 9004,
+      "section": ["ICC1001", "Ingeniería Civil", "Facultad de Ingeniería", "prueba.cl", 2026, "10", 1],
+      "action": "uploaded",
+      "name": "Apuntes del semestre.pdf",
+      "content_type": "application/pdf",
+      "size": 779,
+      "user": ["profesor@prueba.cl"],
+      "created_at": "2026-04-10T13:00:00Z"
+    }
+  }
+]

@@ -188,3 +188,28 @@ describe("AttendancePage: la asistencia del alumno (E5-05 y E5-06)", () => {
     expect(screen.getByText("Todavía no hay clases registradas en esta sección.")).toBeTruthy();
   });
 });
+
+describe("AttendancePage: casos de borde", () => {
+  it("una sección que no existe, sin detalle de la API, lo dice igual", async () => {
+    api.getSectionAttendance.mockRejectedValue(apiError(404));
+
+    renderAt("/mis-cursos/7/asistencia");
+
+    expect(await screen.findByText("La sección no existe.")).toBeTruthy();
+  });
+
+  it("al alumno con una sola clase se la cuenta en singular", async () => {
+    api.getSectionAttendance.mockResolvedValue(
+      studentState({
+        classes: [{ id: 5, date: "2026-10-20", status: "present", corrected_at: null }],
+        counts: { present: 1, absent: 0, excused: 0, missing: 0 },
+        percentage: 100,
+      }),
+    );
+
+    renderAt("/mis-cursos/7/asistencia");
+
+    expect(await screen.findByText("Sobre 1 clase con marca")).toBeTruthy();
+    expect(screen.getByText("1 clase registrada")).toBeTruthy();
+  });
+});
