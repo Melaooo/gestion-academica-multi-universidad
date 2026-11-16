@@ -3,9 +3,12 @@ import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "../../api/client";
+import { installDialogMock } from "../academics/testUtils";
 import PendingExceptionsPage from "./PendingExceptionsPage";
 
 vi.mock("../../api/client", () => ({ apiFetch: vi.fn() }));
+
+installDialogMock();
 
 const URL = "/api/exceptions/my-faculty/requests/";
 
@@ -196,6 +199,123 @@ describe("PendingExceptionsPage (E7-08)", () => {
     expect(await screen.findByText("No se pudieron cargar las solicitudes.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }));
     expect(await screen.findByText(/ICC4204 ·/)).toBeTruthy();
+  });
+});
+
+const APPROVE_URL = `${URL}40/approve/`;
+const APPROVE_TITLE = "¿Aprobar la solicitud para la nota de Control 1 de Ana Pérez?";
+
+function approveButton(label) {
+  return screen.getByRole("button", { name: `Aprobar la solicitud para la nota de ${label}` });
+}
+
+// Abre el diálogo de confirmación de la solicitud de Ana y lo confirma.
+async function confirmApproval() {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Aprobar la solicitud para la nota de Control 1 de Ana Pérez" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Sí, aprobar" }));
+}
+
+describe("PendingExceptionsPage (E7-09)", () => {
+  it("ofrece aprobar cada solicitud, también la de un alumno que ya no está inscrito, salvo la de una sección desactivada", async () => {
+    apiFetch.mockResolvedValue([
+      { ...SOFTWARE, enrollment_active: false },
+      { ...DATABASES, section: { ...DATABASES.section, is_active: false } },
+    ]);
+    renderPage();
+
+    await screen.findByText(/ICC4204 ·/);
+    expect(approveButton("Control 1 de Ana Pérez")).toBeTruthy();
+    expect(within(row("ICC2304")).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("aprueba una solicitud tras confirmarlo y la saca de la lista", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE, DATABASES]);
+    apiFetch.mockResolvedValueOnce({ ...SOFTWARE, status: "approved" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Aprobar la solicitud para la nota de Control 1 de Ana Pérez" }));
+
+    const dialog = screen.getByRole("dialog", { name: APPROVE_TITLE });
+    expect(
+      within(dialog).getByText(
+        "La nota oficial pasa de 5,0 a 6,5 en ICC4204 · sección 2. El cambio se aplica de inmediato.",
+      ),
+    ).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sí, aprobar" }));
+
+    const message = await screen.findByText(
+      "Se aprobó la solicitud para la nota de Control 1 de Ana Pérez. La nota oficial pasó de 5,0 a 6,5.",
+    );
+    expect(message.closest("[aria-live]")).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledWith(APPROVE_URL, { method: "POST" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(/ICC4204 ·/)).toBeNull();
+    expect(screen.getByText(/ICC2304 ·/)).toBeTruthy();
+    expect(screen.getByText("1 solicitud pendiente")).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("region", { name: "Solicitudes pendientes" })),
+    );
+  });
+
+  it("cancelar la confirmación no aprueba nada", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Aprobar la solicitud para la nota de Control 1 de Ana Pérez" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/ICC4204 ·/)).toBeTruthy();
+    expect(screen.getByText("1 solicitud pendiente")).toBeTruthy();
+  });
+
+  it("si la solicitud ya fue resuelta, muestra el aviso de la API y recarga la lista", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE, DATABASES]);
+    apiFetch.mockRejectedValueOnce(apiError(409, { detail: "Esta solicitud ya fue resuelta." }));
+    apiFetch.mockResolvedValueOnce([DATABASES]);
+    renderPage();
+    await confirmApproval();
+
+    const message = await screen.findByText("Esta solicitud ya fue resuelta.");
+    expect(message.closest('[role="alert"]')).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/ICC4204 ·/)).toBeNull());
+    expect(screen.getByText("1 solicitud pendiente")).toBeTruthy();
+    expect(apiFetch.mock.calls.slice(2)).toEqual([[URL]]);
+  });
+
+  it("muestra el error en el diálogo si no se puede aprobar, y la solicitud sigue en la lista", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    apiFetch.mockRejectedValueOnce(apiError(500, null));
+    renderPage();
+    await confirmApproval();
+
+    const dialog = screen.getByRole("dialog", { name: APPROVE_TITLE });
+    expect(await within(dialog).findByText("No se pudo aprobar la solicitud.")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Sí, aprobar" }).disabled).toBe(false);
+    expect(within(screen.getByRole("table")).getByText(/ICC4204 ·/)).toBeTruthy();
+    expect(screen.getByText("1 solicitud pendiente")).toBeTruthy();
+  });
+
+  it("muestra el aviso de la API si la facultad se desactivó mientras tanto", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    apiFetch.mockRejectedValueOnce(apiError(403, { detail: "Tu facultad está desactivada." }));
+    renderPage();
+    await confirmApproval();
+
+    expect(await within(screen.getByRole("dialog")).findByText("Tu facultad está desactivada.")).toBeTruthy();
+  });
+
+  it("mientras se rechaza una solicitud no se puede aprobar otra", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE, DATABASES]);
+    renderPage();
+    await openReject();
+
+    expect(approveButton("Control 1 de Ana Pérez").disabled).toBe(true);
+    expect(approveButton("Examen de Bruno Soto").disabled).toBe(true);
   });
 });
 

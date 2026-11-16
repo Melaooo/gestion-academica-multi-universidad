@@ -43,15 +43,15 @@ Reglas generales:
 4. Las dependencias se registran en la tarjeta, y una historia no se inicia mientras una dependencia lo impida.
 5. Las dudas, decisiones y bloqueos se dejan por escrito en la tarjeta. Una tarjeta bloqueada por una causa externa lleva la etiqueta "Bloqueada" y un comentario con la causa; se queda en su columna hasta que se resuelve.
 
-### Estado del tablero al 15 de noviembre de 2026
+### Estado del tablero al 16 de noviembre de 2026
 
 | Columna | Tarjetas |
 |---|---|
 | Por refinar | 0 |
 | Por hacer | 0 |
 | En desarrollo | 0 |
-| En revisión | 1: E7-09, con el PR #93 |
-| Terminado | 117: todas las demás, de E1 a E10 |
+| En revisión | 0 |
+| Terminado | 118: todas, de E1 a E10 |
 
 ## Definition of Ready
 
@@ -110,7 +110,7 @@ El reparto de la Entrega 5 se escribió con una división entre backend y fronte
 | E5-01 a E5-06: asistencia | Rodolfo Bertens |
 | E6-01 a E6-12: registro de notas | Nader Abuawad |
 | E7-01 a E7-05 y E7-11: modificar notas con motivo y su historial, auditar el curso, y el cierre de actas (automático por universidad) y su consulta | Tomás Melin |
-| E7-06 a E7-10: solicitar excepción, consultar su estado, consultar las pendientes de la facultad, y aprobarlas (E7-09, en revisión) o rechazarlas | Maximiliano Huerta |
+| E7-06 a E7-10: solicitar excepción, consultar su estado, consultar las pendientes de la facultad, y aprobarlas o rechazarlas | Maximiliano Huerta |
 | E10-01, E10-02, E10-03 y E10-07: rol Directorio, resumen consolidado y reporte de desempeño docente | Antonia Grandón |
 | E10-04, E10-05 y E10-06: reporte de notas por curso y reportes de rendimiento por facultad y por carrera | Domingo Huidobro |
 | E9-01 a E9-05: historial académico | Francisco Castillo |

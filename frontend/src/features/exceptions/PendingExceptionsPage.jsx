@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { usePageTitle } from "../../components/AppShell";
-import { Button, Card, DataTable, ErrorBlock, LoadingRows, Notice, SearchBar } from "../../components/ui";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  DataTable,
+  ErrorBlock,
+  LoadingRows,
+  Notice,
+  SearchBar,
+} from "../../components/ui";
 import { formatGrade } from "../grades/gradeEntry";
-import { getFacultyRequests } from "./api";
+import { approveFacultyRequest, getFacultyRequests } from "./api";
 import { formatDay, gradeLabel } from "./format";
 import RejectRequestForm from "./RejectRequestForm";
 
 import "./exceptions.css";
+
+const APPROVE_FAILED = "No se pudo aprobar la solicitud.";
 
 const COLUMNS = [
   {
@@ -71,11 +82,12 @@ const COLUMNS = [
 
 // Solicitudes de excepción pendientes de las secciones de la facultad del Admin de Facultad (E7-08),
 // de la más antigua a la más nueva: de qué sección y alumno son, el cambio de nota que se pide, qué
-// profesor lo pide y por qué. Cada una se puede rechazar con un motivo (E7-10) y, al resolverse,
-// deja de aparecer. La de un alumno que ya no está inscrito sigue en la lista, marcada, y se rechaza
-// igual; la de una sección desactivada también sigue, marcada, pero no se resuelve mientras la
-// sección siga desactivada. Si la API no acepta el rechazo porque la solicitud ya fue resuelta (409)
-// o ya no es de la facultad (404), se muestra su aviso y la lista se recarga.
+// profesor lo pide y por qué. Cada una se aprueba, tras confirmarlo, y la nota oficial toma el valor
+// propuesto (E7-09), o se rechaza con un motivo (E7-10); al resolverse, deja de aparecer. La de un
+// alumno que ya no está inscrito sigue en la lista, marcada, y se resuelve igual; la de una sección
+// desactivada también sigue, marcada, pero no se resuelve mientras la sección siga desactivada. Si
+// la API no acepta la resolución porque la solicitud ya fue resuelta (409) o ya no es de la facultad
+// (404), se muestra su aviso y la lista se recarga.
 export default function PendingExceptionsPage() {
   const [requests, setRequests] = useState(null);
   const [loadError, setLoadError] = useState(null);
@@ -83,9 +95,14 @@ export default function PendingExceptionsPage() {
   const [query, setQuery] = useState("");
   // La solicitud que se está rechazando, o null si el formulario está cerrado.
   const [selected, setSelected] = useState(null);
+  // La solicitud cuya aprobación se está confirmando, o null si el diálogo está cerrado.
+  const [approving, setApproving] = useState(null);
+  const [approveError, setApproveError] = useState(null);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  // La solicitud cuyo botón recibe el foco al cancelar, o "card" tras rechazar o si la lista cambió.
+  // La solicitud cuyo botón «Rechazar» recibe el foco al cancelar, o "card" tras resolver una o si
+  // la lista cambió.
   const [focusTarget, setFocusTarget] = useState(null);
   const cardRef = useRef(null);
 
@@ -128,8 +145,40 @@ export default function PendingExceptionsPage() {
     setFocusTarget("card");
   }
 
+  function openApproval(request) {
+    setApproving(request);
+    setApproveError(null);
+    setError(null);
+    setSuccess(null);
+  }
+
+  async function approve() {
+    setSending(true);
+    setApproveError(null);
+    try {
+      await approveFacultyRequest(approving.id);
+      setRequests(requests.filter((request) => request.id !== approving.id));
+      setSuccess(
+        `Se aprobó la solicitud para la nota de ${gradeLabel(approving.grade)}. La nota oficial pasó de ${formatGrade(
+          approving.previous_value,
+        )} a ${formatGrade(approving.proposed_value)}.`,
+      );
+      setApproving(null);
+      setFocusTarget("card");
+    } catch (err) {
+      if (err.status === 409 || err.status === 404) {
+        await handleConflict(err.data?.detail ?? APPROVE_FAILED);
+      } else {
+        // El diálogo sigue abierto, con el aviso de la API si lo trae (403: facultad desactivada).
+        setApproveError(err.data?.detail ?? APPROVE_FAILED);
+      }
+    }
+    setSending(false);
+  }
+
   async function handleConflict(message) {
     setSelected(null);
+    setApproving(null);
     setError(message);
     try {
       setRequests(await getFacultyRequests());
@@ -195,6 +244,16 @@ export default function PendingExceptionsPage() {
           <div className="sga-table__actions">
             <Button
               variant="secondary"
+              icon="check"
+              disabled={selected !== null}
+              aria-label={`Aprobar la solicitud para la nota de ${gradeLabel(request.grade)}`}
+              onClick={() => openApproval(request)}
+            >
+              Aprobar
+            </Button>
+            <Button
+              variant="ghost"
+              icon="close"
               data-reject={request.id}
               disabled={selected !== null}
               aria-label={`Rechazar la solicitud para la nota de ${gradeLabel(request.grade)}`}
@@ -211,9 +270,10 @@ export default function PendingExceptionsPage() {
     <div className="sga-page">
       <Notice tone="info" title="La nota oficial no cambia mientras la solicitud está pendiente.">
         Cada solicitud es de un profesor que pide cambiar una nota oficial después del cierre del acta. Si
-        la rechazas, la nota queda como está y el profesor ve el motivo en su sección.
+        la apruebas, la nota toma el valor propuesto; si la rechazas, queda como está y el profesor ve el
+        motivo en su sección.
       </Notice>
-      {/* Siempre montado: los lectores de pantalla anuncian el resultado de cada rechazo. */}
+      {/* Siempre montado: los lectores de pantalla anuncian el resultado de cada resolución. */}
       <div aria-live="polite">
         {error && <Notice tone="danger">{error}</Notice>}
         {success && <Notice tone="success">{success}</Notice>}
@@ -227,6 +287,22 @@ export default function PendingExceptionsPage() {
           onCancel={cancel}
         />
       )}
+      <ConfirmDialog
+        open={approving !== null}
+        title={approving ? `¿Aprobar la solicitud para la nota de ${gradeLabel(approving.grade)}?` : ""}
+        description={
+          approving
+            ? `La nota oficial pasa de ${formatGrade(approving.previous_value)} a ${formatGrade(
+                approving.proposed_value,
+              )} en ${approving.section.course.code} · sección ${approving.section.number}. El cambio se aplica de inmediato.`
+            : ""
+        }
+        confirmLabel="Sí, aprobar"
+        pending={sending}
+        error={approveError}
+        onConfirm={approve}
+        onCancel={() => setApproving(null)}
+      />
       <SearchBar
         label="Buscar solicitudes"
         placeholder="Buscar por curso, alumno, evaluación o profesor…"

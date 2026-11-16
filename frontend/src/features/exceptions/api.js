@@ -40,6 +40,13 @@ export function getFacultyRequests() {
   return apiFetch(`${BASE}/my-faculty/requests/`);
 }
 
+// Aprueba una solicitud pendiente de la facultad (E7-09): la nota oficial toma el valor propuesto.
+// No lleva body. Responde la solicitud, ya aprobada, como las de getFacultyRequests. Una solicitud
+// ya resuelta o de una sección desactivada responde 409, y la nota no cambia.
+export function approveFacultyRequest(requestId) {
+  return apiFetch(`${BASE}/my-faculty/requests/${requestId}/approve/`, { method: "POST" });
+}
+
 // Rechaza una solicitud pendiente de la facultad (E7-10) con { reason }, el motivo que el profesor
 // ve en su sección. Responde la solicitud, ya rechazada, como las de getFacultyRequests. La nota
 // oficial no cambia. Una solicitud ya resuelta o de una sección desactivada responde 409.

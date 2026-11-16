@@ -90,7 +90,7 @@ Con `decano@prueba.cl` en `/login`.
 1. En **Mi facultad**, consultar sus carreras, crear una con **Nueva carrera**, editarla o desactivarla, y registrar, editar o desactivar a sus Admins de Carrera (E1-16 a E1-19, E1-21 a E1-24).
 2. En **Actas**, ver el estado del acta de cada sección: abierta, o cerrada con su fecha (E7-04, E7-05).
 3. En **Auditoría**, abrir una sección para revisar los problemas pendientes antes del cierre, como notas sin ingresar o alumnos bajo la asistencia mínima, y el historial de cambios de notas con su motivo (E7-02, E7-03).
-4. En **Excepciones**, revisar las solicitudes pendientes para cambiar una nota con el acta cerrada y rechazarlas con su motivo (E7-08, E7-10). Aprobarlas (E7-09) todavía no está disponible.
+4. En **Excepciones**, revisar las solicitudes pendientes para cambiar una nota con el acta cerrada, y aprobarlas o rechazarlas con su motivo (E7-08 a E7-10).
 5. En **Reportes**, ver las notas por curso y por sección (E10-04).
 
 ### Admin de Carrera
