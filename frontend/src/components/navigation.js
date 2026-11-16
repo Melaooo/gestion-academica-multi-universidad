@@ -184,17 +184,23 @@ export function panelFor(session, pathname) {
         ],
       };
     case "teaching_assistant":
-    case "grader":
+    case "grader": {
+      // Notas (E6-08) son de una sección: dentro de una lleva a las suyas, y fuera, a la lista,
+      // donde cada sección tiene su botón "Notas". En las notas, solo queda marcado Notas, y en la
+      // lista, solo Secciones de apoyo, aunque los dos lleven ahí.
+      const sectionId = pathname.match(/^\/secciones-de-apoyo\/(\d+)(\/|$)/)?.[1];
+      const grades = sectionId ? `/secciones-de-apoyo/${sectionId}/notas` : "/secciones-de-apoyo";
       return {
         eyebrow: ROLE_NAMES[role],
         title: "Mis secciones",
         items: [
           { label: "Panel", to: "/inicio", end: true },
-          { label: "Secciones de apoyo", to: "/secciones-de-apoyo" },
-          { label: "Notas", disabled: true },
+          { label: "Secciones de apoyo", to: "/secciones-de-apoyo", end: pathname === grades },
+          sectionId ? { label: "Notas", to: grades, end: true } : { label: "Notas", to: grades, active: false },
           { label: "Asistencia", disabled: true },
         ],
       };
+    }
     default:
       return {
         eyebrow: ROLE_NAMES[role] ?? "Cuenta",

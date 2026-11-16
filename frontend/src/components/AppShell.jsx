@@ -17,7 +17,8 @@ import "./AppShell.css";
 const ShellContext = createContext(null);
 
 // Reemplaza el panel mientras el componente que lo llama está montado. `panel` es
-// { eyebrow, title, items: [{ label, to, end } | { label, disabled }] } o null para el panel por defecto.
+// { eyebrow, title, items: [{ label, to, end, active } | { label, disabled }] } o null para el panel por
+// defecto. `active` es opcional: si se indica, reemplaza lo que diría la ruta.
 export function usePanel(panel) {
   const shell = useContext(ShellContext);
   const setPanel = shell?.setPanel;
@@ -166,6 +167,15 @@ export default function AppShell({ session, onLogout, logoutError, children }) {
                         {item.label}
                          <span className="sga-sr-only">(próximamente)</span>
                       </span>
+                    ) : item.active !== undefined ? (
+                      // El ítem decide si está activo, aunque comparta la ruta con otro.
+                      <Link
+                        to={item.to}
+                        className={`sga-panel__item${item.active ? " is-active" : ""}`}
+                        aria-current={item.active ? "page" : undefined}
+                      >
+                        {item.label}
+                      </Link>
                     ) : (
                       <NavLink
                         to={item.to}

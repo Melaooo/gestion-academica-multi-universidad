@@ -171,3 +171,16 @@ describe("FacultiesPage (E1-12 a E1-15)", () => {
     expect(await screen.findByText("No se pudo completar la acción.")).toBeTruthy();
   });
 });
+
+describe("FacultiesPage: casos de borde", () => {
+  it("al desactivar una facultad, las demás quedan igual", async () => {
+    const CIENCIAS = { id: 9, name: "Facultad de Ciencias", is_active: true, university: UNIVERSITY };
+    apiFetch.mockResolvedValueOnce([ENGINEERING, CIENCIAS]).mockResolvedValueOnce({ ...ENGINEERING, is_active: false });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar Facultad de Ingeniería" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desactivar facultad" }));
+
+    expect(await screen.findByRole("button", { name: "Reactivar Facultad de Ingeniería" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Desactivar Facultad de Ciencias" })).toBeTruthy();
+  });
+});

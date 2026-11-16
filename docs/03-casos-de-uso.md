@@ -1726,7 +1726,7 @@ Como Ayudante o Corrector, quiero ingresar las notas que corregí, para enviarla
 
 **En la aplicación**
 
-- Pantalla `/secciones-de-apoyo/<id>/notas` (enlace «Notas» en «Secciones de apoyo»). API: `GET /api/grades/my-support-sections/<id>/grades/` y `PUT .../evaluations/<id>/grades/`.
+- Pantalla `/secciones-de-apoyo/<id>/notas` (enlace «Notas» de cada sección en «Secciones de apoyo»). «Notas» del panel lleva a las notas de la sección en que se está, y fuera de una sección, a esa lista. API: `GET /api/grades/my-support-sections/<id>/grades/` y `PUT .../evaluations/<id>/grades/`.
 - Solo en las secciones donde el usuario fue asignado, con un rol de apoyo que todavía tiene. Las notas quedan pendientes: el alumno no las ve ni entran al promedio.
 - Si la universidad no usa roles de apoyo (E1-09) o la sección está desactivada, el `PUT` responde 409. Tampoco cambia una nota que ya es oficial ni una que ingresó otra persona (409, y no se guarda nada). Una nota rechazada propia se puede volver a ingresar y queda pendiente de nuevo.
 - La hoja le muestra las notas que él ingresó con su estado, y las que ingresaron otros, con su estado, bloqueadas y sin valor.

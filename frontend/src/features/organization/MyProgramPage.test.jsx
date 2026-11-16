@@ -68,3 +68,16 @@ describe("MyProgramPage (E1-21)", () => {
     expect(await screen.findByText("Tu carrera está desactivada.")).toBeTruthy();
   });
 });
+
+describe("MyProgramPage: casos de borde", () => {
+  it("si la carrera no se puede cargar por otra causa, lo dice y deja reintentar; una desactivada se muestra así", async () => {
+    apiFetch
+      .mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }))
+      .mockResolvedValueOnce({ id: 3, name: "Ingeniería Civil", is_active: false, faculty: { id: 7, name: "Facultad de Ingeniería" } });
+    renderPage();
+
+    expect(await screen.findByText("No se pudo cargar tu carrera.")).toBeTruthy();
+    screen.getByRole("button", { name: "Reintentar" }).click();
+    expect(await screen.findByText("Desactivada")).toBeTruthy();
+  });
+});

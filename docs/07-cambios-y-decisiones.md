@@ -10,7 +10,7 @@ Qué cambió respecto de los informes de las Entregas 2 a 4, qué se decidió al
 | [Alcance del SuperAdmin](#alcance-del-superadmin) | Solo administra universidades y sus administradores (Informe 4, tabla 4.3) | Ve y opera en todas las universidades |
 | [Eliminar o desactivar](#eliminar-o-desactivar) | Seis historias decían "eliminar o desactivar" sin definir cuál | Siempre se desactiva; solo se elimina lo desactivado y sin nada asociado |
 | [Contraseña inicial](#cuentas-y-contraseña-inicial) | Ninguna historia decía cómo obtiene su contraseña un usuario nuevo | La escribe quien lo registra; cambiarla es la nueva historia E1-29 |
-| [Sesión](#inicio-de-sesión) | Expiración por inactividad (Entrega 3, sección 4.2) | Pendiente |
+| [Sesión](#inicio-de-sesión) | Expiración por inactividad, sin un plazo definido (Entrega 3, sección 4.2) | La sesión vence tras 15 minutos sin actividad, y la aplicación lleva al login con un aviso |
 | [Paleta de colores](#universidades) | Los informes no la contemplaban; la pidió el cliente (E1-30) | El Admin de Universidad elige una de seis paletas predefinidas, que cambian el acento y el rail de las pantallas de su universidad |
 | [Syllabus](#syllabus-y-estructura) | Documento estandarizado, sin formato definido | Un PDF o un texto redactado en la plataforma (E3-14) por curso, con versiones aprobadas y reemplazadas |
 | [Períodos](#períodos-académicos) | Período con nombre (criterio de E2-01) | Período identificado por año y semestre, por ejemplo `2026-20` |
@@ -69,7 +69,7 @@ Casos particulares:
 - El SuperAdmin tiene su propio inicio de sesión (`/superadmin/login`), separado del institucional (`/login`). Están registrados en las tarjetas E1-01 y E1-10.
 - Los dos exigen CSRF, comparten el límite de 5 intentos fallidos cada 10 minutos por correo e IP y responden siempre el mismo mensaje genérico.
 - `GET /api/accounts/session/` es público y responde siempre 200, para que la consola del navegador no muestre errores 403 (ítem 6 de la Definition of Done).
-- La expiración por inactividad que prometía la Entrega 3 (sección 4.2) quedó pendiente. Si se hace, son 15 minutos.
+- La sesión vence tras 15 minutos sin actividad, como pedía la Entrega 3 (sección 4.2), que no fijaba el plazo. Cada solicitud a la API vuelve a contar los 15 minutos. Una vez vencida, la API responde 403, el frontend vuelve a consultar la sesión para distinguirlo de una acción sin permiso y lleva al login de la cuenta con el aviso "Tu sesión expiró" (el del SuperAdmin ya lo hacía desde E1-01).
 
 ## Universidades
 
@@ -284,7 +284,6 @@ Decisiones al construir los reportes del Admin de Facultad (notas por curso y se
 
 | Tema | Estado |
 |---|---|
-| Expiración de la sesión por inactividad (Entrega 3, sección 4.2) | Pendiente |
 | Consultar, editar y desactivar Admins de Facultad | Ninguna historia lo pide. Hoy solo se registran (E1-20) |
 | Admins de Facultad y de Carrera en la lista de usuarios | No aparecen en `/usuarios`, porque esa lista muestra las cuentas registradas con datos personales (E1-25); los Admins de Carrera se consultan en E1-22 |
 | Cupos de la sección | Se guardan y se editan, pero no limitan las inscripciones (E2-16) |

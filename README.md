@@ -143,14 +143,16 @@ Cobertura al 15 de noviembre de 2026, con las dos suites en verde:
 
 | | Statements | Líneas | Funciones | Ramas | Pruebas |
 |---|---:|---:|---:|---:|---:|
-| Backend (coverage.py) | 99 % | 99 % | — | — | 2.231 |
-| Frontend (Vitest + V8) | 96,7 % | 97,8 % | 96,1 % | 91,5 % | 1.112 |
+| Backend (coverage.py) | 99 % | 99 % | — | — | 2.234 |
+| Frontend (Vitest + V8) | 98,2 % | 98,8 % | 97,2 % | 95,7 % | 1.231 |
 
 El CI ejecuta las pruebas con cobertura y falla si baja de los mínimos: 95 % en el backend (`fail_under` en `backend/.coveragerc`) y 95 % de statements, líneas y funciones, y 90 % de ramas, en el frontend (`thresholds` en `frontend/vite.config.js`).
 
 Las carpetas `htmlcov/` y `coverage/` no se suben a git. Si el contenedor del backend se construyó antes de agregar `coverage`, reconstruirlo con `docker compose up -d --build`.
 
 ## Despliegue
+
+La aplicación está en <https://berline-grupo04.onrender.com/>. Cómo entrar con cada rol y recorrer sus flujos principales está en el [manual de acceso](docs/08-manual-de-acceso.md).
 
 El entorno de prueba en Render, con su arquitectura, servicios y variables, está en [docs/deploy-render.md](docs/deploy-render.md).
 

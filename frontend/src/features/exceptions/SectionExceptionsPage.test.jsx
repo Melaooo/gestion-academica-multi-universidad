@@ -406,3 +406,26 @@ describe("SectionExceptionsPage (E7-07)", () => {
     expect(screen.queryByRole("table", { name: "Solicitudes de excepción de la sección" })).toBeNull();
   });
 });
+
+describe("SectionExceptionsPage: casos de borde", () => {
+  it("con una sola nota oficial la cuenta en singular", async () => {
+    mockLoad(sheet({ grades: [ANA] }));
+
+    renderPage();
+
+    expect(await screen.findByText(/· 1 nota oficial$/)).toBeTruthy();
+  });
+
+  it("si la nota ya no admite la solicitud y la API no dice por qué, lo avisa igual", async () => {
+    mockLoad();
+    apiFetch.mockRejectedValueOnce(apiError(409));
+    mockLoad();
+
+    renderPage();
+    await fillAndSend();
+
+    const message = await screen.findByText("No se pudo enviar la solicitud.");
+    expect(message.closest('[role="alert"]')).toBeTruthy();
+    expect(screen.queryByLabelText("Nota propuesta")).toBeNull();
+  });
+});

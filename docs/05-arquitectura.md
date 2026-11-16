@@ -63,6 +63,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | Frontend (`frontend/src/`) | Contenido |
 |---|---|
 | `api/client.js` | `apiFetch`: envía la cookie de sesión, agrega `X-CSRFToken` a lo que no es GET y lanza un error si la respuesta no es 2xx |
+| `api/forbidden.js` | Avisa de cada 403 a `App`, que comprueba si la sesión venció por inactividad |
 | `router.jsx`, `App.jsx` | Router principal: junta las rutas de cada feature y carga la sesión |
 | `components/AppShell.jsx`, `components/navigation.js` | Marco común de todas las pantallas salvo los inicios de sesión: barra de navegación, panel según el rol y barra superior |
 | `components/ui/`, `styles/` | Componentes base (botones, campos, tablas, diálogos, avisos, filtros) y los tokens del sistema de diseño, documentado en `frontend/DESIGN.md` |
@@ -307,7 +308,7 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 |---|---|
 | Sesión creada solo después de validar las credenciales | Implementada |
 | HTTPS | Implementado: Render sirve HTTPS, Django redirige HTTP a HTTPS y envía HSTS |
-| Expiración por inactividad | **Pendiente.** La sesión dura lo que define Django por defecto (dos semanas). Si se hace, son 15 minutos con `SESSION_COOKIE_AGE` y `SESSION_SAVE_EVERY_REQUEST` |
+| Expiración por inactividad | Implementada: la sesión vence tras 15 minutos sin solicitudes (`SESSION_COOKIE_AGE`), y cada solicitud vuelve a contar el plazo (`SESSION_SAVE_EVERY_REQUEST`). Desde entonces la API responde 403; el frontend vuelve a consultar la sesión y, si venció, lleva al login de la cuenta con el aviso "Tu sesión expiró" |
 | Invalidar la sesión al cerrarla | Implementado (E1-02 y E1-11) |
 | Cookies `HttpOnly`, `Secure` y `SameSite` | Implementado: la cookie de sesión es `HttpOnly`, ambas son `Secure` fuera de desarrollo y `SameSite=Lax`. La de CSRF no es `HttpOnly` porque el frontend la lee |
 | Límite de intentos | Implementado: 5 intentos fallidos cada 10 minutos por correo e IP, con 429. Ver [limitaciones](#limitaciones-conocidas) |
@@ -414,4 +415,3 @@ El fixture de `accounts` se carga antes que el de `institutions`, así que sus u
 - **Base de datos de Render Free:** expira 30 días después de crearse y no tiene backups. Pasar a un plan pago tiene costo y requiere la aprobación del equipo.
 - **Servicio Free:** se duerme tras 15 minutos sin tráfico y tarda cerca de un minuto en despertar.
 - **Espacio para archivos:** el syllabus y el material se guardan en la base Free, que tiene 1 GB para todo. Con archivos de hasta 10 MB caben unos 100 grandes.
-- **Sin expiración por inactividad:** ver la tabla de [seguridad](#seguridad).

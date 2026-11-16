@@ -468,3 +468,72 @@ describe("SectionEvaluationsPage (E6-01 a E6-05)", () => {
     expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("SectionEvaluationsPage: casos de borde", () => {
+  it("si la evaluación editada ya no está al recargar, cierra la edición igual", async () => {
+    apiFetch
+      .mockResolvedValueOnce(structure())
+      .mockResolvedValueOnce({ ...EXAMEN, name: "Examen final" })
+      .mockResolvedValueOnce(structure({ evaluations: [CONTROL] }));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Examen" }));
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Examen final" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText("Se guardó la evaluación «Examen final».")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Nueva evaluación" })).toBeTruthy();
+  });
+
+  it("si la fila de la evaluación editada ya no está, cancelar cierra la edición sin buscar su botón", async () => {
+    apiFetch
+      .mockResolvedValueOnce(structure())
+      .mockResolvedValueOnce(structure({ evaluations: [{ ...CONTROL, weight: "100.00" }], weights: { total: "100.00", valid: true } }));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Examen" }));
+    fireEvent.change(weightInput("Control 1"), { target: { value: "100" } });
+    fireEvent.click(saveWeightsButton());
+    expect(await screen.findByText("Se guardaron las ponderaciones.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Editar Examen" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("heading", { name: "Editar «Examen»" })).toBeNull();
+  });
+
+  it("eliminar la evaluación que se está editando cierra su edición", async () => {
+    apiFetch
+      .mockResolvedValueOnce(structure())
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(structure({ evaluations: [CONTROL] }));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Examen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar Examen" }));
+    answerDialog("Eliminar evaluación");
+
+    expect(await screen.findByText("Se eliminó la evaluación «Examen».")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Editar «Examen»" })).toBeNull();
+  });
+
+  it("si no se puede eliminar y la API no dice por qué, lo dice igual", async () => {
+    apiFetch.mockResolvedValueOnce(structure()).mockRejectedValueOnce(apiError(500));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Eliminar Examen" }));
+    answerDialog("Eliminar evaluación");
+
+    expect(await screen.findByText("No se pudo eliminar la evaluación.")).toBeTruthy();
+  });
+
+  it("si la evaluación no se puede crear y la API no dice por qué, lo dice igual", async () => {
+    apiFetch.mockResolvedValueOnce(structure()).mockRejectedValueOnce(apiError(500));
+    renderPage();
+
+    fireEvent.change(await screen.findByLabelText("Nombre"), { target: { value: "Control 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crear evaluación" }));
+
+    expect(await screen.findByText("No se pudo crear la evaluación.")).toBeTruthy();
+  });
+});

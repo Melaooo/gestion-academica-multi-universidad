@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ConfirmDialog, DataTable, FormError, focusFirstError } from "./index";
+import { Avatar, ConfirmDialog, DataTable, FormError, Toggle, focusFirstError, initialsOf } from "./index";
 
 // jsdom no implementa showModal ni close: sin el atributo open, el diálogo queda oculto.
 const originalShowModal = HTMLDialogElement.prototype.showModal;
@@ -119,5 +119,91 @@ describe("focusFirstError", () => {
     screen.getByLabelText("Sigla").removeAttribute("aria-invalid");
     focusFirstError(document.querySelector("form"));
     expect(document.activeElement).toBe(screen.getByRole("alert"));
+  });
+});
+
+describe("ConfirmDialog: casos de borde", () => {
+  function dialogProps(overrides) {
+    return { open: true, title: "¿Eliminar ICC4204?", onConfirm: vi.fn(), onCancel: vi.fn(), ...overrides };
+  }
+
+  it("Escape cancela, salvo mientras la operación está pendiente", () => {
+    const onCancel = vi.fn();
+    const { rerender } = render(<ConfirmDialog {...dialogProps({ onCancel, pending: true })} />);
+    const escape = () => fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+
+    escape();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    rerender(<ConfirmDialog {...dialogProps({ onCancel, pending: false })} />);
+    escape();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("si quien lo abrió ya no está, al cerrarse no intenta devolverle el foco", () => {
+    function Page({ showOpener, open }) {
+      return (
+        <>
+          {showOpener && <button type="button">Eliminar curso</button>}
+          <ConfirmDialog {...dialogProps({ open })} />
+        </>
+      );
+    }
+    const { rerender } = render(<Page showOpener open={false} />);
+    screen.getByRole("button", { name: "Eliminar curso" }).focus();
+    rerender(<Page showOpener open />);
+
+    rerender(<Page showOpener={false} open />);
+    rerender(<Page showOpener={false} open={false} />);
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("si el navegador ya lo cerró, no lo vuelve a cerrar; si ya estaba abierto, no lo vuelve a abrir", () => {
+    const close = vi.spyOn(HTMLDialogElement.prototype, "close");
+    const { rerender } = render(<ConfirmDialog {...dialogProps()} />);
+    screen.getByRole("dialog").removeAttribute("open");
+    rerender(<ConfirmDialog {...dialogProps({ open: false })} />);
+    expect(close).not.toHaveBeenCalled();
+
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    const openDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "open");
+    Object.defineProperty(HTMLDialogElement.prototype, "open", { configurable: true, get: () => true });
+    try {
+      rerender(<ConfirmDialog {...dialogProps()} />);
+      expect(showModal).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(HTMLDialogElement.prototype, "open", openDescriptor);
+    }
+  });
+});
+
+describe("DataTable: teclado en una fila", () => {
+  it("solo responde a Enter o Espacio sobre la fila misma", () => {
+    const onRowClick = vi.fn();
+    const columns = [{ key: "name", label: "Curso" }];
+    render(<DataTable columns={columns} rows={[{ id: 1, name: "ICC4204" }]} onRowClick={onRowClick} />);
+    const row = screen.getAllByRole("row")[1];
+
+    fireEvent.keyDown(row, { key: "a" });
+    fireEvent.keyDown(within(row).getByText("ICC4204"), { key: "Enter" });
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(row, { key: " " });
+    expect(onRowClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Avatar y Toggle: casos de borde", () => {
+  it("sin nombre muestra «?», y con aria-label no se oculta a los lectores", () => {
+    expect(initialsOf("")).toBe("?");
+    render(<Avatar name="Ana Pérez" aria-label="Ana Pérez" />);
+    expect(screen.getByLabelText("Ana Pérez").getAttribute("aria-hidden")).toBeNull();
+  });
+
+  it("un interruptor sin descripción no apunta a ninguna", () => {
+    render(<Toggle label="Usa ayudantes" checked={false} onChange={() => {}} />);
+    expect(screen.getByRole("switch", { name: "Usa ayudantes" }).getAttribute("aria-describedby")).toBeNull();
   });
 });

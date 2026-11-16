@@ -368,3 +368,51 @@ describe("GradeEntryPage (E6-06)", () => {
     expect(await screen.findByRole("heading", { name: "Control 1" })).toBeTruthy();
   });
 });
+
+describe("GradeEntryPage: casos de borde", () => {
+  it("con un solo alumno lo cuenta en singular, y una sola nota modificada también", async () => {
+    apiFetch.mockResolvedValueOnce(sheet({ students: [ANA] })).mockResolvedValueOnce(sheet({ students: [ANA] }));
+    renderPage();
+
+    expect(await screen.findByText(/· 1 alumno$/)).toBeTruthy();
+    fireEvent.change(gradeInput("Ana Pérez"), { target: { value: "6,5" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Motivo del cambio de Ana Pérez" }), { target: { value: "Error al transcribir." } });
+    save();
+
+    expect(await screen.findByText("Se guardó 1 nota como oficial. La nota modificada quedó en el historial con su motivo.")).toBeTruthy();
+  });
+
+  it("al escribir el motivo que faltaba se quita el error de esa fila", async () => {
+    apiFetch.mockResolvedValueOnce(sheet());
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nota de Ana Pérez" }), { target: { value: "6,5" } });
+    save();
+    expect(await screen.findByText("Escribe el motivo: esta nota ya era oficial.")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Motivo del cambio de Ana Pérez" }), { target: { value: "Error al transcribir." } });
+
+    expect(screen.queryByText("Escribe el motivo: esta nota ya era oficial.")).toBeNull();
+  });
+
+  it("si el guardado falla sin motivo, lo dice en general", async () => {
+    apiFetch.mockResolvedValueOnce(sheet()).mockRejectedValueOnce(apiError(500));
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nota de Diego Lagos" }), { target: { value: "6" } });
+    save();
+
+    expect(await screen.findByText("No se pudieron guardar las notas.")).toBeTruthy();
+  });
+
+  it("si al recargar tras un 409 aparece un alumno nuevo, su campo parte vacío", async () => {
+    const EMA = student(16, "Ema Díaz");
+    apiFetch
+      .mockResolvedValueOnce(sheet())
+      .mockRejectedValueOnce(apiError(409, { detail: "La sección está desactivada." }))
+      .mockResolvedValueOnce(sheet({ students: [ANA, BRUNO, CARLA, DIEGO, EMA] }));
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nota de Diego Lagos" }), { target: { value: "6" } });
+    save();
+
+    await waitFor(() => expect(gradeInput("Ema Díaz").value).toBe(""));
+  });
+});

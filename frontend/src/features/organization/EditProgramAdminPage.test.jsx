@@ -102,3 +102,27 @@ describe("EditProgramAdminPage (E1-23)", () => {
     expect(await screen.findByText("El administrador no existe.")).toBeTruthy();
   });
 });
+
+describe("EditProgramAdminPage: casos de borde", () => {
+  it("si no se puede cargar el administrador por otra causa, lo dice (Admin de Universidad)", async () => {
+    const admin = { authenticated: true, user: { email: "admin@prueba.cl", roles: ["university_admin"], university: { id: 1, name: "Prueba" } } };
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 })).mockResolvedValueOnce(PROGRAMS);
+    const router = createMemoryRouter(
+      [{ element: <Outlet context={{ session: admin }} />, children: [{ path: "/facultades/:id/administradores-carrera/:adminId/editar", element: <EditProgramAdminPage /> }] }],
+      { initialEntries: ["/facultades/7/administradores-carrera/5/editar"] },
+    );
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("No se pudo cargar el administrador.")).toBeTruthy();
+  });
+
+  it("si no se puede editar y la API no dice por qué, lo dice igual", async () => {
+    apiFetch.mockResolvedValueOnce(ADMIN).mockResolvedValueOnce(PROGRAMS).mockRejectedValueOnce(new Error("offline"));
+    renderPage();
+    await screen.findByLabelText("Correo");
+
+    fireEvent.submit(screen.getByLabelText("Correo").closest("form"));
+
+    expect(await screen.findByText("No se pudo editar el administrador.")).toBeTruthy();
+  });
+});

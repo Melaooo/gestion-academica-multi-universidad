@@ -285,3 +285,34 @@ describe("SupportGradesPage (E6-08)", () => {
     expect(await screen.findByRole("heading", { name: "Control 1" })).toBeTruthy();
   });
 });
+
+describe("SupportGradesPage: casos de borde", () => {
+  it("al enviar una sola nota lo dice en singular, y avisa si la hoja no se pudo recargar", async () => {
+    apiFetch.mockResolvedValueOnce(sheet()).mockResolvedValueOnce(null).mockRejectedValueOnce(apiError(500));
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nota de Diego Lagos" }), { target: { value: "6" } });
+    save();
+
+    expect(await screen.findByText("Se envió 1 nota de «Control 1» al profesor para su validación.")).toBeTruthy();
+    expect(
+      await screen.findByText("Las notas se guardaron, pero no se pudo recargar la hoja. Recarga la página para ver su estado."),
+    ).toBeTruthy();
+    expect(apiFetch).toHaveBeenCalledWith(PUT_URL(1), { method: "PUT", body: { grades: [{ enrollment: 14, value: 6 }] } });
+  });
+
+  it("cuenta en plural las notas rechazadas y en singular a un solo alumno", async () => {
+    const rejected = [
+      { evaluation: 1, enrollment: 11, locked: false, id: 1, value: "2.0", status: "rejected", entered_by: YO },
+      { evaluation: 1, enrollment: 12, locked: false, id: 2, value: "2.0", status: "rejected", entered_by: YO },
+    ];
+    apiFetch.mockResolvedValueOnce(sheet({ grades: rejected }));
+    renderPage();
+
+    expect(await screen.findByText("El profesor rechazó 2 notas tuyas de «Control 1».")).toBeTruthy();
+    cleanup();
+
+    apiFetch.mockResolvedValueOnce(sheet({ students: [STUDENTS[0]], grades: [] }));
+    renderPage();
+    expect(await screen.findByText("1 alumno")).toBeTruthy();
+  });
+});

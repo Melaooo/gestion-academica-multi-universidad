@@ -9,7 +9,9 @@ export default function AccountArea() {
   const context = useOutletContext();
 
   if (!isInstitutional(context.session) && !isDirectorio(context.session)) {
-    return <Navigate to="/login" replace />;
+    // Al cerrar la sesión o al vencer, cada uno vuelve a su login: el Directorio tiene el suyo.
+    const login = context.lastSession && isDirectorio(context.lastSession) ? "/directorio/login" : "/login";
+    return <Navigate to={login} replace />;
   }
 
   return <Outlet context={context} />;

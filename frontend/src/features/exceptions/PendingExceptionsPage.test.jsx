@@ -321,3 +321,16 @@ describe("PendingExceptionsPage (E7-10)", () => {
     await waitFor(() => expect(document.activeElement).toBe(rejectButton("Control 1 de Ana Pérez")));
   });
 });
+
+describe("PendingExceptionsPage: casos de borde", () => {
+  it("si la solicitud ya no se puede rechazar y la API no dice por qué, lo avisa igual", async () => {
+    apiFetch.mockResolvedValueOnce([SOFTWARE]);
+    apiFetch.mockRejectedValueOnce(apiError(404));
+    apiFetch.mockResolvedValueOnce([]);
+    renderPage();
+    await fillAndReject();
+
+    const message = await screen.findByText("No se pudo rechazar la solicitud.");
+    expect(message.closest('[role="alert"]')).toBeTruthy();
+  });
+});

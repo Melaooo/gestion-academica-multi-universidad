@@ -131,3 +131,35 @@ describe("NewProgramAdminPage (E1-21)", () => {
     expect(screen.getByRole("button", { name: "Registrar administrador" }).disabled).toBe(true);
   });
 });
+
+describe("NewProgramAdminPage: casos de borde", () => {
+  it("al Admin de Facultad le arma el camino por «Mi facultad», y avisa si la carrera no se pudo cargar", async () => {
+    const decano = { authenticated: true, user: { email: "decano@prueba.cl", roles: ["faculty_admin"], university: { id: 1, name: "Prueba" }, faculty: { id: 7, name: "Facultad de Ingeniería" }, program: null } };
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }));
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <AppShell session={decano}>
+              <Outlet context={{ session: decano }} />
+            </AppShell>
+          ),
+          children: [{ path: "/facultades/:id/carreras/:programId/administradores/nuevo", element: <NewProgramAdminPage /> }],
+        },
+      ],
+      { initialEntries: ["/facultades/7/carreras/3/administradores/nuevo"] },
+    );
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("No se pudo cargar la carrera.")).toBeTruthy();
+    expect(within(screen.getByRole("navigation", { name: "Ubicación" })).getByRole("link", { name: "Mi facultad" })).toBeTruthy();
+  });
+
+  it("si no se puede registrar y la API no dice por qué, lo dice igual", async () => {
+    apiFetch.mockResolvedValueOnce(PROGRAM).mockRejectedValueOnce(new Error("offline"));
+    renderPage();
+    await fillAndSubmit("jefe@prueba.cl", "clave-segura-123");
+
+    expect(await screen.findByText("No se pudo registrar el administrador.")).toBeTruthy();
+  });
+});

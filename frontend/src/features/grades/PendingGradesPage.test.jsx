@@ -218,3 +218,15 @@ describe("PendingGradesPage (E6-09 a E6-11)", () => {
     expect(await screen.findByText("ICC4204 · sección 2")).toBeTruthy();
   });
 });
+
+describe("PendingGradesPage: casos de borde", () => {
+  it("si no se puede rechazar y la API no dice por qué, lo dice igual", async () => {
+    apiFetch.mockResolvedValueOnce(list()).mockRejectedValueOnce(apiError(500, null));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Rechazar la nota de Examen de Carla Rojas" }));
+    answerDialog("Rechazar nota");
+
+    expect(await screen.findByText("No se pudo rechazar la nota.")).toBeTruthy();
+  });
+});

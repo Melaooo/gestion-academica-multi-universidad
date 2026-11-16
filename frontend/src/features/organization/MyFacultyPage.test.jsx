@@ -92,3 +92,30 @@ describe("MyFacultyPage (E1-20)", () => {
     expect(await screen.findByText("Tu facultad está desactivada.")).toBeTruthy();
   });
 });
+
+describe("MyFacultyPage: casos de borde", () => {
+  it("si la facultad no se puede cargar por otra causa, lo dice y deja reintentar", async () => {
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 }));
+    apiFetch.mockResolvedValueOnce({ id: 7, name: "Facultad de Ingeniería", is_active: true });
+    apiFetch.mockResolvedValue([]);
+    renderPage();
+
+    expect(await screen.findByText("No se pudo cargar tu facultad.")).toBeTruthy();
+    screen.getByRole("button", { name: "Reintentar" }).click();
+    expect(await screen.findByRole("heading", { name: "Facultad de Ingeniería" })).toBeTruthy();
+  });
+
+  it("sin la lista de carreras muestra un guion, y cuenta en plural los administradores activos", async () => {
+    const faculty = { id: 7, name: "Facultad de Ingeniería", is_active: true };
+    const admin = (id) => ({ id, email: `jefe${id}@prueba.cl`, is_active: true, program: { id: 3, name: "Ingeniería Civil", faculty } });
+    apiFetch.mockResolvedValueOnce(faculty);
+    apiFetch.mockImplementation((url) =>
+      url.startsWith("/api/organization/programs/") ? Promise.reject(Object.assign(new Error("500"), { status: 500 })) : Promise.resolve([admin(5), admin(6)]),
+    );
+    renderPage();
+
+    expect(await screen.findByText("2 activos")).toBeTruthy();
+    const carreras = screen.getByText("Carreras", { selector: ".sga-metric__label" }).closest(".sga-metric");
+    await waitFor(() => expect(within(carreras).getByText("—")).toBeTruthy());
+  });
+});
