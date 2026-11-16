@@ -4,7 +4,7 @@ Proyecto del equipo **Berliné (Grupo 4)** para ICC 4204 – Introducción a la 
 
 Plataforma web que centraliza la gestión académica de dos universidades: cursos, syllabus, materiales, notas, asistencia, anuncios y reportes, con acceso según rol y datos separados por institución.
 
-La primera iteración (Entrega 5) implementó las Épicas 1 a 3: acceso y plataforma multi-universidad, creación y mantenimiento de cursos, y syllabus con su aprobación. La segunda (17 de noviembre de 2026) agrega las Épicas 4 a 10: material, asistencia, notas, auditoría y cierre de actas, anuncios, historial académico y reportes; de ellas solo falta integrar E7-09 (aprobar una excepción). La documentación del proyecto, con las historias, los roles, la arquitectura y el proceso, está en [docs/](docs/README.md).
+La primera iteración (Entrega 5) implementó las Épicas 1 a 3: acceso y plataforma multi-universidad, creación y mantenimiento de cursos, y syllabus con su aprobación. La segunda (17 de noviembre de 2026) agrega las Épicas 4 a 10: material, asistencia, notas, auditoría y cierre de actas, anuncios, historial académico y reportes. La documentación del proyecto, con las historias, los roles, la arquitectura y el proceso, está en [docs/](docs/README.md).
 
 ## Stack
 
@@ -139,12 +139,12 @@ cd frontend && npm run test:coverage                 # detalle en frontend/cover
 
 El total del backend es la última fila (`TOTAL`) de `coverage report`, y el del frontend, la línea `Lines` del resumen. **Dónde verla.** En la terminal sale el resumen y la tabla por archivo; para ver qué líneas exactas no se ejecutaron, abrir en el navegador `backend/htmlcov/index.html` (backend) o `frontend/coverage/index.html` (frontend), que marca en rojo el código sin cubrir.
 
-Cobertura al 15 de noviembre de 2026, con las dos suites en verde:
+Cobertura al 16 de noviembre de 2026, con las dos suites en verde:
 
 | | Statements | Líneas | Funciones | Ramas | Pruebas |
 |---|---:|---:|---:|---:|---:|
-| Backend (coverage.py) | 99 % | 99 % | — | — | 2.234 |
-| Frontend (Vitest + V8) | 98,2 % | 98,8 % | 97,2 % | 95,7 % | 1.231 |
+| Backend (coverage.py) | 99 % | 99 % | — | — | 2.255 |
+| Frontend (Vitest + V8) | 98,2 % | 98,8 % | 97,2 % | 95,7 % | 1.238 |
 
 El CI ejecuta las pruebas con cobertura y falla si baja de los mínimos: 95 % en el backend (`fail_under` en `backend/.coveragerc`) y 95 % de statements, líneas y funciones, y 90 % de ramas, en el frontend (`thresholds` en `frontend/vite.config.js`).
 

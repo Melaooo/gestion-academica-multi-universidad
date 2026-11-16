@@ -289,7 +289,9 @@ Decisiones al construir los reportes del Admin de Facultad (notas por curso y se
 | Admins de Facultad y de Carrera en la lista de usuarios | No aparecen en `/usuarios`, porque esa lista muestra las cuentas registradas con datos personales (E1-25); los Admins de Carrera se consultan en E1-22 |
 | Cupos de la sección | Se guardan y se editan, pero no limitan las inscripciones (E2-16) |
 | Secciones de un curso en otro período | Las secciones nuevas quedan en el período de la sección 1, y la sigla no se repite en la carrera, así que un curso no puede tener secciones en otro período |
+| Material de una versión anterior del curso | El journey 8.1 y la tabla 3.3.1 de la Entrega 2 decían que el profesor que asume un curso hereda el material existente. Al escribir las historias del Informe 4 se optó por no incluirlo, y por eso ninguna lo pide: al traspasar una sección (E2-22) el material sigue con ella, pero una sección nueva empieza sin material y no se puede copiar el de una anterior |
 | Opciones deshabilitadas en la navegación | El marco muestra como "próximamente" opciones sin historia, como "Tareas", que está fuera del alcance ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)) |
+| Notificaciones | El journey 8.2 de la Entrega 2 decía que el profesor recibe una notificación cuando lo asignan a un curso. Al escribir las historias del Informe 4 se optó por no incluirlo, y por eso ninguna lo pide: la aplicación no envía notificaciones, y "Bandeja" está deshabilitada en la navegación |
 | Dos clases el mismo día | Una sección tiene una sola clase por fecha (E5-01) |
 | Eliminar una clase o cambiar su fecha | Ninguna historia lo pide; solo se corrigen las marcas (E5-03) |
 | Mínimo de asistencia | Cada universidad lo define (`min_attendance`, 70 % por defecto) y la auditoría del curso marca a quien está bajo él (E7-03); el resumen de asistencia (E5-04) sigue mostrando el porcentaje sin destacar a nadie |

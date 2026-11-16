@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 
 import App from "../../App";
 import { apiFetch } from "../../api/client";
+import { onForbidden } from "../../api/forbidden";
 import { reportsRoutes } from "../reports/routes";
 import { platformRoutes } from "./routes";
 
@@ -18,10 +19,18 @@ const superadmin = { authenticated: true, user: { email: "superadmin@example.com
 const loggedOut = { authenticated: false };
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 const forbidden = (detail = "Las credenciales de autenticación no se proveyeron.") => json({ detail }, 403);
+// App se suscribe a los 403 en un efecto, que React puede correr un poco después de mostrar la
+// pantalla. Con onForbidden espiado, una prueba puede esperar a que esté suscrito.
+vi.mock("../../api/forbidden", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, onForbidden: vi.fn(actual.onForbidden) };
+});
+
 // `session` es lo que responde /api/accounts/session/; un Error simula que la consulta no llega.
 let session, sessionCheck, api, router;
 
 beforeEach(() => {
+  onForbidden.mockClear();
   sessionCheck = vi.fn(() => (session instanceof Error ? Promise.reject(session) : json(session)));
   api = vi.fn((path, options) => (options.method === "GET" ? json([]) : forbidden()));
   vi.stubGlobal("fetch", vi.fn((path, options) => Promise.resolve().then(() => (path === SESSION_URL ? sessionCheck() : api(path, options)))));
@@ -75,6 +84,8 @@ describe("sesión vencida por inactividad", () => {
     session = professor;
     mount("/mi-cuenta/contrasena");
     await screen.findByLabelText("Contraseña actual");
+    // Los 403 de esta prueba no pasan por la pantalla: se espera a que App los escuche.
+    await waitFor(() => expect(onForbidden).toHaveBeenCalled());
     session = loggedOut;
 
     await act(() => Promise.allSettled([apiFetch("/api/uno/", { method: "POST" }), apiFetch("/api/dos/", { method: "POST" })]));
