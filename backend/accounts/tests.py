@@ -474,12 +474,13 @@ class PrepararDemoTests(TransactionTestCase):
     TransactionTestCase.
     """
 
-    def preparar(self, value=None):
+    def preparar(self, value=None, empty=None):
         with mock.patch.dict(os.environ):
-            if value is None:
-                os.environ.pop('DJANGO_RESET_DEMO', None)
-            else:
-                os.environ['DJANGO_RESET_DEMO'] = value
+            for name, env_value in (('DJANGO_RESET_DEMO', value), ('DJANGO_EMPTY_DATABASE', empty)):
+                if env_value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = env_value
             output = StringIO()
             call_command('preparar_demo', stdout=output)
         return output.getvalue()
@@ -651,6 +652,56 @@ class PrepararDemoTests(TransactionTestCase):
         self.assert_superadmin_de_prueba_desactivado()
         self.assertNotIn('clave-del-panel-123', output)
         self.assertNotIn('super-admin', output)
+
+    def test_con_la_base_vacia_no_carga_los_datos_de_prueba(self):
+        output = self.preparar(empty='1')
+
+        self.assertFalse(University.objects.exists())
+        self.assertFalse(User.objects.exists())
+        self.assertIn('DJANGO_EMPTY_DATABASE=1: no se cargan los datos de prueba.', output)
+
+    def test_con_la_base_vacia_un_valor_nuevo_vacia_la_base_sin_cargar_los_datos_de_prueba(self):
+        call_command('loaddata', 'demo', verbosity=0)
+        self.otra_universidad()
+
+        output = self.preparar('2026-11-17', empty='1')
+
+        self.assertFalse(University.objects.exists())
+        self.assertFalse(User.objects.exists())
+        self.assertEqual(DemoReset.objects.get().value, '2026-11-17')
+        self.assertIn('Base vaciada sin datos de prueba (DJANGO_RESET_DEMO=2026-11-17, DJANGO_EMPTY_DATABASE=1).', output)
+
+    def test_con_la_base_vacia_el_mismo_valor_no_vuelve_a_limpiar(self):
+        self.preparar('2026-11-17', empty='1')
+        self.otra_universidad()
+
+        self.preparar('2026-11-17', empty='1')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+
+    def test_con_la_base_vacia_no_borra_lo_creado_sin_un_valor_nuevo(self):
+        self.otra_universidad()
+
+        self.preparar(empty='1')
+
+        self.assertTrue(University.objects.filter(domain='otra.cl').exists())
+        self.assertFalse(University.objects.filter(domain='prueba.cl').exists())
+
+    def test_con_la_base_vacia_el_superadmin_del_servicio_se_vuelve_a_crear_despues_de_limpiar(self):
+        # El orden de start.sh: preparar_demo y después crear_superadmin, si la cuenta no existe.
+        self.crear_superadmin_del_servicio()
+
+        self.preparar('2026-11-17', empty='1')
+        self.assertFalse(User.objects.exists())
+        self.crear_superadmin_del_servicio()
+
+        self.assertEqual(list(User.objects.values_list('email', flat=True)), ['panel@example.org'])
+        self.assertIsNotNone(authenticate(email='panel@example.org', password='clave-del-panel-123'))
+
+    def test_solo_el_valor_1_deja_la_base_vacia(self):
+        self.preparar(empty='0')
+
+        self.assertTrue(University.objects.filter(domain='prueba.cl').exists())
 
 
 class UserAdminTests(TestCase):

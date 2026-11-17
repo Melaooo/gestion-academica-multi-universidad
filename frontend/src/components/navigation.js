@@ -98,6 +98,7 @@ export function panelFor(session, pathname) {
         items: [
           { label: "Panel", to: "/superadmin", end: true },
           { label: "Universidades", to: "/superadmin/universidades" },
+          { label: "Directorio", to: "/superadmin/directorio" },
           { label: "Facultades", to: "/facultades" },
           { label: "Rendimiento por facultad", to: "/reportes/rendimiento" },
           { label: "Rendimiento por carrera", to: "/reportes/carreras" },

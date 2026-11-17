@@ -1,6 +1,10 @@
 # Manual de acceso
 
-Cómo entrar a la aplicación en producción y recorrer los flujos principales de cada rol, sin ayuda del equipo. Está escrito para el cliente y para quien evalúe la entrega, y describe la aplicación al 15 de noviembre de 2026.
+Cómo entrar a la aplicación en producción y poblarla desde cero, rol por rol, sin ayuda del equipo. Está escrito para el cliente y para quien evalúe la entrega, y describe la aplicación al 17 de noviembre de 2026.
+
+La aplicación parte **vacía**: solo existe la cuenta SuperAdmin. Cada administrador registra las cuentas del nivel siguiente, así que los pasos van en orden: primero el SuperAdmin, después el Admin de Universidad, y así hacia abajo hasta el alumno.
+
+Los nombres, correos, contraseñas, fechas y demás datos los decide quien usa la aplicación. El manual sugiere valores para avanzar rápido, pero se puede usar cualquier otro que cumpla las [reglas de los datos](#reglas-de-los-datos).
 
 ## Antes de entrar
 
@@ -10,7 +14,7 @@ Cómo entrar a la aplicación en producción y recorrer los flujos principales d
 | **Navegador** | Chrome, Firefox, Edge o Safari en una versión actual, en computador o teléfono. En el teléfono, el menú se abre con el botón de la barra superior. |
 | **Primera visita** | El servicio usa el plan gratuito de Render, que se suspende después de 15 minutos sin visitas. Al volver, la primera carga puede tardar cerca de un minuto. Hay que esperar sin recargar; después la aplicación responde con normalidad. |
 | **Cierre por inactividad** | La sesión se cierra sola después de 15 minutos sin usar la aplicación. La siguiente acción lleva al inicio de sesión con el aviso "Tu sesión expiró. Inicia sesión nuevamente para continuar". |
-| **Datos** | Todos los datos son ficticios. Lo que se crea, edita o elimina queda guardado para las siguientes visitas. Si hace falta volver a los datos originales, el equipo puede restaurarlos, pero eso borra todo lo creado después ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)). |
+| **Datos** | La aplicación parte vacía, salvo el SuperAdmin. Lo que se crea, edita o elimina queda guardado para las siguientes visitas. Si hace falta volver a empezar, el equipo puede vaciar la base, pero eso borra todo lo creado ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)). |
 
 ## Dónde entra cada cuenta
 
@@ -22,34 +26,68 @@ Hay tres inicios de sesión, y cada uno acepta solo sus cuentas. Con otra cuenta
 | Directorio | [`/directorio/login`](https://berline-grupo04.onrender.com/directorio/login) | Resumen consolidado (`/directorio`) |
 | SuperAdmin | [`/superadmin/login`](https://berline-grupo04.onrender.com/superadmin/login) | Panel de la plataforma (`/superadmin`) |
 
-Una cuenta de universidad solo entra con un correo del dominio de su universidad (`prueba.cl` o `ensayo.cl`). Una persona que trabaja en dos universidades tiene una cuenta en cada una.
+Una persona que trabaja en dos universidades tiene una cuenta en cada una.
 
-## Cuentas de demostración
+## Cuenta inicial
 
-La contraseña de cada cuenta es la parte del correo antes del arroba y la universidad, separadas por un guion: `decano@prueba.cl` entra con `decano-prueba`.
+Es la única cuenta que ya existe:
 
 | Cuenta | Rol | Contraseña |
 |---|---|---|
-| `directorio@example.com` | Directorio, con acceso a la Universidad de Prueba | `directorio-prueba` |
-| `admin@prueba.cl` | Admin de Universidad de la Universidad de Prueba | `admin-prueba` |
-| `decano@prueba.cl` | Admin de Facultad de la Facultad de Ingeniería | `decano-prueba` |
-| `jefe@prueba.cl` | Admin de Carrera de Ingeniería Civil | `jefe-prueba` |
-| `profesor@prueba.cl` | Profesor de ICC1001 e ICC3003 sección 1 | `profesor-prueba` |
-| `profesor2@prueba.cl` | Profesor de ICC2002 e ICC3003 sección 2 | `profesor2-prueba` |
-| `profesor3@prueba.cl` | Profesor de Psicología (PSI1001) | `profesor3-prueba` |
-| `alumno@prueba.cl` | Alumno, con un curso aprobado en su historial | `alumno-prueba` |
-| `alumno2@prueba.cl`, `alumno3@prueba.cl` | Alumnos | `alumno2-prueba`, `alumno3-prueba` |
-| `ayudante@prueba.cl` | Ayudante de ICC1001 | `ayudante-prueba` |
-| `corrector@prueba.cl` | Corrector de ICC1001 | `corrector-prueba` |
-| `admin@ensayo.cl` | Admin de Universidad de la Universidad de Ensayo | `admin-ensayo` |
-| `profesor@ensayo.cl` | Profesor de BIO1001 | `profesor-ensayo` |
-| `alumno@ensayo.cl` | Alumno de BIO1001 | `alumno-ensayo` |
+| `admindemo@demo.cl` | SuperAdmin: ve y administra todas las universidades | `ClaveSecreta7` |
 
-**SuperAdmin.** El SuperAdmin de producción no es una cuenta de demostración: el equipo entrega su correo y su contraseña por separado, junto con la entrega, porque esa cuenta ve y modifica todas las universidades. La cuenta `superadmin@example.com` que aparece en el repositorio solo funciona en desarrollo; en producción está desactivada.
+El SuperAdmin no cambia su contraseña desde la aplicación: la cambia el equipo, desde la configuración del servicio. Las demás cuentas la cambian en **Cuenta**, en la barra lateral.
 
-**Cambiar la contraseña.** Cualquier cuenta, salvo el SuperAdmin, la cambia en **Cuenta**, en la barra lateral. Si se cambia la de una cuenta de demostración, la contraseña de la tabla deja de servir: conviene avisar al equipo.
+## Datos sugeridos
 
-Qué datos trae cada sección, curso y período está en [05-arquitectura.md](05-arquitectura.md#datos-de-prueba).
+En los pasos, cada sugerencia aparece entre paréntesis. Se puede reemplazar por cualquier otro valor que cumpla las reglas.
+
+| Qué | Sugerencia |
+|---|---|
+| Universidad | "Universidad Demo", con dominio `udemo.cl` |
+| Facultad y carrera | "Facultad de Ingeniería" y "Ingeniería Civil" |
+| Curso | ICC1001 "Programación", con una sección |
+| Evaluaciones | "Prueba 1" (40 %) y "Examen" (60 %) |
+| Segunda universidad, para comprobar la separación | "Universidad Norte", con dominio `unorte.cl` |
+| Contraseña inicial de cada cuenta | `Clave-Demo-2026` |
+
+| Cuenta sugerida | Rol | Quién la registra |
+|---|---|---|
+| `admin@udemo.cl` | Admin de Universidad | SuperAdmin |
+| `decano@udemo.cl` | Admin de Facultad | Admin de Universidad |
+| `profesor@udemo.cl` | Profesor | Admin de Universidad |
+| `alumno@udemo.cl` | Alumno | Admin de Universidad |
+| `ayudante@udemo.cl` | Ayudante | Admin de Universidad |
+| `corrector@udemo.cl` | Corrector | Admin de Universidad |
+| `jefe@udemo.cl` | Admin de Carrera | Admin de Facultad |
+| `admin@unorte.cl` | Admin de Universidad de la segunda universidad | SuperAdmin |
+| `directorio@demo.cl` | Directorio, con acceso a las dos universidades | SuperAdmin |
+
+El Profesor, el Alumno, el Ayudante y el Corrector se registran también con sus datos personales:
+
+| Cuenta sugerida | Nombre completo | RUT | Nacionalidad | Dirección |
+|---|---|---|---|---|
+| `profesor@udemo.cl` | Paula Rojas | 11.111.111-1 | Chilena | Av. Central 100 |
+| `alumno@udemo.cl` | Tomás Fuentes | 22.222.222-2 | Chilena | Av. Central 200 |
+| `ayudante@udemo.cl` | Camila Soto | 33.333.333-3 | Chilena | Av. Central 300 |
+| `corrector@udemo.cl` | Diego Muñoz | 44.444.444-4 | Chilena | Av. Central 400 |
+
+## Reglas de los datos
+
+Lo que la aplicación exige, con cualquier valor que se elija:
+
+| Dato | Regla |
+|---|---|
+| Dominio de una universidad | No se repite entre universidades. |
+| Correo de una cuenta de universidad | Usa el dominio de su universidad, por ejemplo `nombre@udemo.cl`. |
+| Correo del Directorio | Puede ser de cualquier dominio, pero la parte antes del arroba no puede ser la del SuperAdmin (`admindemo`). |
+| Correo, en general | Cada correo tiene una sola cuenta. |
+| Contraseña inicial | Al menos 8 caracteres, no solo números, no una contraseña común y que no se parezca al correo. |
+| RUT | Con dígito verificador válido, y sin repetirse en la universidad. |
+| Período | El año y el semestre no se repiten en la universidad, y debe cumplirse: inicio < cierre de notas ≤ término. Para recorrer todos los pasos, el período debe incluir el día de hoy, empezar **al menos dos días antes de hoy** y tener el cierre de notas **después de hoy**. Así se pueden ingresar notas en los pasos 5 y 6 y cerrar el acta en el paso 8. |
+| Sigla de un curso | No se repite en la carrera. |
+| Ponderaciones | Las de una sección suman 100 %. Si no suman 100 %, no hay promedio ni nota final. |
+| Fecha de una clase | Dentro del período y no posterior a hoy, y una sola clase por día en cada sección. |
 
 ## Cómo se navega
 
@@ -57,88 +95,100 @@ Qué datos trae cada sección, curso y período está en [05-arquitectura.md](05
 - **Panel de navegación**, junto al rail: las opciones del rol con que se entró. Dentro de un curso, el profesor y el alumno ven las opciones del curso: **Syllabus**, **Cronograma**, **Material**, **Asistencia** y **Anuncios**.
 - Las opciones en gris, marcadas como "Próximamente", no tienen funcionalidad en esta entrega. La lista completa, con el motivo de cada una, está en [04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación).
 - La parte superior muestra dónde se está, con enlaces para volver atrás.
-- Los colores dependen de la universidad: la de Prueba usa Terracota y la de Ensayo, Azul.
+- Los colores dependen de la universidad: cada una elige su paleta al registrarse.
 
-## Recorridos por rol
+## Poner en marcha la aplicación
 
-Cada recorrido usa las cuentas y los datos de demostración. Entre paréntesis están las historias de usuario que cubre, con su ficha en [03-casos-de-uso.md](03-casos-de-uso.md).
+Cada paso dice con qué cuenta se entra y qué se crea. Entre paréntesis están las historias de usuario que cubre, con su ficha en [03-casos-de-uso.md](03-casos-de-uso.md). Para cambiar de cuenta se usa **Salir**.
 
-### SuperAdmin
+### 1. SuperAdmin: la universidad y su administrador
 
-Con la cuenta que entrega el equipo, en `/superadmin/login`.
+Con la cuenta inicial, en `/superadmin/login`.
 
-1. En **Universidades**, revisar la lista con el estado de cada una (E1-04). Con **Nueva universidad**, registrar una con nombre, dominio y paleta de colores (E1-03, E1-30).
-2. Editar una universidad, o desactivarla y reactivarla. Solo una universidad desactivada y sin nada asociado se puede eliminar (E1-05, E1-06).
-3. Abrir una universidad para ver sus administradores. Registrar un Admin de Universidad con un correo del dominio y una contraseña inicial, y desactivarlo o reactivarlo (E1-07, E1-08).
-4. En **Facultades**, **Rendimiento por facultad** y **Rendimiento por carrera**, consultar las facultades y los reportes de cualquier universidad (E1-13, E10-05, E10-06).
+1. En **Universidades**, usar **Nueva universidad** para registrar una universidad con su nombre, su dominio y una paleta de colores ("Universidad Demo", `udemo.cl`). "Usa ayudantes y correctores" viene activado; si se desactiva, no se pueden registrar ni asignar ayudantes y correctores en los pasos 2 y 5 (E1-03, E1-30).
+2. Abrir la universidad y usar **Registrar administrador** con un correo del dominio y una contraseña inicial (`admin@udemo.cl`) (E1-07). En la misma ficha se desactiva o reactiva un administrador (E1-08).
+3. En **Universidades** se revisa la lista con el estado de cada una. Desde ahí se edita una universidad, o se desactiva y reactiva. Solo una universidad desactivada y sin nada asociado se puede eliminar (E1-04 a E1-06).
 
-### Admin de Universidad
+### 2. Admin de Universidad: período, facultad y usuarios
 
-Con `admin@prueba.cl` en `/login`.
+Con el Admin de Universidad del paso 1, en `/login`.
 
-1. En **Mi universidad**, editar el nombre o el dominio, activar o desactivar los roles de apoyo (ayudantes y correctores) y elegir la paleta de colores (E1-05, E1-09, E1-30).
-2. En **Facultades**, crear una con **Nueva facultad**, editarla, desactivarla y registrar su Admin de Facultad con **Registrar administrador** (E1-12 a E1-15, E1-20).
-3. En **Usuarios**, registrar con **Nuevo usuario** a un profesor, alumno, ayudante o corrector con sus datos personales, y editarlo o desactivarlo (E1-25 a E1-28).
-4. En **Períodos**, crear uno con **Nuevo período**, editarlo y fijar la fecha de cierre de notas, cuando las actas se cierran solas (E2-01 a E2-04, E7-11).
-5. En **Rendimiento por facultad** y **Rendimiento por carrera**, comparar promedios, aprobación y asistencia de Ingeniería y Ciencias Sociales (E10-05, E10-06).
-6. Para comprobar la separación entre universidades, entrar con `admin@ensayo.cl`: no aparece nada de la Universidad de Prueba.
+1. En **Períodos**, usar **Nuevo período** con el año, el semestre y las tres fechas, según las [reglas del período](#reglas-de-los-datos). Sugerencia: el año en curso, inicio un mes antes de hoy, cierre de notas dos meses después de hoy y término tres meses después de hoy (E2-01, E2-02).
+2. En **Facultades**, usar **Nueva facultad** ("Facultad de Ingeniería") (E1-12). Abrirla y usar **Registrar administrador** con un correo del dominio (`decano@udemo.cl`) (E1-20). Desde la ficha también se edita y se desactiva (E1-13 a E1-15).
+3. En **Usuarios**, usar **Nuevo usuario** para registrar al menos un Profesor, un Alumno, un Ayudante y un Corrector, cada uno con su rol, sus datos personales y una contraseña inicial. Después se pueden editar o desactivar (E1-25 a E1-28).
+4. En **Mi universidad** se editan el nombre, el dominio, los roles de apoyo, la asistencia mínima y la paleta (E1-05, E1-09, E1-30).
 
-### Admin de Facultad
+### 3. Admin de Facultad: carrera y su administrador
 
-Con `decano@prueba.cl` en `/login`.
+Con el Admin de Facultad del paso 2, en `/login`.
 
-1. En **Mi facultad**, consultar sus carreras, crear una con **Nueva carrera**, editarla o desactivarla, y registrar, editar o desactivar a sus Admins de Carrera (E1-16 a E1-19, E1-21 a E1-24).
-2. En **Actas**, ver el estado del acta de cada sección: abierta, o cerrada con su fecha (E7-04, E7-05).
-3. En **Auditoría**, abrir una sección para revisar los problemas pendientes antes del cierre, como notas sin ingresar o alumnos bajo la asistencia mínima, y el historial de cambios de notas con su motivo (E7-02, E7-03).
-4. En **Excepciones**, revisar las solicitudes pendientes para cambiar una nota con el acta cerrada, y aprobarlas o rechazarlas con su motivo (E7-08 a E7-10).
-5. En **Reportes**, ver las notas por curso y por sección (E10-04).
+1. En **Mi facultad**, usar **Nueva carrera** ("Ingeniería Civil") (E1-16, E1-17).
+2. Abrir la carrera y usar **Registrar administrador** con un correo del dominio (`jefe@udemo.cl`) (E1-21). Desde ahí también se editan o desactivan la carrera y sus administradores (E1-18, E1-19, E1-22 a E1-24).
 
-### Admin de Carrera
+### 4. Admin de Carrera: curso, sección, profesor y alumnos
 
-Con `jefe@prueba.cl` en `/login`.
+Con el Admin de Carrera del paso 3, en `/login`.
 
-1. En **Mi carrera**, agregar profesores a la planta docente o quitarlos (E2-09, E2-10).
-2. En **Cursos**, crear uno con **Nuevo curso**, junto con sus primeras secciones. Desde el detalle del curso se editan el curso y sus secciones, se desactivan o eliminan, y una sección se pasa a otro profesor con **Traspasar**: el material, la asistencia y las notas siguen con la sección (E2-05 a E2-08, E2-11, E2-13, E2-14, E2-22).
-3. En **Secciones**, asignar el profesor de cada sección e inscribir o desinscribir alumnos (E2-12, E2-15 a E2-17).
-4. En **Syllabus por aprobar**, revisar la propuesta de syllabus y de cronograma de ICC3003 sección 1 y responder con **Aprobar** o **Rechazar** (E3-07 a E3-09).
+1. En **Mi carrera**, usar **Agregar profesores** para sumar al profesor del paso 2 a la planta docente. Solo un profesor de la planta se puede asignar a una sección (E2-09, E2-10).
+2. En **Cursos**, usar **Nuevo curso** con su sigla y su nombre, en el período del paso 2 y con al menos una sección (ICC1001 "Programación", una sección) (E2-05, E2-11). Desde el detalle del curso se editan el curso y sus secciones, se desactivan o eliminan, y una sección se pasa a otro profesor con **Traspasar** (E2-06 a E2-08, E2-13, E2-14, E2-22).
+3. En **Secciones**, asignar el profesor a la sección, y con **Inscribir alumnos** inscribir al alumno del paso 2 (E2-12, E2-15 a E2-17).
 
-### Profesor
+### 5. Profesor: apoyo, syllabus y el curso
 
-Con `profesor@prueba.cl` en `/login`.
+Con el profesor del paso 2, en `/login`.
 
-1. En **Mis secciones**, ver sus secciones y, en cada una, sus **Alumnos**, sus **Ayudantes y correctores** (asignarlos o quitarlos), sus **Evaluaciones**, el **Libro de notas** y las **Excepciones** (E2-18 a E2-21).
-2. En **Evaluaciones**, crear una con **Nueva evaluación**, con ponderaciones que suman 100 %, e ingresar sus notas con **Guardar notas**. Al cambiar una nota oficial se pide el motivo. En **Notas pendientes**, aprobar o rechazar las que ingresaron el ayudante y el corrector (E6-01 a E6-11, E7-01).
-3. En **Excepciones** de ICC1001 de 2026-10, cuya acta está cerrada, pedir el cambio de una nota y seguir el estado de la solicitud (E7-06, E7-07).
-4. En **Cursos** del rail, entrar a ICC1001 de 2026-20:
-   - **Syllabus**: subir un PDF o redactarlo en la plataforma, y enviarlo a aprobación. Con **Proponer cambio** se propone modificar el vigente (E3-01 a E3-03, E3-12, E3-14).
-   - **Cronograma**: proponer las unidades y las fechas de la sección (E3-04 a E3-06).
+1. En **Mis secciones**, abrir la sección. En **Ayudantes y correctores**, asignar al Ayudante y al Corrector del paso 2 (E2-18 a E2-21).
+2. En **Cursos** del rail, entrar al curso:
+   - **Syllabus**: subir un PDF o redactarlo en la plataforma, y enviarlo a aprobación (E3-01, E3-03, E3-14).
+   - **Cronograma**: proponer las unidades y las fechas de la sección, y enviarlo (E3-04 a E3-06).
    - **Material**: subir archivos con **Subir archivos**, reemplazarlos o eliminarlos (E4-01 a E4-04).
-   - **Asistencia**: registrar una clase con **Registrar clase**, corregir sus marcas y ver el resumen por alumno (E5-01 a E5-04).
+   - **Asistencia**: registrar una clase con **Registrar clase**, con fecha de hoy o anterior, corregir sus marcas y ver el resumen por alumno (E5-01 a E5-04).
    - **Anuncios**: escribir uno con **Publicar anuncio**, editarlo o retirarlo (E8-01 a E8-04).
+3. En **Evaluaciones** de la sección, crear al menos dos con **Nueva evaluación**, con ponderaciones que sumen 100 % ("Prueba 1" con 40 % y "Examen" con 60 %). Ingresar la nota del alumno en una de ellas con **Guardar notas**. Al cambiar una nota oficial se pide el motivo (E6-01 a E6-07, E7-01, E7-02).
 
-### Alumno
+Con el Admin de Carrera, en **Syllabus por aprobar**, abrir la propuesta del curso y responder con **Aprobar** o **Rechazar** (E3-07 a E3-09). Al volver como profesor, el estado de la propuesta aparece en el curso (E3-10), y con **Proponer cambio** se propone modificar el syllabus vigente (E3-12).
 
-Con `alumno@prueba.cl` en `/login`.
+### 6. Ayudante y Corrector: notas pendientes y material
 
-1. En **Todos los cursos**, entrar a ICC1001 y ver el syllabus vigente (con **Descargar PDF**), el cronograma, el material para descargar, la propia asistencia con su porcentaje y los anuncios de la sección (E3-10, E3-13, E4-05, E4-06, E5-05, E5-06).
-2. En **Notas**, ver las notas oficiales y el promedio de cada sección (E6-12).
+Con el Ayudante o el Corrector del paso 2, en `/login`.
+
+1. En **Secciones de apoyo**, ver la sección con su profesor (E2-18).
+2. En **Notas** de la sección, ingresar la nota del alumno en la otra evaluación. Queda pendiente hasta que el profesor la revisa (E6-08).
+3. Solo el Ayudante: en **Material** de la sección, subir y administrar archivos como el profesor (E4-01 a E4-04).
+
+Con el profesor, en **Notas pendientes** de la sección, aprobar o rechazar esa nota (E6-09 a E6-11).
+
+### 7. Alumno: el curso y sus notas
+
+Con el alumno del paso 2, en `/login`.
+
+1. En **Todos los cursos**, entrar al curso y ver el syllabus aprobado (con **Descargar PDF** si fue redactado), el cronograma, el material para descargar, la propia asistencia con su porcentaje y los anuncios (E3-13, E4-05, E4-06, E5-05, E5-06).
+2. En **Notas**, ver las notas oficiales y el promedio de la sección (E6-12).
 3. En **Anuncios**, ver juntos los anuncios de todas sus secciones con el acta abierta (E8-05).
-4. En **Historial académico**, ver ICC1001 de 2026-10, cerrada y aprobada con su nota final, filtrar por período y descargar el material de ese semestre (E9-01 a E9-05).
 
-### Ayudante y Corrector
+### 8. Cierre del acta, excepciones e historial
 
-Con `ayudante@prueba.cl` o `corrector@prueba.cl` en `/login`.
+El acta de una sección se cierra sola al terminar el día de la fecha de cierre de notas de su período (E7-05, E7-11). Para no esperar esa fecha:
 
-1. En **Secciones de apoyo**, ver las secciones en que apoyan, con su profesor (E2-18).
-2. En **Notas** de ICC1001, ingresar notas. Quedan pendientes hasta que el profesor las aprueba o las rechaza (E6-08).
-3. Solo el ayudante: en **Material** de la sección, subir y administrar archivos como el profesor (E4-01 a E4-04).
+1. Con el Admin de Universidad, en **Períodos**, editar el período y poner ayer como fecha límite de cierre de notas (E2-03). La columna «Actas» pasa a «Cerradas». Para reabrirlas, se vuelve a poner una fecha futura.
+2. Con el Admin de Facultad: en **Actas**, ver la sección cerrada. En **Auditoría**, revisar los problemas pendientes y el historial de cambios de notas con su motivo (E7-02 a E7-04).
+3. Con el profesor: en **Excepciones** de la sección, pedir el cambio de una nota con **Enviar solicitud** y seguir su estado (E7-06, E7-07).
+4. Con el Admin de Facultad: en **Excepciones**, revisar la solicitud pendiente y aprobarla o rechazarla con su motivo (E7-08 a E7-10).
+5. Con el alumno: en **Historial académico**, ver el curso con su nota final y su resultado, filtrar por período y abrir el material de ese semestre (E9-01 a E9-05).
 
-### Directorio
+### 9. Reportes
 
-Con `directorio@example.com` en `/directorio/login`.
+- Con el Admin de Facultad: en **Reportes**, ver las notas por curso y por sección (E10-04).
+- Con el Admin de Universidad: en **Rendimiento por facultad** y **Rendimiento por carrera**, comparar promedios, aprobación y asistencia (E10-05, E10-06). Con más de una facultad o carrera, la comparación tiene más sentido.
+- Con el SuperAdmin: los mismos reportes de cualquier universidad, eligiéndola en el selector (E10-05, E10-06).
 
-1. En **Resumen**, ver los indicadores consolidados de notas, aprobación y asistencia, y filtrarlos por universidad y por período (E10-01 a E10-03).
-2. En **Desempeño docente**, comparar a los profesores con los mismos filtros (E10-07).
+### 10. Segunda universidad y Directorio
+
+Con la cuenta inicial, en `/superadmin/login`.
+
+1. Registrar una segunda universidad y su administrador, como en el paso 1 ("Universidad Norte", `unorte.cl`, `admin@unorte.cl`). Al entrar con esa cuenta en `/login` no aparece nada de la primera universidad.
+2. En **Directorio**, usar **Nuevo Directorio** con un correo, una contraseña inicial y al menos una universidad (`directorio@demo.cl`, con las dos). Desde la lista se le cambian las universidades con **Editar**, o se desactiva y reactiva.
+3. Con el Directorio, en `/directorio/login`: en **Resumen**, ver los indicadores consolidados de notas, aprobación y asistencia, y filtrarlos por universidad y por período (E10-01 a E10-03). En **Desempeño docente**, comparar a los profesores con los mismos filtros (E10-07).
 
 ## Si algo no funciona
 
@@ -146,6 +196,10 @@ Con `directorio@example.com` en `/directorio/login`.
 |---|---|
 | La página tarda en cargar la primera vez | El servicio está despertando. Esperar cerca de un minuto. |
 | "Tu sesión expiró" | Pasaron 15 minutos sin actividad. Volver a iniciar sesión. |
-| Los datos de acceso no se aceptan | Revisar que sea el inicio de sesión de esa cuenta (tabla [Dónde entra cada cuenta](#dónde-entra-cada-cuenta)) y la contraseña de la tabla. Después de 5 intentos fallidos hay que esperar 10 minutos. |
+| Los datos de acceso no se aceptan | Revisar que sea el inicio de sesión de esa cuenta (tabla [Dónde entra cada cuenta](#dónde-entra-cada-cuenta)) y su contraseña. Después de 5 intentos fallidos hay que esperar 10 minutos. |
+| Un dato no se acepta al registrar | Revisar las [reglas de los datos](#reglas-de-los-datos): el mensaje junto al campo dice cuál no se cumple. |
+| No se pueden ingresar notas: «El acta de la sección está cerrada.» | Ya pasó la fecha de cierre de notas del período. El Admin de Universidad la cambia a una fecha futura en **Períodos**. |
+| No aparece un período, un profesor o un alumno para elegir | Falta un paso anterior: el período lo crea el Admin de Universidad, el profesor debe estar en la planta docente y el alumno debe estar registrado en la universidad. |
+| No se puede registrar o asignar un ayudante o un corrector | La universidad no usa roles de apoyo. El Admin de Universidad los activa en **Mi universidad**. |
 | "No pudimos comprobar tu sesión" | No hay conexión con el servicio. Usar **Reintentar**; si sigue, avisar al equipo. |
 | Una opción aparece en gris | No tiene funcionalidad en esta entrega ([04-trazabilidad.md](04-trazabilidad.md#opciones-deshabilitadas-en-la-navegación)). |

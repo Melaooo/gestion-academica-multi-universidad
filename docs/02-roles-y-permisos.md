@@ -15,7 +15,7 @@ Los roles del producto son los del Informe 4 (sección 4.3). Las Entregas 2 y 3 
 | Alumno | Consulta la planificación, el material, sus notas y su asistencia de las secciones donde está inscrito. También consulta su historial académico (E9) y los anuncios de sus secciones con inscripción activa, por sección (E8-01) o juntos, los de las secciones con el acta abierta (E8-05). | Las secciones donde está inscrito | E3 a E6, E8, E9 |
 | Directorio | Consulta el resumen consolidado y los indicadores de sus universidades. Rol agregado con la Épica 10. | Sus universidades | E10 |
 
-Los nueve están implementados en `accounts.models.Role`. El Directorio no pertenece a ninguna universidad (como el SuperAdmin): su acceso a cada una se otorga por separado con `User.directorio_universities`, hoy solo desde `/admin/`.
+Los nueve están implementados en `accounts.models.Role`. El Directorio no pertenece a ninguna universidad (como el SuperAdmin): su acceso a cada una se otorga por separado con `User.directorio_universities`. Lo registra y lo administra el SuperAdmin, en `/superadmin/directorio`.
 
 ## Cuentas
 

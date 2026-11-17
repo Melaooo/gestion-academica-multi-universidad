@@ -33,7 +33,7 @@ El Informe 4 tenía 114 historias; durante las iteraciones se agregaron E1-29 (c
 | [05-arquitectura.md](05-arquitectura.md) | Vista general, tecnologías, código, modelo de datos, API, seguridad, despliegue, pruebas y datos de prueba | Entrega 3, secciones 4, 6 y 7 |
 | [06-proceso.md](06-proceso.md) | Tablero Kanban, Definition of Ready y of Done, organización del equipo y flujo en GitHub | Informe 4, secciones 3, 5 y 6 |
 | [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md) | Qué cambió respecto de los informes, decisiones de implementación, pendientes y limitaciones | Tarjetas de Trello y código |
-| [08-manual-de-acceso.md](08-manual-de-acceso.md) | Cómo entrar a la aplicación en producción, cuentas de demostración y recorrido de los flujos principales de cada rol | Aplicación en Render |
+| [08-manual-de-acceso.md](08-manual-de-acceso.md) | Cómo entrar a la aplicación en producción, que parte vacía, con la cuenta SuperAdmin y poblarla rol por rol, recorriendo los flujos principales de cada uno | Aplicación en Render |
 | [deploy-render.md](deploy-render.md) | Despliegue en Render (Python 3 nativo): servicios, configuración, variables, operación y prueba de otras ramas | — |
 
 Para usar la aplicación, leer 08. Para conocer el producto, leer 01, 02 y 03. Para verificar que la documentación coincide con la aplicación, ver 04. Para el proceso, ver 06.
