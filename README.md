@@ -73,7 +73,7 @@ Al iniciar, también se cargan los datos de prueba. Lo que crees se mantiene, pe
 docker compose exec backend python manage.py loaddata demo
 ```
 
-Son cuentas exclusivamente de demostración, con contraseñas públicas: no se usan con datos reales. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`. Las cuentas de universidad entran por `/login`, el SuperAdmin por `/superadmin/login` y el Directorio por `/directorio/login`. En Render, el SuperAdmin de prueba queda desactivado y se entra con el del servicio ([docs/deploy-render.md](docs/deploy-render.md#credenciales-de-demostración)).
+Son cuentas exclusivamente de demostración, con contraseñas públicas: no se usan con datos reales. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`. Las cuentas de universidad entran por `/login`, el SuperAdmin por `/superadmin/login` y el Directorio por `/directorio/login`. En Render no se cargan: la producción parte vacía, solo con el SuperAdmin del servicio, y se puebla siguiendo el [manual de acceso](docs/08-manual-de-acceso.md) ([docs/deploy-render.md](docs/deploy-render.md#credenciales-de-demostración)).
 
 | Cuenta | Rol | Contraseña |
 |---|---|---|
@@ -139,12 +139,12 @@ cd frontend && npm run test:coverage                 # detalle en frontend/cover
 
 El total del backend es la última fila (`TOTAL`) de `coverage report`, y el del frontend, la línea `Lines` del resumen. **Dónde verla.** En la terminal sale el resumen y la tabla por archivo; para ver qué líneas exactas no se ejecutaron, abrir en el navegador `backend/htmlcov/index.html` (backend) o `frontend/coverage/index.html` (frontend), que marca en rojo el código sin cubrir.
 
-Cobertura al 16 de noviembre de 2026, con las dos suites en verde:
+Cobertura al 17 de noviembre de 2026, con las dos suites en verde:
 
 | | Statements | Líneas | Funciones | Ramas | Pruebas |
 |---|---:|---:|---:|---:|---:|
-| Backend (coverage.py) | 99 % | 99 % | — | — | 2.255 |
-| Frontend (Vitest + V8) | 98,2 % | 98,8 % | 97,2 % | 95,7 % | 1.238 |
+| Backend (coverage.py) | 99 % | 99 % | — | — | 2.288 |
+| Frontend (Vitest + V8) | 98,1 % | 98,8 % | 97,2 % | 95,6 % | 1.260 |
 
 El CI ejecuta las pruebas con cobertura y falla si baja de los mínimos: 95 % en el backend (`fail_under` en `backend/.coveragerc`) y 95 % de statements, líneas y funciones, y 90 % de ramas, en el frontend (`thresholds` en `frontend/vite.config.js`).
 

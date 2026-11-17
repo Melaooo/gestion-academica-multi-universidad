@@ -8,13 +8,13 @@ from django.middleware.csrf import get_token
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
-from rest_framework.exceptions import Throttled
+from rest_framework.exceptions import NotFound, Throttled
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Role
-from .permissions import IsNotSuperAdmin
-from .serializers import ChangePasswordSerializer, LoginSerializer
+from .models import Role, User
+from .permissions import IsNotSuperAdmin, IsSuperAdmin
+from .serializers import ChangePasswordSerializer, DirectorioSerializer, LoginSerializer
 from .services import update_password
 
 # Límite de intentos fallidos de inicio de sesión (Entrega 3, sección 4.2).
@@ -22,6 +22,14 @@ MAX_FAILED_LOGINS = 5
 FAILED_LOGINS_WINDOW = 10 * 60  # segundos
 
 LOGIN_ERROR = 'Correo o contraseña incorrectos.'
+
+DIRECTORIO_NOT_FOUND = 'La cuenta de Directorio no existe.'
+
+# Campos que la edición de una cuenta del Directorio no acepta, con el motivo.
+DIRECTORIO_NOT_EDITABLE = {
+    'email': 'El correo no se cambia desde aquí.',
+    'password': 'La contraseña no se cambia desde aquí.',
+}
 
 
 class TooManyFailedLogins(Throttled):
@@ -153,6 +161,71 @@ def change_password(request):
         return Response(error.message_dict, status=status.HTTP_400_BAD_REQUEST)
     update_session_auth_hash(request, request.user)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _directorio_accounts():
+    return User.objects.filter(role_assignments__role=Role.DIRECTORIO).prefetch_related('directorio_universities')
+
+
+def _get_directorio(pk):
+    try:
+        return _directorio_accounts().get(pk=pk)
+    except User.DoesNotExist:
+        raise NotFound(DIRECTORIO_NOT_FOUND) from None
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsSuperAdmin])
+def directorio_accounts(request):
+    """
+    Lista las cuentas del Directorio, con su estado y sus universidades, o registra una
+    nueva con su contraseña inicial. Solo el SuperAdmin las administra.
+    """
+    if request.method == 'GET':
+        return Response(DirectorioSerializer(_directorio_accounts().order_by('email'), many=True).data)
+
+    serializer = DirectorioSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'PATCH'])
+@permission_classes([IsSuperAdmin])
+def directorio_detail(request, pk):
+    """Muestra una cuenta del Directorio o cambia las universidades a las que tiene acceso."""
+    user = _get_directorio(pk)
+    if request.method == 'GET':
+        return Response(DirectorioSerializer(user).data)
+
+    rejected = {field: [message] for field, message in DIRECTORIO_NOT_EDITABLE.items() if field in request.data}
+    if rejected:
+        return Response(rejected, status=status.HTTP_400_BAD_REQUEST)
+    serializer = DirectorioSerializer(user, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(DirectorioSerializer(_get_directorio(pk)).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsSuperAdmin])
+def deactivate_directorio(request, pk):
+    """Desactiva una cuenta del Directorio: pierde el acceso en la siguiente solicitud."""
+    return _set_directorio_active(pk, False)
+
+
+@api_view(['POST'])
+@permission_classes([IsSuperAdmin])
+def activate_directorio(request, pk):
+    """Reactiva una cuenta del Directorio desactivada."""
+    return _set_directorio_active(pk, True)
+
+
+def _set_directorio_active(pk, is_active):
+    user = _get_directorio(pk)
+    user.is_active = is_active
+    user.save(update_fields=['is_active'])
+    return Response(DirectorioSerializer(user).data)
 
 
 def _login(request, can_enter):

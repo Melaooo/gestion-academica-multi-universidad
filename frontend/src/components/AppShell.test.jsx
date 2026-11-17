@@ -135,6 +135,7 @@ describe("navigation (rol, rail y panel por ruta)", () => {
     expect(panelFor(sa, "/superadmin").items.map((item) => item.label)).toEqual([
       "Panel",
       "Universidades",
+      "Directorio",
       "Facultades",
       "Rendimiento por facultad",
       "Rendimiento por carrera",

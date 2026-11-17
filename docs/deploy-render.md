@@ -71,7 +71,8 @@ Se definen en **berline-grupo04 → Environment**. Ninguna se sube al repositori
 | `DJANGO_SUPERADMIN_EMAIL` | Si existe y la cuenta no, `build.sh` y `start.sh` crean el SuperAdmin del servicio. No puede ser `superadmin@example.com`, el SuperAdmin de prueba, porque `preparar_demo` lo desactiva. Puede quedar vacía. |
 | `DJANGO_SUPERADMIN_PASSWORD` | Contraseña de ese SuperAdmin: nueva, robusta y que no se use en otro lugar. Debe pasar los validadores de Django. |
 | `DJANGO_SUPERADMIN_FORCE_UPDATE` | Opcional. Con `1`, el siguiente despliegue actualiza la contraseña (cierra las sesiones del SuperAdmin). Quitarla después. |
-| `DJANGO_RESET_DEMO` | Opcional. Con un valor distinto al último aplicado, el siguiente arranque vacía la base y vuelve a cargar los datos de prueba. Cada valor limpia una sola vez. Vacía o sin definir, no limpia. Ver [Limpiar la base antes de una demo](#limpiar-la-base-antes-de-una-demo). |
+| `DJANGO_RESET_DEMO` | Opcional. Con un valor distinto al último aplicado, el siguiente arranque vacía la base y vuelve a cargar los datos de prueba, o la deja vacía si `DJANGO_EMPTY_DATABASE=1`. Cada valor limpia una sola vez. Vacía o sin definir, no limpia. Ver [Limpiar la base antes de una demo](#limpiar-la-base-antes-de-una-demo). |
+| `DJANGO_EMPTY_DATABASE` | Con `1`, `preparar_demo` nunca carga los datos de prueba: el servicio parte vacío, solo con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL`, y un valor nuevo de `DJANGO_RESET_DEMO` solo vacía la base. Es el valor de producción desde la segunda iteración ([08-manual-de-acceso.md](08-manual-de-acceso.md)). Con otro valor o sin definir, los datos de prueba se cargan como antes. |
 | `RENDER_EXTERNAL_HOSTNAME` | La define Render. Se agrega a `ALLOWED_HOSTS`. |
 
 Opcionales, con valores por defecto seguros: `DJANGO_SECURE_HSTS_SECONDS` (`3600`), `DJANGO_SECURE_SSL_REDIRECT` (`1`), `DJANGO_LOG_LEVEL` (`INFO`). `DJANGO_DEBUG` **no** se define: sin ella Django corre con `DEBUG=False`. No hacen falta `DJANGO_CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS` ni `DJANGO_COOKIE_SAMESITE`, porque el frontend y la API comparten origen.
@@ -81,10 +82,12 @@ Opcionales, con valores por defecto seguros: `DJANGO_SECURE_HSTS_SECONDS` (`3600
 - `berline-db` es **solo de demostración**: datos ficticios, cuentas con contraseñas públicas y sin backups. No se cargan datos reales de personas ni de universidades.
 - El servicio se conecta a `berline-db` por la red privada (*Internal Database URL*), que Access Control no afecta, así que la base no necesita conexiones externas. **berline-db → Info → Access Control** debe quedar sin reglas, como declara `render.yaml` (`ipAllowList: []`): una regla `0.0.0.0/0` deja la base abierta a cualquier IP, protegida solo por su contraseña. Para inspeccionarla desde fuera, agregar temporalmente la IP propia (`<ip>/32`) y quitarla al terminar.
 - Las migraciones se aplican en el build (`build.sh`) y otra vez al arrancar (`start.sh`), porque el plan Free no tiene pre-deploy command. Si una migración falla, el deploy queda en *Failed* y el motivo aparece en los logs.
-- Los datos de prueba se preparan en cada arranque con `python manage.py preparar_demo`, después de las migraciones y antes de crear el SuperAdmin y de lanzar Gunicorn. Si la base no tiene ninguna universidad, los carga; si `DJANGO_RESET_DEMO` tiene un valor nuevo, vacía la base, los carga y guarda el valor. Lo hace en una transacción: si la carga falla, la base queda como estaba, el servicio arranca igual y el motivo queda en los logs. Las cuentas están en [05-arquitectura.md](05-arquitectura.md#datos-de-prueba).
+- Los datos de prueba se preparan en cada arranque con `python manage.py preparar_demo`, después de las migraciones y antes de crear el SuperAdmin y de lanzar Gunicorn. Si la base no tiene ninguna universidad, los carga; si `DJANGO_RESET_DEMO` tiene un valor nuevo, vacía la base, los carga y guarda el valor. Con `DJANGO_EMPTY_DATABASE=1`, como en producción, no los carga nunca: un valor nuevo de `DJANGO_RESET_DEMO` solo vacía la base, y una base sin universidades queda así. Lo hace en una transacción: si la carga falla, la base queda como estaba, el servicio arranca igual y el motivo queda en los logs. Las cuentas están en [05-arquitectura.md](05-arquitectura.md#datos-de-prueba).
 - No se preparan en `build.sh`: un reinicio y el despertar del plan Free no pasan por el build, y el SuperAdmin de prueba debe quedar desactivado en cada arranque.
 
 ### Credenciales de demostración
+
+Con `DJANGO_EMPTY_DATABASE=1` la base de producción no tiene cuentas de prueba: solo el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL`, y las cuentas que se crean siguiendo el [manual de acceso](08-manual-de-acceso.md). Lo que sigue aplica cuando se cargan los datos de prueba, como en desarrollo.
 
 Las cuentas de prueba son exclusivamente de demostración: sus contraseñas están en el repositorio y siguen un patrón predecible, así que solo se usan sobre datos descartables y sus contraseñas no se reutilizan en otro lugar.
 
@@ -93,9 +96,11 @@ Las cuentas de prueba son exclusivamente de demostración: sus contraseñas est�
 
 ### Limpiar la base antes de una demo
 
-`DJANGO_RESET_DEMO` permite volver a los datos de prueba cuando el equipo lo decide. Lo que se crea para probar se conserva en los reinicios, los despliegues y al despertar el servicio; solo un valor nuevo de la variable vacía la base y vuelve a cargar los datos de prueba.
+`DJANGO_RESET_DEMO` permite volver a empezar cuando el equipo lo decide. Lo que se crea para probar se conserva en los reinicios, los despliegues y al despertar el servicio; solo un valor nuevo de la variable vacía la base. Con `DJANGO_EMPTY_DATABASE=1`, como en producción, la base queda vacía; sin ella, se vuelven a cargar los datos de prueba.
 
-Vaciar la base borra todo de forma **permanente**, sin backups ni forma de deshacerlo: universidades, cuentas, cursos, material, notas, archivos y sesiones. Después quedan solo los datos de prueba y el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL`, que `start.sh` vuelve a crear.
+Vaciar la base borra todo de forma **permanente**, sin backups ni forma de deshacerlo: universidades, cuentas, cursos, material, notas, archivos y sesiones. Después quedan solo el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL`, que `start.sh` vuelve a crear, y los datos de prueba si `DJANGO_EMPTY_DATABASE` no vale `1`.
+
+Para dejar la producción vacía, como pide el [manual de acceso](08-manual-de-acceso.md), se definen las dos variables en el mismo despliegue: `DJANGO_EMPTY_DATABASE=1` y un valor nuevo de `DJANGO_RESET_DEMO`. `DJANGO_SUPERADMIN_EMAIL` y `DJANGO_SUPERADMIN_PASSWORD` deben ser las de la cuenta del manual. Requiere que `main` tenga `DJANGO_EMPTY_DATABASE`: con una versión anterior, el mismo despliegue vaciaría la base y cargaría los datos de prueba.
 
 1. Confirmar que el Start Command es `cd backend && sh start.sh`. Con el comando anterior la variable no hace nada, y la limpieza quedaría pendiente para el primer arranque con `start.sh`, en un momento imprevisto.
 2. En **berline-grupo04 → Environment**, cambiar `DJANGO_RESET_DEMO` a un valor que no se haya usado, por ejemplo la fecha: `2026-11-16`. No usar secretos como valor: aparece en los logs.
@@ -109,11 +114,13 @@ Por ejemplo, si la variable vale `prueba-2` y ese valor ya se aplicó, una facul
 | Arranque | Mensajes de `preparar_demo` y del SuperAdmin |
 |---|---|
 | Con un valor nuevo | `SuperAdmin de prueba desactivado: superadmin@example.com.`, `Base vaciada y datos de prueba cargados (DJANGO_RESET_DEMO=<valor>).` y `SuperAdmin creado: <correo del panel>` |
+| Con un valor nuevo y `DJANGO_EMPTY_DATABASE=1` | `Base vaciada sin datos de prueba (DJANGO_RESET_DEMO=<valor>, DJANGO_EMPTY_DATABASE=1).` y `SuperAdmin creado: <correo del panel>` |
+| Con el mismo valor y `DJANGO_EMPTY_DATABASE=1` | `DJANGO_EMPTY_DATABASE=1: no se cargan los datos de prueba.` y `SuperAdmin ya existe: <correo del panel> (no se modifica).` |
 | Con el mismo valor, o sin la variable | `La base ya tiene datos: no se cargan los datos de prueba.` y `SuperAdmin ya existe: <correo del panel> (no se modifica).` |
 | Con la base sin universidades | `SuperAdmin de prueba desactivado: superadmin@example.com.` y `Datos de prueba cargados en la base vacía.` |
 | Si falla | `No se pudieron preparar los datos de prueba; revisa el mensaje anterior.`, después del error. La base queda como estaba |
 
-Después, entrar con `admin@prueba.cl` por `/login` y con el SuperAdmin del panel por `/superadmin/login`, y comprobar que `superadmin@example.com` es rechazado.
+Después, entrar con el SuperAdmin del panel por `/superadmin/login` y comprobar que `superadmin@example.com` es rechazado. Con los datos de prueba, entrar también con `admin@prueba.cl` por `/login`. Con `DJANGO_EMPTY_DATABASE=1`, **Universidades** debe estar vacía y `admin@prueba.cl` debe ser rechazado.
 
 Precauciones:
 
@@ -154,6 +161,7 @@ En **berline-grupo04 → Logs**: el arranque (migraciones, datos de prueba y Sup
 | `No se pudo crear el SuperAdmin` en los logs | La contraseña no pasa los validadores o el correo pertenece a una cuenta de universidad. |
 | No aparece ningún mensaje de los datos de prueba en los logs del arranque | El Start Command no es `cd backend && sh start.sh`. |
 | `No se pudieron preparar los datos de prueba` en los logs | Un fixture no se pudo cargar. La base quedó como estaba; el error anterior dice cuál falló. |
+| Aparecen los datos de prueba en una producción que debía quedar vacía | `DJANGO_EMPTY_DATABASE` no vale `1`, o `main` todavía no la tiene. |
 | La primera visita tarda ~1 min | El servicio Free estaba dormido. |
 | `403 CSRF Failed` | Se está llamando a la API desde otro dominio. Debe usarse la URL del servicio. |
 

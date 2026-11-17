@@ -145,3 +145,57 @@
   background: var(--sga-accent-tint);
   box-shadow: inset 0 0 0 1px var(--sga-control-soft);
 }
+
+/* Casillas de las universidades de una cuenta del Directorio: varias a la vez. */
+.sga-platform-checks {
+  display: grid;
+  gap: var(--sga-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sga-platform-checks__legend {
+  padding: 0;
+}
+
+.sga-platform-checks__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sga-space-2);
+}
+
+.sga-platform-checks__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sga-space-2);
+  min-height: var(--sga-control-h);
+  padding: 0 var(--sga-space-3);
+  border: 1px solid var(--sga-control);
+  border-radius: var(--sga-radius-control);
+  background: var(--sga-surface);
+  cursor: pointer;
+  transition: border-color var(--sga-dur) var(--sga-ease), background-color var(--sga-dur) var(--sga-ease);
+}
+
+.sga-platform-checks__option:hover {
+  border-color: var(--sga-slate);
+}
+
+.sga-platform-checks__option:has(input:checked) {
+  border-color: var(--sga-primary);
+  background: var(--sga-accent-tint);
+}
+
+.sga-platform-checks__check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--sga-primary);
+}
+
+.sga-platform-checks__check:focus-visible {
+  outline: 2px solid var(--sga-focus);
+  outline-offset: 2px;
+}

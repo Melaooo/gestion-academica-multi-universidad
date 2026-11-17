@@ -247,7 +247,13 @@ Decisiones al construir el rol Directorio y sus reportes (E10-01 a E10-03 y E10-
 
 - **Sin universidad, con varias:** el Directorio no pertenece a ninguna universidad, como el SuperAdmin, pero a diferencia de él solo ve las que tiene asignadas, no todas. `User.directorio_universities` (M2M a `institutions.University`) guarda cuáles; `accounts.scoping.accessible_universities(user)` es la versión de `filter_by_university` para quien ve varias universidades a la vez en lugar de una sola.
 - **Login propio:** ni `/login` (exige una universidad) ni `/superadmin/login` (exige el rol SuperAdmin) le servían, así que tiene el suyo (`/directorio/login`, `POST /api/accounts/directorio/login/`), con las mismas reglas de CSRF y el mismo límite de intentos fallidos que los otros dos.
-- **Cómo se le da acceso:** ninguna historia define "registrar Directorio", así que hoy la única forma es asignarle el rol y sus universidades desde `/admin/` (el admin de Django).
+- **Cómo se le da acceso:** ninguna historia define "registrar Directorio", así que al principio la única forma era asignarle el rol y sus universidades desde `/admin/` (el admin de Django). Producción no tiene un superusuario de Django, porque el plan Free no tiene Shell, así que en una aplicación vacía no se podía crear ninguno. Por eso se agregó, sin una historia, que el SuperAdmin lo administre en `/superadmin/directorio`:
+  - Lo registra con su correo, una contraseña inicial y al menos una universidad. El correo puede ser de cualquier dominio, porque el Directorio no pertenece a una universidad.
+  - Le cambia las universidades. El correo y la contraseña no se cambian ahí.
+  - Lo desactiva y lo reactiva.
+  - Una universidad desactivada no se le puede agregar, pero una que ya tenía y se desactivó después se conserva al editar.
+  - No se elimina, igual que los usuarios de una universidad.
+  - API en `accounts`, junto al rol y a su inicio de sesión: `GET` y `POST /api/accounts/directorio/`, `GET` y `PATCH /api/accounts/directorio/<id>/`, y `POST .../deactivate/` y `.../activate/`. Solo para el SuperAdmin.
 - **Nota promedio y asistencia de los reportes:** se calculan sobre las secciones con profesor asignado de las universidades (y el período, si se filtra) en el alcance del Directorio. La nota **no** es el promedio plano de todas las notas oficiales: es el promedio de los promedios ponderados de cada inscripción, calculados con `grades.services.compute_average` (el mismo que usa el libro de notas y «mis notas»), para que una evaluación que pesa menos aporte menos. Una sección cuyas ponderaciones no suman 100 %, o una inscripción sin ninguna nota oficial, no aporta ningún promedio. La asistencia reutiliza `attendance.services.attendance_percentage` sobre todas las marcas de esas secciones. Si no hay ningún promedio, o no hay marcas de asistencia, el indicador queda en `None` en vez de 0, para no decir que el desempeño fue nulo cuando en realidad no hay datos.
 
 ## Reportes de notas y rendimiento (E10-04 a E10-06)
@@ -280,6 +286,7 @@ Decisiones al construir los reportes del Admin de Facultad (notas por curso y se
 - Las contraseñas pasan a ser la cuenta y la universidad separadas por un guion, en vez de una sola para todas. Las cuentas están en [05-arquitectura.md](05-arquitectura.md#datos-de-prueba).
 - En Render, el SuperAdmin de prueba queda inactivo y sin contraseña utilizable, porque su contraseña está en el repositorio y el servicio es público. Se entra con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL`. Las demás cuentas de prueba siguen habilitadas para la demo y solo se usan sobre datos descartables.
 - Los datos se preparan al arrancar, desde `start.sh`, que pasa a ser el Start Command del servicio Python nativo (`cd backend && sh start.sh`). No se preparan en `build.sh`, porque un reinicio o el despertar del plan Free no pasan por el build.
+- Para la segunda iteración, la producción parte vacía, solo con el SuperAdmin del servicio, para que quien la evalúe cree todo desde cero ([08-manual-de-acceso.md](08-manual-de-acceso.md)). `preparar_demo` cargaba los datos de prueba cada vez que la base no tenía universidades, así que la base vacía se habría llenado sola al despertar el servicio. Con `DJANGO_EMPTY_DATABASE=1` no los carga nunca, y un valor nuevo de `DJANGO_RESET_DEMO` solo vacía la base. Se prefirió una variable en vez de cambiar el Start Command, porque así se puede volver a vaciar la base sin tocar la configuración del servicio. Los datos de prueba se siguen cargando en desarrollo.
 
 ## Pendientes y limitaciones
 
@@ -295,7 +302,6 @@ Decisiones al construir los reportes del Admin de Facultad (notas por curso y se
 | Dos clases el mismo día | Una sección tiene una sola clase por fecha (E5-01) |
 | Eliminar una clase o cambiar su fecha | Ninguna historia lo pide; solo se corrigen las marcas (E5-03) |
 | Mínimo de asistencia | Cada universidad lo define (`min_attendance`, 70 % por defecto) y la auditoría del curso marca a quien está bajo él (E7-03); el resumen de asistencia (E5-04) sigue mostrando el porcentaje sin destacar a nadie |
-| Registrar un Directorio desde la aplicación | Ninguna historia lo pide; hoy solo se asigna el rol y sus universidades desde `/admin/` (ver [Reportes y el Directorio](#reportes-y-el-directorio-épica-10)) |
 | Bitácora de cambios del material | Queda en `MaterialEvent`, sin pantalla; las correcciones de asistencia ya se ven en la auditoría del curso (E7-03) |
 | Copias de seguridad de la base | El plan Free de Render no las tiene |
 | Espacio para el material | La base Free de Render tiene 1 GB para todo; con archivos de hasta 10 MB, caben unos 100 grandes |

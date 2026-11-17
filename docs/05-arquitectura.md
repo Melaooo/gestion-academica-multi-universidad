@@ -47,7 +47,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | Backend (`backend/`) | Prefijo de la API | Contenido | Historias |
 |---|---|---|---|
 | `config` | — | Configuración, URLs generales, health check y entrega del frontend | — |
-| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, cambio de contraseña, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E1-29, E10-01 |
+| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, cambio de contraseña, cuentas del Directorio que administra el SuperAdmin, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E1-29, E10-01 |
 | `institutions` | `/api/institutions/` | Universidades, su configuración (roles de apoyo, asistencia mínima y paleta de colores) y sus administradores | E1-03 a E1-09, E1-30 |
 | `organization` | `/api/organization/` | Facultades, carreras y sus administradores | E1-12 a E1-24 |
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |
@@ -330,7 +330,7 @@ Lo que pedía la Entrega 3 (secciones 4.2 a 4.4) y cómo está hoy.
 | Ambiente | Cómo se levanta | Datos |
 |---|---|---|
 | Desarrollo | `docker compose up --build` (backend y PostgreSQL) y `npm run dev` (frontend en `localhost:5173`) | Datos de prueba, cargados con `loaddata demo` en cada arranque |
-| Render | Web Service `berline-grupo04` con el runtime Python 3 nativo, que sirve la API y el frontend compilado, y una base Render Postgres, en la región `virginia` | Datos de prueba, cargados con `preparar_demo` si la base está vacía o al cambiar `DJANGO_RESET_DEMO`, sin el SuperAdmin de prueba; el SuperAdmin inicial se crea desde las variables de entorno |
+| Render | Web Service `berline-grupo04` con el runtime Python 3 nativo, que sirve la API y el frontend compilado, y una base Render Postgres, en la región `virginia` | Vacía, solo con el SuperAdmin inicial, que se crea desde las variables de entorno: con `DJANGO_EMPTY_DATABASE=1`, `preparar_demo` no carga los datos de prueba |
 
 En cada despliegue, `build.sh` compila el frontend, instala el backend, ejecuta `collectstatic` y las migraciones, y crea el SuperAdmin si corresponde. Al arrancar, con el Start Command `cd backend && sh start.sh`, `backend/start.sh` aplica las migraciones, prepara los datos de prueba, crea el SuperAdmin si corresponde y lanza Gunicorn. `render.yaml` y `backend/Dockerfile` describen la alternativa con Docker, que hoy no se usa y corre el mismo `start.sh`. Variables, costos, logs, errores frecuentes y cómo revertir: [deploy-render.md](deploy-render.md).
 
@@ -346,7 +346,7 @@ En cada despliegue, `build.sh` compila el frontend, instala el backend, ejecuta 
 `python manage.py loaddata demo` carga los `fixtures/demo.json` de cada app. Se pueden cargar más de una vez: los datos de prueba se actualizan a sus valores originales y lo creado aparte se mantiene. Los de `accounts`, `institutions`, `organization`, `user_management` y `academics` usan claves naturales. Los de `syllabus`, `materials`, `attendance`, `grades`, `exceptions` y `announcements` usan `pk` fijas desde 9001, porque sus modelos no tienen claves naturales; empiezan en 9001 para no pisar lo que cada uno creó en su base local. Se cargan en dos lugares:
 
 - **Desarrollo:** `docker compose up` los carga en cada arranque. Si un registro local choca con uno de prueba, no se carga ninguno, el backend arranca igual y el error queda en los logs; si fallan las migraciones, no arranca.
-- **Render:** `preparar_demo` (app `accounts`), desde `start.sh`. Si la base no tiene ninguna universidad, los carga. Si `DJANGO_RESET_DEMO` tiene un valor distinto al último aplicado, vacía la base, los carga y guarda el valor en `DemoReset`, de modo que cada valor limpia la base una sola vez ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)). En todos los casos deja inactivo y sin contraseña utilizable al SuperAdmin de prueba, porque su contraseña es pública y el servicio también: en Render se entra con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL` ([deploy-render.md](deploy-render.md#credenciales-de-demostración)).
+- **Render:** `preparar_demo` (app `accounts`), desde `start.sh`. Hoy no los carga, porque la producción parte vacía con `DJANGO_EMPTY_DATABASE=1`: un valor nuevo de `DJANGO_RESET_DEMO` solo vacía la base ([08-manual-de-acceso.md](08-manual-de-acceso.md)). Sin esa variable, si la base no tiene ninguna universidad, los carga. Si `DJANGO_RESET_DEMO` tiene un valor distinto al último aplicado, vacía la base, los carga y guarda el valor en `DemoReset`, de modo que cada valor limpia la base una sola vez ([deploy-render.md](deploy-render.md#limpiar-la-base-antes-de-una-demo)). En todos los casos deja inactivo y sin contraseña utilizable al SuperAdmin de prueba, porque su contraseña es pública y el servicio también: en Render se entra con el SuperAdmin de `DJANGO_SUPERADMIN_EMAIL` ([deploy-render.md](deploy-render.md#credenciales-de-demostración)).
 
 Son datos ficticios. La contraseña de cada cuenta es la cuenta y la universidad separadas por un guion; la del SuperAdmin es `super-admin`, y solo sirve en desarrollo.
 
