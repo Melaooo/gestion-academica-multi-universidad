@@ -47,7 +47,7 @@ Un módulo por carpeta. Cada app del backend publica sus endpoints bajo su prefi
 | Backend (`backend/`) | Prefijo de la API | Contenido | Historias |
 |---|---|---|---|
 | `config` | — | Configuración, URLs generales, health check y entrega del frontend | — |
-| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, cambio de contraseña, cuentas del Directorio que administra el SuperAdmin, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E1-29, E10-01 |
+| `accounts` | `/api/accounts/` | Usuario, roles, sesiones, cambio de contraseña, cuentas del Directorio que administra el SuperAdmin, permisos y filtro por universidad | E1-01, E1-02, E1-10, E1-11, E1-29, E1-31, E10-01 |
 | `institutions` | `/api/institutions/` | Universidades, su configuración (roles de apoyo, asistencia mínima y paleta de colores) y sus administradores | E1-03 a E1-09, E1-30 |
 | `organization` | `/api/organization/` | Facultades, carreras y sus administradores | E1-12 a E1-24 |
 | `user_management` | `/api/users/` | Usuarios de universidad y sus datos personales | E1-25 a E1-28 |

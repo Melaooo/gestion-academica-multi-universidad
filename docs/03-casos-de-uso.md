@@ -7,6 +7,8 @@ Cada ficha corresponde a una tarjeta de Trello y contiene:
 - **En la aplicación:** cómo se cumple hoy, con la pantalla, el endpoint de la API y las reglas que aplica el backend.
 - **Agregado en la implementación:** solo cuando la aplicación hace algo más de lo que pide la historia. Estas funcionalidades se reúnen también en [04-trazabilidad.md](04-trazabilidad.md#funcionalidades-sin-tarjeta-propia).
 
+**Nuevo**, al final del título: el caso de uso no estaba en la documentación de la Entrega 5.
+
 Convenciones de las respuestas de la API, que se repiten en todas las fichas:
 
 - **403:** el rol no tiene permiso para la operación.
@@ -561,7 +563,7 @@ Como Admin de Universidad, quiero desactivar un usuario de mi universidad, para 
 
 **Agregado en la implementación:** reactivar la cuenta (`POST /api/users/<id>/activate/`), salvo que la universidad esté desactivada (409).
 
-### E1-29 · Cambiar mi contraseña
+### E1-29 · Cambiar mi contraseña · Nuevo
 
 Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contraseña, para controlar personalmente el acceso a mi cuenta.
 
@@ -583,7 +585,7 @@ Como usuario de la plataforma distinto del SuperAdmin, quiero cambiar mi contras
 
 **Agregado en la implementación:** al cambiar la contraseña se cierran las demás sesiones abiertas de la cuenta, por ejemplo en otro navegador.
 
-### E1-30 · Configurar paleta de colores institucional
+### E1-30 · [CC] Configurar paleta de colores institucional · Nuevo
 
 Cambio solicitado por el cliente: personalizar los colores de la interfaz por universidad.
 
@@ -605,6 +607,30 @@ Como Admin de Universidad, quiero seleccionar la paleta de colores de mi univers
 - El login, el área del SuperAdmin y la del Directorio usan siempre los colores por defecto: antes de entrar no se sabe la universidad, y el SuperAdmin y el Directorio no tienen una. Al cerrar sesión se vuelve a los colores por defecto.
 - El SuperAdmin también la elige al registrar una universidad (E1-03) y la cambia al editarla (E1-05). Una universidad desactivada no se edita (409), tampoco su paleta.
 - En los datos de prueba, la Universidad de Ensayo usa la paleta Azul, para mostrar que la de una universidad no cambia la otra.
+
+### E1-31 · Administrar cuentas del Directorio · Nuevo
+
+Agregado por el equipo, sin una tarjeta previa: ninguna historia permitía crear una cuenta del Directorio, y producción no tiene acceso a `/admin/`, que era la única forma de hacerlo (ver [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#reportes-y-el-directorio-épica-10)).
+
+Como SuperAdmin, quiero registrar y administrar las cuentas del Directorio, para darles acceso a los indicadores consolidados de las universidades que les corresponden.
+
+**Criterios de aceptación**
+
+1. El SuperAdmin puede registrar una cuenta del Directorio con su correo, una contraseña inicial y al menos una universidad.
+2. El SuperAdmin puede consultar las cuentas del Directorio, con su estado y sus universidades.
+3. El SuperAdmin puede cambiar las universidades de una cuenta, sin agregarle una universidad desactivada.
+4. El SuperAdmin puede desactivar y reactivar una cuenta; una cuenta desactivada pierde el acceso en su siguiente solicitud.
+5. Solo el SuperAdmin administra estas cuentas.
+
+**En la aplicación**
+
+- Pantallas `/superadmin/directorio` (la lista, desde «Directorio» en el panel del SuperAdmin), `/superadmin/directorio/nuevo` y `/superadmin/directorio/<id>/editar`. API: `GET` y `POST /api/accounts/directorio/`, `GET` y `PATCH /api/accounts/directorio/<id>/`, y `POST /api/accounts/directorio/<id>/deactivate/` y `.../activate/`.
+- El correo puede ser de cualquier dominio, porque el Directorio no pertenece a una universidad, y se guarda en minúsculas. Su parte antes del arroba no puede repetirse entre las cuentas sin universidad, como el SuperAdmin. Un correo que ya tiene cuenta, una contraseña que no pasa los validadores de Django o una lista de universidades vacía responden 400, sin crear la cuenta.
+- La lista muestra el correo, las universidades y el estado (Activa o Desactivada) de cada cuenta, con «Editar» y «Desactivar» o «Reactivar». Desactivar y reactivar piden confirmación.
+- Al editar solo cambian las universidades: enviar el correo o la contraseña responde 400. Una universidad desactivada no se puede agregar (400), pero una que ya tenía y se desactivó después se conserva. Una cuenta desactivada también se puede editar.
+- Una cuenta que no existe o que no es del Directorio responde 404. Cualquier otro rol, incluido el Directorio, o sin sesión, recibe 403.
+- La cuenta no se elimina, igual que los usuarios de una universidad (E1-28).
+- La cuenta registrada entra por `/directorio/login` (E10-01) y cambia su contraseña en `/mi-cuenta/contrasena` (E1-29).
 
 ---
 
@@ -1266,7 +1292,7 @@ Como Alumno, quiero consultar el syllabus del curso y el cronograma aprobado de 
 - El alumno ve el contenido vigente y desde cuándo rige, sin datos de la revisión ni propuestas. En `/mis-cursos`, cada parte aparece como Disponible o Pendiente.
 - Al aprobarse una versión nueva, la consulta muestra esa.
 
-### E3-14 · Redactar syllabus manualmente
+### E3-14 · [CC] Redactar syllabus manualmente · Nuevo
 
 Cambio solicitado por el cliente: permitir la redacción directa del syllabus en la plataforma.
 
@@ -1300,7 +1326,7 @@ El profesor publica material en su sección y el alumno lo consulta y lo descarg
 - Se guarda en la base de datos, igual que el PDF del syllabus. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#material-del-curso).
 - Además del profesor, lo sube, lo consulta, lo reemplaza y lo elimina el ayudante de la sección. El corrector no.
 
-### E4-01 · Subir material
+### E4-01 · Subir material · Nuevo
 
 Como Profesor, quiero subir material a mi curso, para ponerlo a disposición de mis alumnos.
 
@@ -1326,7 +1352,7 @@ Como Profesor, quiero subir material a mi curso, para ponerlo a disposición de 
 - El ayudante de la sección también publica, desde `/secciones-de-apoyo/<sectionId>/material`. Si la universidad no usa roles de apoyo (E1-09), responde 409, igual que al ingresar notas, y la pantalla le explica que solo puede consultar.
 - Cada subida queda en un registro con el archivo, quién y cuándo, sin copiar su contenido. No tiene pantalla.
 
-### E4-02 · Consultar material publicado
+### E4-02 · Consultar material publicado · Nuevo
 
 Como Profesor, quiero consultar el material publicado en mi curso, para revisar qué recursos están disponibles.
 
@@ -1350,7 +1376,7 @@ Como Profesor, quiero consultar el material publicado en mi curso, para revisar 
 - Abrir o descargar cada archivo: `GET /api/materials/<id>/file/`. PDF e imágenes se abren en otra pestaña y el resto se descarga. Es el mismo endpoint que usa el alumno en E4-06.
 - El ayudante de la sección también consulta, desde `/secciones-de-apoyo/<sectionId>/material`.
 
-### E4-03 · Reemplazar material
+### E4-03 · Reemplazar material · Nuevo
 
 Como Profesor, quiero reemplazar un archivo publicado, para corregir o actualizar su contenido.
 
@@ -1375,7 +1401,7 @@ Como Profesor, quiero reemplazar un archivo publicado, para corregir o actualiza
 - El ayudante de la sección también reemplaza, desde `/secciones-de-apoyo/<sectionId>/material`, con la misma condición que al publicar.
 - El reemplazo queda en el registro, con el archivo nuevo, quién y cuándo.
 
-### E4-04 · Eliminar material
+### E4-04 · Eliminar material · Nuevo
 
 Como Profesor, quiero eliminar material publicado, para retirar contenido que ya no corresponde.
 
@@ -1398,7 +1424,7 @@ Como Profesor, quiero eliminar material publicado, para retirar contenido que ya
 - El ayudante de la sección también elimina, desde `/secciones-de-apoyo/<sectionId>/material`, con la misma condición que al publicar.
 - En el registro queda qué archivo se eliminó, quién y cuándo, sin su contenido.
 
-### E4-05 · Ver material del curso
+### E4-05 · Ver material del curso · Nuevo
 
 Como Alumno, quiero ver los materiales disponibles en mis cursos, para identificar los recursos de estudio.
 
@@ -1421,7 +1447,7 @@ Como Alumno, quiero ver los materiales disponibles en mis cursos, para identific
 
 - Una cuenta con varios roles entra a cada sección según lo que es en ella: la API dice en `viewer` si es del equipo de la sección (`staff`) o alumno (`student`), así que una profesora que también es alumna en otra sección ve en cada una lo que le corresponde.
 
-### E4-06 · Descargar material
+### E4-06 · Descargar material · Nuevo
 
 Como Alumno, quiero descargar un material de mi curso, para utilizarlo fuera de la plataforma.
 
@@ -1450,7 +1476,7 @@ El profesor registra la asistencia de cada clase de su sección, la consulta, co
 - La asistencia es de la sección, no del profesor: si la sección cambia de profesor (E2-22), el nuevo sigue con ella.
 - La registra, la corrige y la consulta el profesor de la sección; el alumno inscrito ve solo lo suyo. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#asistencia).
 
-### E5-01 · Registrar asistencia
+### E5-01 · Registrar asistencia · Nuevo
 
 Como Profesor, quiero registrar la asistencia de los alumnos en una clase, para mantener un registro académico del curso.
 
@@ -1474,7 +1500,7 @@ Como Profesor, quiero registrar la asistencia de los alumnos en una clase, para 
 
 - La clase guarda quién la registró y cuándo, y la consulta (E5-02) lo muestra.
 
-### E5-02 · Consultar asistencia por clase
+### E5-02 · Consultar asistencia por clase · Nuevo
 
 Como Profesor, quiero revisar la asistencia registrada para una clase, para verificar las marcas guardadas.
 
@@ -1498,7 +1524,7 @@ Como Profesor, quiero revisar la asistencia registrada para una clase, para veri
 
 - La lista de clases muestra, para cada una, cuántos alumnos inscritos quedaron presentes, ausentes y justificados, cuántos no tienen marca y quién la registró.
 
-### E5-03 · Corregir asistencia
+### E5-03 · Corregir asistencia · Nuevo
 
 Como Profesor, quiero corregir una marca de asistencia, para solucionar errores de registro.
 
@@ -1522,7 +1548,7 @@ Como Profesor, quiero corregir una marca de asistencia, para solucionar errores 
 
 - Cada cambio de una marca queda en un registro, sin pantalla: la marca anterior, la nueva, quién la cambió y cuándo (`AttendanceEvent`). Darle marca a un alumno sin registro no queda en él.
 
-### E5-04 · Consultar asistencia consolidada
+### E5-04 · Consultar asistencia consolidada · Nuevo
 
 Como Profesor, quiero ver una vista consolidada de asistencia del curso, para identificar la situación acumulada de cada alumno.
 
@@ -1542,7 +1568,7 @@ Como Profesor, quiero ver una vista consolidada de asistencia del curso, para id
 - Se consulta también en una sección desactivada o de un período anterior.
 - Una sección de otro profesor, o de otra universidad, responde 404, igual que al SuperAdmin (criterio 4). El alumno, el ayudante y el corrector reciben 403.
 
-### E5-05 · Consultar mi asistencia
+### E5-05 · Consultar mi asistencia · Nuevo
 
 Como Alumno, quiero consultar mis marcas de asistencia por clase, para verificar mi registro.
 
@@ -1565,7 +1591,7 @@ Como Alumno, quiero consultar mis marcas de asistencia por clase, para verificar
 
 - Una marca corregida dice "Corregida el DD-MM-AAAA", con el día de la última corrección, sin decir quién ni cuál era la anterior.
 
-### E5-06 · Consultar porcentaje de asistencia
+### E5-06 · Consultar porcentaje de asistencia · Nuevo
 
 Como Alumno, quiero ver mi porcentaje acumulado de asistencia, para conocer mi situación en el curso.
 
@@ -1593,7 +1619,7 @@ Como Alumno, quiero ver mi porcentaje acumulado de asistencia, para conocer mi s
 
 Una nota pertenece a un alumno inscrito y a una evaluación de la sección, y tiene un estado: **Pendiente** de validación, **Oficial** o **Rechazada**. La del profesor es oficial desde que la ingresa; la de un ayudante o corrector queda pendiente hasta que el profesor la aprueba o la rechaza. Solo las oficiales las ve el alumno y entran al promedio. Las decisiones de esta épica están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas).
 
-### E6-01 · Crear evaluación
+### E6-01 · Crear evaluación · Nuevo
 
 Como Profesor, quiero crear una evaluación para mi curso, para registrar posteriormente las calificaciones obtenidas.
 
@@ -1610,7 +1636,7 @@ Como Profesor, quiero crear una evaluación para mi curso, para registrar poster
 - El nombre es obligatorio y no se repite dentro de la sección, sin distinguir mayúsculas. La evaluación nace sin ponderación: se define en E6-05.
 - Una sección de otro profesor, o sin profesor, responde 404. Una sección desactivada responde 409.
 
-### E6-02 · Consultar evaluaciones
+### E6-02 · Consultar evaluaciones · Nuevo
 
 Como Profesor, quiero consultar las evaluaciones definidas, para revisar la estructura de calificaciones del curso.
 
@@ -1627,7 +1653,7 @@ Como Profesor, quiero consultar las evaluaciones definidas, para revisar la estr
 - Responde los datos de la sección, sus evaluaciones en el orden en que se crearon y el resumen de las ponderaciones (lo que suman y si son válidas).
 - Una sección desactivada se sigue consultando. Una sección de otro profesor responde 404.
 
-### E6-03 · Editar evaluación
+### E6-03 · Editar evaluación · Nuevo
 
 Como Profesor, quiero editar una evaluación, para corregir su información mientras corresponda.
 
@@ -1644,7 +1670,7 @@ Como Profesor, quiero editar una evaluación, para corregir su información mien
 - La ponderación no se edita aquí sino para toda la sección a la vez (E6-05). Como el promedio se calcula al consultar, los valores derivados se actualizan solos.
 - Una evaluación de otra sección responde 404. Una sección desactivada responde 409.
 
-### E6-04 · Eliminar evaluación
+### E6-04 · Eliminar evaluación · Nuevo
 
 Como Profesor, quiero eliminar una evaluación creada por error, para mantener correcta la estructura del curso.
 
@@ -1661,7 +1687,7 @@ Como Profesor, quiero eliminar una evaluación creada por error, para mantener c
 - El criterio «cuando corresponda» se aplica así: una evaluación con notas no se elimina y responde 409, porque borrarla se llevaría las notas de los alumnos. Una sin notas se elimina y afecta solo a esa evaluación.
 - Si tenía ponderación, las demás dejan de sumar 100 % y el promedio no se calcula hasta que el profesor las defina de nuevo.
 
-### E6-05 · Definir ponderaciones
+### E6-05 · Definir ponderaciones · Nuevo
 
 Como Profesor, quiero definir las ponderaciones de las evaluaciones, para permitir el cálculo automático del promedio.
 
@@ -1678,7 +1704,7 @@ Como Profesor, quiero definir las ponderaciones de las evaluaciones, para permit
 - Cada evaluación trae su porcentaje (entre 0,01 y 100, hasta dos decimales) o `null` si no entra al promedio. Los porcentajes deben sumar exactamente 100 %: si no, no se guarda ninguna y se conserva la anterior (400).
 - El promedio de E6-07 y E6-12 usa las ponderaciones vigentes, así que cambiar una actualiza los promedios al consultar.
 
-### E6-06 · Ingresar notas como profesor
+### E6-06 · Ingresar notas como profesor · Nuevo
 
 Como Profesor, quiero ingresar las notas de una evaluación, para registrar el rendimiento de mis alumnos.
 
@@ -1696,7 +1722,7 @@ Como Profesor, quiero ingresar las notas de una evaluación, para registrar el r
 - Las notas del profesor quedan oficiales y reemplazan a las que un ayudante o corrector dejó pendientes o rechazadas. Los promedios se calculan al consultar, por lo que se actualizan al guardar.
 - La tarjeta habla de la escala «definida por la universidad»; ninguna historia permite configurarla, así que la escala es la misma para todas ([07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#evaluaciones-y-notas)).
 
-### E6-07 · Consultar libro de notas
+### E6-07 · Consultar libro de notas · Nuevo
 
 Como Profesor, quiero consultar una vista consolidada de las notas del curso, para revisar la situación académica de todos los alumnos.
 
@@ -1713,7 +1739,7 @@ Como Profesor, quiero consultar una vista consolidada de las notas del curso, pa
 - Una fila por alumno con inscripción vigente y una columna por evaluación, con su ponderación. Las notas pendientes y las rechazadas vienen con su estado y se distinguen en la pantalla; no cuentan en el promedio hasta que se aprueban.
 - El promedio es ponderado y se calcula sobre lo ya evaluado; no se calcula si las ponderaciones no suman 100 %. Una sección de otro profesor responde 404.
 
-### E6-08 · Ingresar notas como ayudante o corrector
+### E6-08 · Ingresar notas como ayudante o corrector · Nuevo
 
 Como Ayudante o Corrector, quiero ingresar las notas que corregí, para enviarlas al profesor para validación.
 
@@ -1731,7 +1757,7 @@ Como Ayudante o Corrector, quiero ingresar las notas que corregí, para enviarla
 - Si la universidad no usa roles de apoyo (E1-09) o la sección está desactivada, el `PUT` responde 409. Tampoco cambia una nota que ya es oficial ni una que ingresó otra persona (409, y no se guarda nada). Una nota rechazada propia se puede volver a ingresar y queda pendiente de nuevo.
 - La hoja le muestra las notas que él ingresó con su estado, y las que ingresaron otros, con su estado, bloqueadas y sin valor.
 
-### E6-09 · Consultar notas pendientes
+### E6-09 · Consultar notas pendientes · Nuevo
 
 Como Profesor, quiero consultar las notas pendientes de validación, para revisar el trabajo ingresado por ayudantes y correctores.
 
@@ -1748,7 +1774,7 @@ Como Profesor, quiero consultar las notas pendientes de validación, para revisa
 - Cada registro trae la evaluación, el alumno, la nota, quién la ingresó y cuándo. No cuentan los alumnos que ya no están inscritos.
 - Una sección de otro profesor responde 404. Una nota deja de aparecer cuando se aprueba o se rechaza.
 
-### E6-10 · Aprobar notas pendientes
+### E6-10 · Aprobar notas pendientes · Nuevo
 
 Como Profesor, quiero aprobar notas pendientes, para incorporarlas al registro oficial del curso.
 
@@ -1765,7 +1791,7 @@ Como Profesor, quiero aprobar notas pendientes, para incorporarlas al registro o
 - La nota pasa a oficial, queda visible para el alumno y entra al promedio. Se deja registrado quién la revisó, y se conserva quién la ingresó.
 - Solo se aprueban notas pendientes: una ya revisada responde 409. Una nota de otra sección responde 404.
 
-### E6-11 · Rechazar notas pendientes
+### E6-11 · Rechazar notas pendientes · Nuevo
 
 Como Profesor, quiero rechazar notas pendientes incorrectas, para evitar que sean publicadas.
 
@@ -1782,7 +1808,7 @@ Como Profesor, quiero rechazar notas pendientes incorrectas, para evitar que sea
 - La nota rechazada no se publica ni entra al promedio, y deja de aparecer entre las pendientes. Quien la ingresó la ve marcada como «Rechazada por el profesor» en `/secciones-de-apoyo/<id>/notas` y puede ingresarla de nuevo.
 - Solo se rechazan notas pendientes: una ya revisada responde 409.
 
-### E6-12 · Consultar mis notas
+### E6-12 · Consultar mis notas · Nuevo
 
 Como Alumno, quiero consultar mis notas validadas y mi promedio, para conocer mi rendimiento en el curso.
 
@@ -1809,7 +1835,7 @@ El acta de una sección se cierra sola al pasar la fecha de cierre de notas del 
 - Una nota tiene a lo más una solicitud pendiente; las resueltas se conservan.
 - La pide el profesor de la sección y la resuelve el Admin de Facultad. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#excepciones-de-notas).
 
-### E7-01 · Modificar nota con justificación
+### E7-01 · Modificar nota con justificación · Nuevo
 
 Como Profesor, quiero modificar una nota indicando el motivo, para corregirla manteniendo trazabilidad.
 
@@ -1829,7 +1855,7 @@ Como Profesor, quiero modificar una nota indicando el motivo, para corregirla ma
 - Todo cambio de una nota oficial deja registro, venga de donde venga: el guardado está en `save_official_grades` (`grades/services.py`), que usan el ingreso de notas y las excepciones. Una solicitud que se aplica al reabrirse el acta (E7-06) queda con su justificación como motivo y a nombre de quien la pidió, y una aprobada (E7-09) también.
 - Con el acta cerrada (E7-05) responde 409: solo el flujo de excepción podrá cambiarla.
 
-### E7-02 · Consultar historial de cambios
+### E7-02 · Consultar historial de cambios · Nuevo
 
 Como Admin de Facultad, quiero consultar el historial de modificaciones de una nota, para auditar sus cambios.
 
@@ -1847,7 +1873,7 @@ Como Admin de Facultad, quiero consultar el historial de modificaciones de una n
 - Un alumno que se desinscribió después del cambio sigue en el historial y en `changes_count`, marcado como «Retirado» (`enrolled: false` en cada cambio).
 - Una sección de otra facultad o de otra universidad responde 404, igual que una que no existe. Cualquier otro rol recibe 403.
 
-### E7-03 · Auditar curso antes del cierre
+### E7-03 · Auditar curso antes del cierre · Nuevo
 
 Como Admin de Facultad, quiero revisar la información académica de un curso antes de cerrar su acta, para detectar problemas pendientes.
 
@@ -1869,7 +1895,7 @@ Como Admin de Facultad, quiero revisar la información académica de un curso an
 - Cuentan los alumnos inscritos hoy, como en el libro de notas y la asistencia consolidada.
 - Una sección de otra facultad o de otra universidad responde 404, igual que una que no existe. Cualquier otro rol recibe 403.
 
-### E7-04 · Consultar estado del acta
+### E7-04 · Consultar estado del acta · Nuevo
 
 Como Admin de Facultad, quiero consultar si un acta está abierta o cerrada, para saber qué operaciones están permitidas.
 
@@ -1886,7 +1912,7 @@ Como Admin de Facultad, quiero consultar si un acta está abierta o cerrada, par
 - Una sección cerrada dice «Cerrada» y «Notas bloqueadas». El estado se calcula por fecha al consultar, así que siempre corresponde al último cierre.
 - Solo trae las secciones de su facultad; no hay forma de pedir las de otra.
 
-### E7-05 · Cerrar acta
+### E7-05 · Cerrar acta · Nuevo
 
 Como Admin de Universidad, quiero que el acta de cada sección se cierre automáticamente al vencer la fecha límite del período de mi universidad, para impedir modificaciones ordinarias posteriores sin intervención manual.
 
@@ -1906,7 +1932,7 @@ Como Admin de Universidad, quiero que el acta de cada sección se cierre automá
 - La asistencia y el material no se bloquean: la tarjeta solo se refiere a las notas.
 - El flujo de excepción es de E7-06 a E7-10: el profesor pide la excepción y consulta su estado (E7-06 y E7-07), y el Admin de Facultad ve las pendientes y las aprueba o las rechaza (E7-08 a E7-10).
 
-### E7-06 · Solicitar excepción
+### E7-06 · Solicitar excepción · Nuevo
 
 Como Profesor, quiero solicitar una excepción para modificar una nota de un acta cerrada, para corregir un error fuera de plazo.
 
@@ -1929,7 +1955,7 @@ Como Profesor, quiero solicitar una excepción para modificar una nota de un act
 - Un profesor sin la sección asignada, o de otra universidad, recibe 404, igual que el SuperAdmin, que no tiene secciones propias. El alumno, el ayudante y el corrector reciben 403.
 - Criterio 4: la solicitud queda guardada como Pendiente para el Admin de Facultad, que la ve en `/excepciones` (E7-08).
 
-### E7-07 · Consultar estado de excepción
+### E7-07 · Consultar estado de excepción · Nuevo
 
 Como Profesor, quiero consultar el estado de mis solicitudes de excepción, para saber si fueron resueltas.
 
@@ -1950,7 +1976,7 @@ Como Profesor, quiero consultar el estado de mis solicitudes de excepción, para
 - Las solicitudes son de la sección: si se traspasa (E2-22), el profesor nuevo ve las que pidió el anterior, con su nombre, y el anterior deja de verlas. Una sección desactivada se sigue consultando, y no cuentan los alumnos que ya no están inscritos.
 - El Admin de Facultad las aprueba o las rechaza en `/excepciones` (E7-09 y E7-10). Mientras no lo haga quedan Pendiente, salvo que el acta se reabra y se apliquen solas.
 
-### E7-08 · Consultar excepciones pendientes
+### E7-08 · Consultar excepciones pendientes · Nuevo
 
 Como Admin de Facultad, quiero ver las solicitudes de excepción pendientes, para revisarlas.
 
@@ -1972,7 +1998,7 @@ Como Admin de Facultad, quiero ver las solicitudes de excepción pendientes, par
 - Solo entra el Admin de Facultad: los demás roles reciben 403, y el SuperAdmin también, porque no tiene una facultad propia. Con la facultad desactivada responde 403 ("Tu facultad está desactivada.").
 - Desde esta pantalla se aprueban (E7-09) y se rechazan (E7-10).
 
-### E7-09 · Aprobar excepción
+### E7-09 · Aprobar excepción · Nuevo
 
 Como Admin de Facultad, quiero aprobar una excepción justificada, para autorizar una modificación posterior al cierre.
 
@@ -1995,7 +2021,7 @@ Como Admin de Facultad, quiero aprobar una excepción justificada, para autoriza
 - La solicitud de un alumno que ya no está inscrito se aprueba igual: sigue en la lista, marcada, para que se pueda resolver (E7-08).
 - Solo aprueba el Admin de Facultad, y solo las de su facultad: una de otra facultad responde 404. Los demás roles y el SuperAdmin reciben 403, y con la facultad desactivada también.
 
-### E7-10 · Rechazar excepción
+### E7-10 · Rechazar excepción · Nuevo
 
 Como Admin de Facultad, quiero rechazar una excepción indicando el motivo, para mantener bloqueada una modificación no autorizada.
 
@@ -2017,7 +2043,7 @@ Como Admin de Facultad, quiero rechazar una excepción indicando el motivo, para
 - La solicitud de un alumno que ya no está inscrito se rechaza igual: sigue en la lista, marcada, para que se pueda resolver (E7-08).
 - Solo rechaza el Admin de Facultad, y solo las de su facultad: una de otra facultad responde 404. Los demás roles y el SuperAdmin reciben 403, y con la facultad desactivada también.
 
-### E7-11 · [CC] Aplicar cierre automático de notas por universidad
+### E7-11 · [CC] Aplicar cierre automático de notas por universidad · Nuevo
 
 Como Admin de Universidad, quiero que las actas de las secciones de mi universidad se cierren automáticamente según la fecha límite del período académico que configuré, para aplicar un cierre uniforme sin afectar a otras universidades.
 
@@ -2047,7 +2073,7 @@ En la pantalla de cada sección, el profesor asignado publica, consulta, edita y
 - Un anuncio es de una sección y tiene título, mensaje, quién lo publicó y cuándo. La sección, el autor y la fecha los fija el servidor.
 - Lo publica el profesor responsable de la sección, y lo leen él y los alumnos con inscripción activa.
 
-### E8-01 · Publicar anuncio
+### E8-01 · Publicar anuncio · Nuevo
 
 Como Profesor, quiero publicar un anuncio para mi curso, para comunicar información a todos sus alumnos.
 
@@ -2067,7 +2093,7 @@ Como Profesor, quiero publicar un anuncio para mi curso, para comunicar informac
 - No hay destinatario (criterio 4): el servidor toma la sección de la URL y fija el autor y la fecha. Ignora cualquier otro campo que llegue, como un destinatario, otro autor u otra sección.
 - Una sección desactivada, o con su período, curso, carrera o facultad desactivados, no recibe anuncios (409): la pantalla dice por qué y no muestra el formulario, y los anuncios se siguen consultando. Desactivar la universidad cierra la sesión de sus cuentas, como en el resto de la aplicación.
 
-### E8-02 · Consultar anuncios publicados
+### E8-02 · Consultar anuncios publicados · Nuevo
 
 Como Profesor, quiero consultar los anuncios que he publicado, para revisar las comunicaciones del curso.
 
@@ -2085,7 +2111,7 @@ Como Profesor, quiero consultar los anuncios que he publicado, para revisar las 
 - Solo se consultan las secciones que el profesor tiene asignadas (criterio 3): otra sección o una de otra universidad responden 404, y el ayudante, el corrector y el SuperAdmin reciben 403. Los anuncios son de la sección: si se traspasa (E2-22), el profesor nuevo ve los que publicó el anterior, con su nombre, y el anterior deja de verlos. Una sección desactivada se sigue consultando.
 - Criterio 4. `test_retirar_por_api_oculta_solo_el_anuncio_elegido_a_profesor_y_alumno` publica dos anuncios y retira uno con `DELETE /api/announcements/<id>/`. Después, `GET` lista solo el otro anuncio para el profesor y el alumno inscrito. [Pruebas de anuncios](../backend/announcements/tests.py).
 
-### E8-03 · Editar anuncio
+### E8-03 · Editar anuncio · Nuevo
 
 Como Profesor, quiero editar un anuncio publicado, para corregir información cuando sea necesario.
 
@@ -2105,7 +2131,7 @@ Como Profesor, quiero editar un anuncio publicado, para corregir información cu
 - Los usuarios autenticados sin permiso de Profesor, el SuperAdmin y las cuentas de una universidad desactivada reciben 403. Si la sección, su período, curso, carrera o facultad están desactivados, la API responde 409 y la pantalla oculta la acción «Editar».
 - Las [pruebas de la pantalla](../frontend/src/features/announcements/AnnouncementsPage.test.jsx) verifican el formulario precargado, cancelar, guardar y mostrar errores. Las [pruebas de la API](../backend/announcements/tests.py) ejecutan el endpoint real.
 
-### E8-04 · Eliminar anuncio
+### E8-04 · Eliminar anuncio · Nuevo
 
 Como Profesor, quiero eliminar un anuncio, para retirar una comunicación que ya no deba mostrarse.
 
@@ -2125,7 +2151,7 @@ Como Profesor, quiero eliminar un anuncio, para retirar una comunicación que ya
 - Los usuarios autenticados sin permiso de Profesor, el SuperAdmin y las cuentas de una universidad desactivada reciben 403. Si la sección, su período, curso, carrera o facultad están desactivados, la API responde 409 y la pantalla oculta la acción «Eliminar».
 - Las [pruebas de la pantalla](../frontend/src/features/announcements/AnnouncementsPage.test.jsx) verifican la confirmación, la cancelación, los errores y la actualización de la lista. Las [pruebas de la API](../backend/announcements/tests.py) verifican la exclusión para ambos roles.
 
-### E8-05 · Ver anuncios
+### E8-05 · Ver anuncios · Nuevo
 
 Como Alumno, quiero consultar los anuncios de mis cursos, para mantenerme informado.
 
@@ -2150,7 +2176,7 @@ Como Alumno, quiero consultar los anuncios de mis cursos, para mantenerme inform
 
 El Alumno consulta lo que cursó en períodos anteriores. Una sección entra a su historial cuando el acta de su período está cerrada (E7-05), y en el historial ve, por cada sección, su nota final y si aprobó. Está la consulta de las secciones, la nota final y el filtro por período (E9-01 a E9-03), y el material anterior y su descarga (E9-04 y E9-05), que se abren desde el historial con la misma pantalla y la misma API de la Épica 4. Las decisiones están en [07-cambios-y-decisiones.md](07-cambios-y-decisiones.md#historial-académico-e9) y en [Material del curso](07-cambios-y-decisiones.md#material-del-curso).
 
-### E9-01 · Consultar secciones cursadas
+### E9-01 · Consultar secciones cursadas · Nuevo
 
 Como Alumno, quiero consultar las secciones que cursé anteriormente, para conservar mi historial entre períodos.
 
@@ -2169,7 +2195,7 @@ Como Alumno, quiero consultar las secciones que cursé anteriormente, para conse
 - Solo cuenta la inscripción activa: una desinscrita (E2-17) no aparece. Una sección desactivada (E2-14) aparece solo si el alumno tiene notas oficiales en ella.
 - No recibe un id: es siempre el historial del usuario de la sesión, así que no se puede pedir el de otro (criterio 4). Sin historial responde `[]` y la pantalla dice «No cuenta con cursos anteriores.».
 
-### E9-02 · Consultar nota final histórica
+### E9-02 · Consultar nota final histórica · Nuevo
 
 Como Alumno, quiero consultar la nota final obtenida en una sección anterior, para revisar mi resultado académico.
 
@@ -2191,7 +2217,7 @@ Como Alumno, quiero consultar la nota final obtenida en una sección anterior, p
 
 **Agregado en la implementación:** `passed` y la columna «Resultado», y el aviso de nota parcial. La tarjeta pide la nota, no si aprobó ni si está completa; se agregaron con la misma regla de los reportes (4,0 con el promedio redondeado a un decimal) y con el porcentaje evaluado del libro de notas.
 
-### E9-03 · Filtrar historial por período
+### E9-03 · Filtrar historial por período · Nuevo
 
 Como Alumno, quiero filtrar mis cursos anteriores por período, para encontrar más fácilmente la información que busco.
 
@@ -2208,7 +2234,7 @@ Como Alumno, quiero filtrar mis cursos anteriores por período, para encontrar m
 - El filtro es de la pantalla: esconde períodos de la misma respuesta de `GET /api/academics/my-history/` y no pide nada más. Elegir «Todos los períodos» muestra de nuevo el historial completo (criterio 3).
 - No agrega ningún dato: solo ofrece los períodos que la API ya entregó al alumno, así que no puede mostrar los de otros (criterio 4).
 
-### E9-04 · Consultar material anterior
+### E9-04 · Consultar material anterior · Nuevo
 
 Como Alumno, quiero consultar los materiales de una sección que cursé anteriormente, para volver a utilizarlos.
 
@@ -2226,7 +2252,7 @@ Como Alumno, quiero consultar los materiales de una sección que cursé anterior
 - Cada enlace abre el material de una sola sección (criterio 3). Sin material, la pantalla dice «Todavía no hay material publicado en esta sección.».
 - Es de solo lectura (criterio 4): la API responde `can_upload: false` y la pantalla no ofrece subir, reemplazar ni eliminar. Tampoco muestra quién subió o reemplazó cada archivo.
 
-### E9-05 · Descargar material anterior
+### E9-05 · Descargar material anterior · Nuevo
 
 Como Alumno, quiero descargar material de una sección anterior, para conservar o reutilizar esos recursos.
 
@@ -2249,7 +2275,7 @@ Como Alumno, quiero descargar material de una sección anterior, para conservar 
 
 Tiene código toda la épica: el rol Directorio (E10-01 a E10-03 y E10-07), el Admin de Facultad (E10-04) y el Admin de Universidad (E10-05 y E10-06).
 
-### E10-01 · Consultar resumen consolidado
+### E10-01 · Consultar resumen consolidado · Nuevo
 
 Como Directorio, quiero consultar un resumen consolidado de mis universidades, para tener visibilidad general de su operación académica.
 
@@ -2270,7 +2296,7 @@ Como Directorio, quiero consultar un resumen consolidado de mis universidades, p
 
 **Agregado en la implementación:** `average_grade` es el promedio de los promedios ponderados de cada inscripción (el mismo cálculo que el libro de notas, `grades.services.compute_average`), no el promedio plano de todas las notas: una evaluación que pesa menos aporta menos. Una inscripción sin nota oficial, o de una sección cuyas ponderaciones no suman 100 %, no aporta ningún promedio.
 
-### E10-02 · Filtrar métricas por universidad
+### E10-02 · Filtrar métricas por universidad · Nuevo
 
 Como Directorio, quiero filtrar los indicadores por universidad, para analizar cada institución por separado.
 
@@ -2289,7 +2315,7 @@ Como Directorio, quiero filtrar los indicadores por universidad, para analizar c
 
 **Agregado en la implementación:** el mismo filtro, y el mismo parámetro `?university=<id>`, se aplican también al reporte de desempeño docente (E10-07, `GET /api/reports/professors/`), aunque la tarjeta solo menciona el resumen consolidado. La columna "Universidad" de ese reporte solo se muestra si el Directorio tiene acceso a más de una.
 
-### E10-03 · Filtrar métricas por período
+### E10-03 · Filtrar métricas por período · Nuevo
 
 Como Directorio, quiero filtrar los indicadores por período académico, para analizar un intervalo específico.
 
@@ -2308,7 +2334,7 @@ Como Directorio, quiero filtrar los indicadores por período académico, para an
 
 **Agregado en la implementación:** el filtro de período no afecta la estructura institucional del resumen (`universities_count`, `faculties_count`, `programs_count`), porque una facultad o una carrera no tienen período: solo afecta los indicadores académicos (secciones, profesores, alumnos, nota y asistencia).
 
-### E10-04 · Reporte de notas por curso
+### E10-04 · Reporte de notas por curso · Nuevo
 
 Como Admin de Facultad, quiero consultar un reporte de notas de un curso, para revisar su rendimiento académico.
 
@@ -2337,7 +2363,7 @@ Como Admin de Facultad, quiero consultar un reporte de notas de un curso, para r
 - **Aprobación:** aprueba el promedio redondeado a un decimal, con la mitad hacia arriba, que llega a 4,0 (3,95 aprueba; 3,94 no). Por eso el resumen se muestra con un decimal; la lista de alumnos sigue a dos decimales, igual que el libro de notas, y la pantalla lo explica en una nota.
 - Un curso sin evaluaciones muestra «las ponderaciones no suman 100 %», porque el backend lo cuenta como `invalid_weights`.
 
-### E10-05 · Reporte de rendimiento por facultad
+### E10-05 · Reporte de rendimiento por facultad · Nuevo
 
 Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cursos de mi universidad, para identificar áreas que requieren atención.
 
@@ -2367,7 +2393,7 @@ Como Admin de Universidad, quiero comparar el rendimiento de las facultades o cu
 - **SuperAdmin:** la API lo acepta si indica la universidad con `?university=<id>` (sin ese parámetro responde 400), para no mezclar universidades. En la pantalla elige la universidad en un selector a la derecha del de período; hasta que elige una no se muestra nada, y después solo los datos de esa universidad, que viaja en la URL (`?university=2`) y se conserva al abrir una facultad. Cambiar la universidad vuelve al período por defecto de la nueva. Llega hasta la tabla por curso, como el Admin de Universidad; el detalle por alumno (E10-04) sigue cerrado para él.
 - Las notas pendientes no se muestran en este reporte: solo se cuentan por evaluación y por curso, como en E10-04.
 
-### E10-06 · Reporte de rendimiento por carrera
+### E10-06 · Reporte de rendimiento por carrera · Nuevo
 
 Como Admin de Universidad, quiero consultar indicadores de rendimiento por carrera, para analizar sus resultados académicos.
 
@@ -2395,7 +2421,7 @@ Como Admin de Universidad, quiero consultar indicadores de rendimiento por carre
 - **Navegación:** el ítem «Reportes» del panel del Admin de Universidad se dividió en «Rendimiento por facultad» (E10-05) y «Rendimiento por carrera» (E10-06).
 - **Igual que en E10-05:** la asistencia (Justificado cuenta como ausencia), el período por defecto que viaja en la URL y se conserva al abrir una carrera, la tabla sin umbrales, las notas pendientes fuera del reporte y el SuperAdmin, que elige la universidad en la pantalla (la API se la pide con `?university=<id>`).
 
-### E10-07 · Reporte de desempeño docente
+### E10-07 · Reporte de desempeño docente · Nuevo
 
 Como Directorio, quiero consultar indicadores académicos asociados a los profesores, para analizar el desempeño docente usando los datos disponibles en el sistema.
 

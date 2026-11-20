@@ -2,13 +2,13 @@
 
 **Sistema de Gestión Académica Multi-Universidad**: equipo Berliné (Grupo 4), ICC 4204 Introducción a la Ingeniería de Software, profesor Ignacio Figueroa.
 
-Es la documentación del semestre (Entregas 1 a 4), actualizada al 15 de noviembre de 2026 para la segunda iteración del producto. Cada documento contrasta lo definido en los informes con lo que hace la aplicación en la rama `develop`.
+Es la documentación del semestre (Entregas 1 a 4), actualizada al 23 de noviembre de 2026 para la Entrega 7. Cada documento contrasta lo definido en los informes con lo que hace la aplicación en la rama `develop`.
 
 ## Estado del producto
 
 | Épica | Historias | Implementadas | En el tablero |
 |---|---:|---:|---|
-| E1 · Acceso y plataforma multi-universidad | 30 | 30 | Terminado |
+| E1 · Acceso y plataforma multi-universidad | 31 | 31 | Terminado |
 | E2 · Creación y mantenimiento de cursos | 22 | 22 | Terminado |
 | E3 · Syllabus y planificación del curso | 14 | 14 | Terminado |
 | E4 · Material del curso | 6 | 6 | Terminado |
@@ -18,9 +18,9 @@ Es la documentación del semestre (Entregas 1 a 4), actualizada al 15 de noviemb
 | E8 · Anuncios del curso | 5 | 5 | Terminado |
 | E9 · Historial académico | 5 | 5 | Terminado |
 | E10 · Reportes y métricas | 7 | 7 | Terminado |
-| **Total** | **118** | **118** | |
+| **Total** | **119** | **119** | |
 
-El Informe 4 tenía 114 historias; durante las iteraciones se agregaron E1-29 (cambiar mi contraseña), y E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional) y E3-14 (redactar el syllabus en la plataforma), tres cambios solicitados por el cliente.
+El Informe 4 tenía 114 historias; durante las iteraciones se agregaron E1-29 (cambiar mi contraseña) y E1-31 (administrar las cuentas del Directorio), y E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional) y E3-14 (redactar el syllabus en la plataforma), tres cambios solicitados por el cliente.
 
 ## Documentos
 

@@ -43,7 +43,7 @@ Reglas generales:
 4. Las dependencias se registran en la tarjeta, y una historia no se inicia mientras una dependencia lo impida.
 5. Las dudas, decisiones y bloqueos se dejan por escrito en la tarjeta. Una tarjeta bloqueada por una causa externa lleva la etiqueta "Bloqueada" y un comentario con la causa; se queda en su columna hasta que se resuelve.
 
-### Estado del tablero al 16 de noviembre de 2026
+### Estado del tablero al 23 de noviembre de 2026
 
 | Columna | Tarjetas |
 |---|---|
@@ -51,7 +51,7 @@ Reglas generales:
 | Por hacer | 0 |
 | En desarrollo | 0 |
 | En revisión | 0 |
-| Terminado | 118: todas, de E1 a E10 |
+| Terminado | 119: todas, de E1 a E10 |
 
 ## Definition of Ready
 
@@ -195,4 +195,4 @@ El repositorio es privado y está en una cuenta gratuita, así que GitHub no apl
 | Sin CI | GitHub Actions en cada PR (PR #4) | No se integra un PR con el CI en rojo. |
 | Plantilla de PR con tarjeta, responsables, tipo, descripción y cómo probar | Plantilla con tarjeta, épica, tipo, descripción y cómo probar | Ver [la plantilla](#pull-requests-revisión-y-merge). |
 | Trabajo técnico sin tarjeta | Se registra como comentario en la tarjeta que lo necesita: el modelo de usuarios en E1-01 y el CI en E1-03 | Así el tablero muestra todo el trabajo hecho. |
-| 114 historias | 118: se agregaron E1-29 (cambiar mi contraseña), E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional) y E3-14 (redactar el syllabus en la plataforma) | Ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (decisión pendiente en el reparto de la Entrega 5). E7-11, E1-30 y E3-14 son cambios solicitados por el cliente. |
+| 114 historias | 119: se agregaron E1-29 (cambiar mi contraseña), E7-11 (cierre automático por universidad), E1-30 (paleta de colores institucional), E3-14 (redactar el syllabus en la plataforma) y E1-31 (administrar las cuentas del Directorio) | Ninguna historia decía cómo cambia su contraseña un usuario registrado con una contraseña inicial (decisión pendiente en el reparto de la Entrega 5). E7-11, E1-30 y E3-14 son cambios solicitados por el cliente. E1-31 la agregó el equipo, porque producción no tiene acceso a `/admin/`, la única forma que había de crear una cuenta del Directorio. |
