@@ -44,6 +44,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E1-28 Desactivar usuario de universidad | `/usuarios` | `POST users/<id>/deactivate/`, `.../activate/` | #19 | Terminado |
 | E1-29 Cambiar mi contraseña | `/mi-cuenta/contrasena`, `/inicio` | `POST accounts/password/` | #64, #103 | Terminado |
 | E1-30 Configurar paleta de colores institucional | `/mi-universidad`, `/superadmin/universidades/nueva`, `/superadmin/universidades/<id>/editar` | `PATCH institutions/universities/<id>/`, `POST institutions/universities/`, `GET accounts/session/` | #99 | Terminado |
+| E1-31 Administrar cuentas del Directorio | `/superadmin/directorio`, `/superadmin/directorio/nuevo`, `/superadmin/directorio/<id>/editar` | `GET`, `POST accounts/directorio/`, `GET`, `PATCH accounts/directorio/<id>/`, `POST accounts/directorio/<id>/deactivate/`, `.../activate/` | #110 | Terminado |
 
 ### Épica 2
 
@@ -178,7 +179,7 @@ Repositorio: <https://github.com/Reth01/berline-grupo04> (los PR se citan por n�
 | E10-06 Reporte de rendimiento por carrera | `/reportes/carreras`, `/reportes/carreras/<id>` | `GET reports/university/periods/`, `GET reports/university/programs/performance/`, `GET reports/university/programs/<id>/courses/performance/` | #85, #86 | Terminado |
 | E10-07 Reporte de desempeño docente | `/directorio/profesores` | `GET reports/professors/` | #76 | Terminado |
 
-PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`), #59 (rediseño del frontend según el sistema de diseño del Figma), #60 (documentación de la Entrega 5), #62 (proceso de la segunda iteración), #63 (actualización de Vite, Vitest y undici), #69 (ampliación de los datos de prueba y su carga automática), #72 (prueba de «Mi facultad»), #86 (selectores de período y de universidad de los reportes, citado también en E10-04 a E10-06), #96 (cierre de la Épica 8 en la documentación), #97 (prueba de los anuncios del alumno), #101 (datos de prueba de E3 a E10 y corrección de las excepciones resueltas por cuentas sin perfil), #102 (medición de la cobertura de las pruebas, con mínimos en el CI, y más pruebas del frontend), #103 (documentación de la segunda iteración, prueba del traspaso de las notas y cambio de contraseña del Directorio, citado también en E1-29 y E2-22), #104 (vencimiento de la sesión tras 15 minutos sin actividad, que pedía la Entrega 3 en la sección 4.2, manual de acceso y enlace «Notas» del panel del ayudante y el corrector, citado también en E6-08), #105 (cierre de la segunda iteración en el README, promesas de los journeys de la Entrega 2 sin historia y prueba intermitente de la sesión vencida), #107 (prueba de la asistencia de una clase), #108 (pruebas inestables del título de las fichas de facultad y de carrera, y foco del editor del cronograma) y #110 (producción vacía con `DJANGO_EMPTY_DATABASE`, manual de acceso para poblarla desde cero y cuentas del Directorio administradas por el SuperAdmin).
+PR técnicos que no corresponden a una historia: #1 (esqueleto del proyecto), #4 (CI con GitHub Actions, registrado en E1-03), #10 (modelos de períodos, cursos y secciones), #18 (corrección de los datos de prueba), #29 (diseño del área SuperAdmin), #37 (hasher rápido para las pruebas), #57 (despliegue en Render), #58 (informes de las entregas en `docs/`), #59 (rediseño del frontend según el sistema de diseño del Figma), #60 (documentación de la Entrega 5), #62 (proceso de la segunda iteración), #63 (actualización de Vite, Vitest y undici), #69 (ampliación de los datos de prueba y su carga automática), #72 (prueba de «Mi facultad»), #86 (selectores de período y de universidad de los reportes, citado también en E10-04 a E10-06), #96 (cierre de la Épica 8 en la documentación), #97 (prueba de los anuncios del alumno), #101 (datos de prueba de E3 a E10 y corrección de las excepciones resueltas por cuentas sin perfil), #102 (medición de la cobertura de las pruebas, con mínimos en el CI, y más pruebas del frontend), #103 (documentación de la segunda iteración, prueba del traspaso de las notas y cambio de contraseña del Directorio, citado también en E1-29 y E2-22), #104 (vencimiento de la sesión tras 15 minutos sin actividad, que pedía la Entrega 3 en la sección 4.2, manual de acceso y enlace «Notas» del panel del ayudante y el corrector, citado también en E6-08), #105 (cierre de la segunda iteración en el README, promesas de los journeys de la Entrega 2 sin historia y prueba intermitente de la sesión vencida), #107 (prueba de la asistencia de una clase), #108 (pruebas inestables del título de las fichas de facultad y de carrera, y foco del editor del cronograma), #110 (producción vacía con `DJANGO_EMPTY_DATABASE` y manual de acceso para poblarla desde cero, citado también en E1-31) y #112 (documentación de la Entrega 7: la historia E1-31, la marca de los casos de uso nuevos, las correcciones del manual de acceso y el registro en Trello de las funcionalidades sin tarjeta propia).
 
 El #59 cambió todas las pantallas de las tablas anteriores, con el mismo marco y los mismos componentes, sin cambiar la API ni las rutas.
 
@@ -200,6 +201,9 @@ Todas las rutas del frontend, tomadas de los `routes.jsx` de cada feature. La co
 | `/superadmin/universidades/<id>` | SuperAdmin | E1-08 |
 | `/superadmin/universidades/<id>/editar` | SuperAdmin | E1-05, E1-30 |
 | `/superadmin/universidades/<id>/administradores/nuevo` | SuperAdmin | E1-07 |
+| `/superadmin/directorio` | SuperAdmin | E1-31 |
+| `/superadmin/directorio/nuevo` | SuperAdmin | E1-31 |
+| `/superadmin/directorio/<id>/editar` | SuperAdmin | E1-31 |
 | `/facultades` | Admin de Universidad y SuperAdmin | E1-13, E1-15 |
 | `/facultades/nueva` | Admin de Universidad y SuperAdmin | E1-12 |
 | `/facultades/<id>` | Admin de Universidad y SuperAdmin | E1-13, E1-17, E1-22 |
@@ -278,40 +282,40 @@ Lo que la aplicación hace además de lo que piden las historias. Cada una está
 | Reactivar una universidad | E1-06 | Comentario en E1-06 |
 | Reactivar un Admin de Universidad | E1-08 | Comentario en E1-08 |
 | Eliminar un Admin de Universidad desactivado | E1-08 | Comentario en E1-08 |
-| Reactivar una facultad | E1-15 | — |
-| El Admin de Universidad también administra carreras y sus Admins de Carrera (las historias nombran al Admin de Facultad) | E1-16 a E1-24, [02-roles-y-permisos.md](02-roles-y-permisos.md) | — |
-| Reactivar una carrera | E1-19 | — |
-| Reactivar un Admin de Carrera | E1-24 | — |
-| Reactivar un usuario de universidad | E1-28 | — |
-| Al cambiar la contraseña se cierran las demás sesiones de la cuenta | E1-29 | — |
-| Reactivar un período académico | E2-04 | — |
-| Reactivar un curso | E2-08 | — |
-| Reactivar una sección | E2-14 | — |
-| "Secciones de apoyo": el ayudante o corrector ve las secciones donde fue asignado | E2-18 | — |
-| Ver el PDF del syllabus (es la forma de consultarlo) | E3-02, E3-13 | — |
+| Reactivar una facultad | E1-15 | Comentario en E1-15 |
+| El Admin de Universidad también administra carreras y sus Admins de Carrera (las historias nombran al Admin de Facultad) | E1-16 a E1-24, [02-roles-y-permisos.md](02-roles-y-permisos.md) | Comentario en E1-16 |
+| Reactivar una carrera | E1-19 | Comentario en E1-19 |
+| Reactivar un Admin de Carrera | E1-24 | Comentario en E1-24 |
+| Reactivar un usuario de universidad | E1-28 | Comentario en E1-28 |
+| Al cambiar la contraseña se cierran las demás sesiones de la cuenta | E1-29 | Comentario en E1-29 |
+| Reactivar un período académico | E2-04 | Comentario en E2-04 |
+| Reactivar un curso | E2-08 | Comentario en E2-08 |
+| Reactivar una sección | E2-14 | Comentario en E2-14 |
+| "Secciones de apoyo": el ayudante o corrector ve las secciones donde fue asignado | E2-18 | Comentario en E2-18 |
+| Ver el PDF del syllabus (es la forma de consultarlo) | E3-02, E3-13 | Comentario en E3-02 |
 | Descargar como PDF el syllabus redactado, con la impresión del navegador | E3-14 | Pedido junto con la tarjeta |
-| Contadores del panel del SuperAdmin: universidades activas y desactivadas | E1-01 | — |
-| Contadores del panel de cada rol institucional | E1-10 | — |
-| Búsqueda y filtros en las listas | Las historias de consulta (E1-04, E1-13, E1-17, E1-26, E2-02, E2-06, E2-12) | — |
-| "Revisión automática" de una propuesta: PDF adjunto, unidades, actividades y fechas dentro del período | E3-07 | — |
-| El ayudante sube, consulta, reemplaza y elimina el material de su sección (subir, reemplazar y eliminar, solo si la universidad usa roles de apoyo) | E4-01 a E4-04 | — |
-| Registro de lo que se hace con el material, sin pantalla | E4-01, E4-03, E4-04 | — |
-| Abrir o descargar el material como profesor o ayudante (el mismo endpoint del alumno en E4-06) | E4-02 | — |
-| La API dice en `viewer` cómo entra cada cuenta a la sección, para que una cuenta con varios roles vea en cada una lo que le corresponde | E4-05 | — |
-| Quién registró cada clase y cuándo | E5-01, E5-02 | — |
-| Totales de cada clase en la lista: presentes, ausentes, justificados y sin marca | E5-02 | — |
-| Registro de las correcciones de asistencia, sin pantalla | E5-03 | — |
-| El alumno ve cuándo el profesor corrigió su marca | E5-05 | — |
-| El alumno ve sus presentes, ausentes y justificados además de su porcentaje | E5-06 | — |
-| Login y logout propios del Directorio: no tiene universidad, así que no puede usar `/login` ni `/superadmin/login` | E10-01, [02-roles-y-permisos.md](02-roles-y-permisos.md) | — |
-| El nombre de cada profesor en el reporte de desempeño docente usa su `full_name` (o el correo, si no tiene perfil) | E10-07 | — |
-| Resumen de notas del curso y de cada sección (promedio, aprobación a la fecha, avance medio, mínimo y máximo) además de la lista de alumnos | E10-04 | — |
-| Selector de período con el período activo más cercano a hoy por defecto, y orden por columna, en los reportes de rendimiento | E10-05, E10-06 | — |
-| Selector de período en el reporte de notas, con los períodos que tienen cursos de la facultad y el activo por defecto | E10-04 | — |
-| Selector de universidad para que el SuperAdmin entre a los reportes de rendimiento | E10-05, E10-06 | — |
-| Aprobado o reprobado en el historial, con la regla de los reportes, y el aviso de nota parcial | E9-02 | — |
+| Contadores del panel del SuperAdmin: universidades activas y desactivadas | E1-01 | Comentario en E1-01 |
+| Contadores del panel de cada rol institucional | E1-10 | Comentario en E1-10 |
+| Búsqueda y filtros en las listas | Las historias de consulta (E1-04, E1-13, E1-17, E1-26, E2-02, E2-06, E2-12) | Comentario en E1-04 |
+| "Revisión automática" de una propuesta: PDF adjunto, unidades, actividades y fechas dentro del período | E3-07 | Comentario en E3-07 |
+| El ayudante sube, consulta, reemplaza y elimina el material de su sección (subir, reemplazar y eliminar, solo si la universidad usa roles de apoyo) | E4-01 a E4-04 | Comentario en E4-01 |
+| Registro de lo que se hace con el material, sin pantalla | E4-01, E4-03, E4-04 | Comentario en E4-01 |
+| Abrir o descargar el material como profesor o ayudante (el mismo endpoint del alumno en E4-06) | E4-02 | Comentario en E4-02 |
+| La API dice en `viewer` cómo entra cada cuenta a la sección, para que una cuenta con varios roles vea en cada una lo que le corresponde | E4-05 | Comentario en E4-05 |
+| Quién registró cada clase y cuándo | E5-01, E5-02 | Comentario en E5-01 |
+| Totales de cada clase en la lista: presentes, ausentes, justificados y sin marca | E5-02 | Comentario en E5-02 |
+| Registro de las correcciones de asistencia, sin pantalla | E5-03 | Comentario en E5-03 |
+| El alumno ve cuándo el profesor corrigió su marca | E5-05 | Comentario en E5-05 |
+| El alumno ve sus presentes, ausentes y justificados además de su porcentaje | E5-06 | Comentario en E5-06 |
+| Login y logout propios del Directorio: no tiene universidad, así que no puede usar `/login` ni `/superadmin/login` | E10-01, [02-roles-y-permisos.md](02-roles-y-permisos.md) | Comentario en E10-01 |
+| El nombre de cada profesor en el reporte de desempeño docente usa su `full_name` (o el correo, si no tiene perfil) | E10-07 | Comentario en E10-07 |
+| Resumen de notas del curso y de cada sección (promedio, aprobación a la fecha, avance medio, mínimo y máximo) además de la lista de alumnos | E10-04 | Comentario en E10-04 |
+| Selector de período con el período activo más cercano a hoy por defecto, y orden por columna, en los reportes de rendimiento | E10-05, E10-06 | Comentario en E10-05 |
+| Selector de período en el reporte de notas, con los períodos que tienen cursos de la facultad y el activo por defecto | E10-04 | Comentario en E10-04 |
+| Selector de universidad para que el SuperAdmin entre a los reportes de rendimiento | E10-05, E10-06 | Comentario en E10-05 |
+| Aprobado o reprobado en el historial, con la regla de los reportes, y el aviso de nota parcial | E9-02 | Comentario en E9-02 |
 
-Las marcadas con "—" no tienen registro en el tablero al 15 de noviembre de 2026. Se pueden respaldar con un comentario en la tarjeta indicada o con una tarjeta nueva.
+Cada una tiene su registro en el tablero: un comentario en la tarjeta que indica la última columna, como pide la política del trabajo sin tarjeta propia.
 
 ## Opciones deshabilitadas en la navegación
 
