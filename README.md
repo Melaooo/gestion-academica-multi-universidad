@@ -1,4 +1,8 @@
 # Sistema de Gestión Académica Multi-Universidad
+> **Copia de portafolio.** Proyecto del equipo Berliné para ICC 4204 – Introducción a la Ingeniería de Software (Universidad de los Andes, 2026), publicado con el acuerdo del equipo. Repositorio original: `Reth01/berline-grupo04`.
+>
+> **Mi aporte (Tomás Melin, [@Melaooo](https://github.com/Melaooo)):** módulo de syllabus en el frontend (carga y revisión del PDF, estructura de la sección y aprobación del cronograma, a partir de los diseños en Figma) y módulo de notas (modificación de notas oficiales con motivo e historial, revisión de secciones y cierre manual y automático de actas por universidad y período), con su documentación y pruebas, integrados mediante pull requests revisados.
+
 
 Proyecto del equipo **Berliné (Grupo 4)** para ICC 4204 – Introducción a la Ingeniería de Software, Universidad de los Andes.
 
